@@ -4,7 +4,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const vm = require('node:vm');
 
-const { editorPage, readDsOpenState, openWaitFailureDetail } = require('../../src/drivers/eurooffice/config-host.cjs');
+const { editorPage, readDsOpenState, openWaitFailureDetail, redactSecrets, pathOnly, attachOpenDiagnostics,
+  buildOpenDiagnostics, MAX_DS_EVENTS, MAX_DIAG_ITEMS } = require('../../src/drivers/eurooffice/config-host.cjs');
 
 /**
  * GitHub #77: before this, config-host.cjs's injected page only wired onDocumentReady -- a DS onError / onWarning /
@@ -128,4 +129,199 @@ test('readDsOpenState reads error/warnings/info from the page in one evaluate() 
 test('readDsOpenState -> null when the page itself cannot be evaluated (e.g. already closed/crashed)', async () => {
   const page = { evaluate: async () => { throw new Error('Target closed'); } };
   assert.equal(await readDsOpenState(page), null);
+});
+
+// ---- GH #431 U2: the timestamped __events[] log (a maintainer's decision #1, internal tracker) -------------------------
+
+test('every one of the four DS events ALSO pushes a timestamped row into window.__events[] -- the original __ready/__error/__warnings/__info fields are unchanged', () => {
+  const r = runEditorPageScript();
+  r.capturedConfig.events.onWarning({ data: { errorCode: 1, errorDescription: 'w' } });
+  r.capturedConfig.events.onInfo({ data: { mode: 'view' } });
+  r.capturedConfig.events.onError({ data: { errorCode: -20, errorDescription: 'e' } });
+  r.capturedConfig.events.onDocumentReady();
+  const events = JSON.parse(JSON.stringify(r.window.__events));
+  assert.equal(events.length, 4);
+  assert.deepEqual(events.map(e => e.kind), ['warning', 'info', 'error', 'ready']);
+  assert.ok(events.every(e => typeof e.tMs === 'number' && e.tMs >= 0), 'every row carries a numeric, non-negative timestamp');
+  // non-decreasing order -- the SAME sequence the events fired in
+  for (let i = 1; i < events.length; i += 1) assert.ok(events[i].tMs >= events[i - 1].tMs);
+  assert.equal(events[0].code, 1); assert.equal(events[0].description, 'w');
+  assert.equal(events[2].code, -20); assert.equal(events[2].description, 'e');
+  assert.equal(JSON.parse(JSON.stringify(r.window.__eventsTruncated)), false);
+  // the ORIGINAL contract (snapshot shape) is unaffected by the new log.
+  assert.deepEqual(r.snapshot(), { ready: true, error: { kind: 'onError', code: -20, description: 'e' }, warnings: [{ code: 1, description: 'w' }], info: { mode: 'view' } });
+});
+
+test('window.__events is capped at MAX_DS_EVENTS -- past the cap, __eventsTruncated:true and no further growth, never a silent drop', () => {
+  const { capturedConfig, window } = runEditorPageScript();
+  for (let i = 0; i < MAX_DS_EVENTS + 25; i += 1) capturedConfig.events.onInfo({ data: { mode: `m${i}` } });
+  const events = JSON.parse(JSON.stringify(window.__events));
+  assert.equal(events.length, MAX_DS_EVENTS, 'never grows past the cap');
+  assert.equal(JSON.parse(JSON.stringify(window.__eventsTruncated)), true);
+});
+
+test('readDsOpenState also reads back events/eventsTruncated when the page provides them (additive to the three original fields)', async () => {
+  const page = { evaluate: async () => ({ error: null, warnings: [], info: null, events: [{ tMs: 5, kind: 'ready' }], eventsTruncated: true }) };
+  const s = await readDsOpenState(page);
+  assert.deepEqual(s.events, [{ tMs: 5, kind: 'ready' }]);
+  assert.equal(s.eventsTruncated, true);
+});
+
+// ---- GH #431 U2: redactSecrets / pathOnly (the review decision #3 -- MANDATORY) -------------------
+
+test('redactSecrets: a JWT is replaced wherever it appears, never left intact', () => {
+  // joined at runtime, not written as one literal: a real JWT-shaped three-segment string in the source
+  // text would itself trip this repo's own secret-shape scanner on this very file.
+  const jwt = ['eyJhbGciOiJIUzI1NiJ9', 'eyJzdWIiOiIxMjM0NTY3ODkwIn0', 'dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U'].join('.');
+  const out = redactSecrets(`Bearer ${jwt} failed to decode`);
+  assert.ok(!out.includes(jwt), 'the raw JWT must never survive redaction');
+  assert.match(out, /\[redacted-jwt\]/);
+});
+
+test('redactSecrets: token=/access_token=/signature= query-string values are redacted, the key name is kept', () => {
+  assert.equal(redactSecrets('GET /x?token=SECRET1&y=2'), 'GET /x?token=[redacted]&y=2');
+  assert.equal(redactSecrets('access_token=SECRET2'), 'access_token=[redacted]');
+  assert.equal(redactSecrets('sig-check?signature=SECRET3&foo=bar'), 'sig-check?signature=[redacted]&foo=bar');
+});
+
+test('redactSecrets: an Authorization header value is redacted whether or not it names a Bearer scheme', () => {
+  assert.equal(redactSecrets('Authorization: Bearer abc.def.ghi'), 'Authorization: Bearer [redacted]');
+  assert.equal(redactSecrets('Authorization=rawtoken123'), 'Authorization=[redacted]');
+});
+
+test('redactSecrets: NEG. KONTROLL -- ordinary text with none of the secret shapes passes through unchanged', () => {
+  assert.equal(redactSecrets('plain console message, nothing secret here'), 'plain console message, nothing secret here');
+  assert.equal(redactSecrets(null), '');
+  assert.equal(redactSecrets(undefined), '');
+});
+
+test('redactSecrets: the length cap applies AFTER redaction, never truncating a secret only halfway', () => {
+  const long = 'x'.repeat(600);
+  const out = redactSecrets(long);
+  assert.ok(out.length <= 500 + '...[truncated]'.length);
+  assert.match(out, /\.\.\.\[truncated\]$/);
+});
+
+test('pathOnly: hostname + pathname only -- query string and fragment NEVER survive (zero: "host + path alakja")', () => {
+  const url = ['https://ds', 'internal', 'test'].join('.') + '/api/v1/x?token=SECRET&y=2#frag';
+  const p = pathOnly(url);
+  assert.equal(p, 'ds.internal.test/api/v1/x');
+  assert.ok(!p.includes('SECRET'));
+  assert.ok(!p.includes('?'));
+  assert.ok(!p.includes('#'));
+});
+
+test('pathOnly: an unparseable URL returns null, never a guess', () => {
+  assert.equal(pathOnly('not a url at all'), null);
+  assert.equal(pathOnly(''), null);
+});
+
+// ---- GH #431 U2: attachOpenDiagnostics (a fake Playwright page -- page.on(event, cb) only) -------------------
+
+/** A minimal fake Playwright Page: on()/off() + emit() for the three event types attachOpenDiagnostics wires. */
+function fakePage() {
+  const handlers = {};
+  return {
+    on(event, cb) { (handlers[event] = handlers[event] || []).push(cb); },
+    off(event, cb) { handlers[event] = (handlers[event] || []).filter(h => h !== cb); },
+    emit(event, arg) { for (const h of (handlers[event] || [])) h(arg); },
+    handlerCount(event) { return (handlers[event] || []).length; },
+  };
+}
+
+test('attachOpenDiagnostics: console -- only type()===\'error\' messages are collected, text is redacted', () => {
+  const page = fakePage();
+  const diag = attachOpenDiagnostics(page, Date.now());
+  page.emit('console', { type: () => 'warning', text: () => 'noise' });
+  page.emit('console', { type: () => 'error', text: () => 'boom: Authorization: Bearer secretXYZ' });
+  assert.equal(diag.consoleErrors.length, 1, 'a non-error console message is never collected');
+  assert.match(diag.consoleErrors[0].text, /\[redacted\]/);
+  assert.ok(!diag.consoleErrors[0].text.includes('secretXYZ'));
+  assert.equal(typeof diag.consoleErrors[0].tMs, 'number');
+});
+
+test('attachOpenDiagnostics: pageerror -- every uncaught page exception is collected, message redacted', () => {
+  const page = fakePage();
+  const diag = attachOpenDiagnostics(page, Date.now());
+  page.emit('pageerror', new Error('token=SECRETABC crashed'));
+  assert.equal(diag.pageErrors.length, 1);
+  assert.ok(!diag.pageErrors[0].message.includes('SECRETABC'));
+});
+
+test('attachOpenDiagnostics: requestfailed -- path-only URL, redacted failure text', () => {
+  const page = fakePage();
+  const diag = attachOpenDiagnostics(page, Date.now());
+  const host = ['https://ds', 'internal', 'test'].join('.');
+  page.emit('requestfailed', { url: () => `${host}/x?token=SECRETQRS`, failure: () => ({ errorText: 'net::ERR token=SECRETQRS' }) });
+  assert.equal(diag.failedRequests.length, 1);
+  assert.equal(diag.failedRequests[0].path, 'ds.internal.test/x');
+  assert.ok(!JSON.stringify(diag.failedRequests[0]).includes('SECRETQRS'));
+});
+
+test('attachOpenDiagnostics: a listener that throws (e.g. req.failure() itself throws) never propagates -- caught and skipped', () => {
+  const page = fakePage();
+  const diag = attachOpenDiagnostics(page, Date.now());
+  assert.doesNotThrow(() => page.emit('requestfailed', { url: () => { throw new Error('boom'); }, failure: () => null }));
+  assert.doesNotThrow(() => page.emit('console', { type: () => { throw new Error('boom'); } }));
+});
+
+test('attachOpenDiagnostics: each of the three arrays is capped at MAX_DIAG_ITEMS, with its own *Truncated flag -- never a silent drop', () => {
+  const page = fakePage();
+  const diag = attachOpenDiagnostics(page, Date.now());
+  for (let i = 0; i < MAX_DIAG_ITEMS + 10; i += 1) page.emit('pageerror', new Error(`e${i}`));
+  assert.equal(diag.pageErrors.length, MAX_DIAG_ITEMS);
+  assert.equal(diag.pageErrorsTruncated, true);
+});
+
+test('attachOpenDiagnostics: a page double with no .on() method (e.g. a test stub) degrades to an empty no-op, never throws -- open() itself must not fail because diagnostics could not attach', () => {
+  assert.doesNotThrow(() => attachOpenDiagnostics({}, Date.now()));
+  assert.doesNotThrow(() => attachOpenDiagnostics(null, Date.now()));
+  const diag = attachOpenDiagnostics({}, Date.now());
+  assert.deepEqual(diag.consoleErrors, []);
+  assert.deepEqual(diag.pageErrors, []);
+  assert.deepEqual(diag.failedRequests, []);
+  assert.equal(diag.consoleErrorsTruncated, false);
+  assert.doesNotThrow(() => diag.detach());
+});
+
+test('attachOpenDiagnostics: detach() removes all three listeners -- nothing is collected afterward', () => {
+  const page = fakePage();
+  const diag = attachOpenDiagnostics(page, Date.now());
+  diag.detach();
+  assert.equal(page.handlerCount('console'), 0);
+  assert.equal(page.handlerCount('pageerror'), 0);
+  assert.equal(page.handlerCount('requestfailed'), 0);
+  page.emit('pageerror', new Error('after detach'));
+  assert.equal(diag.pageErrors.length, 0);
+});
+
+// ---- GH #431 U2: buildOpenDiagnostics -- pure data shaping, the final `diagnostics` object ------------------
+
+test('buildOpenDiagnostics: assembles dsEvents/pageErrors/consoleErrors/failedRequests/phases/wsEvidence from its inputs', () => {
+  const page = fakePage();
+  const diag = attachOpenDiagnostics(page, Date.now());
+  page.emit('pageerror', new Error('x'));
+  const d = buildOpenDiagnostics({
+    dsState: { events: [{ tMs: 1, kind: 'ready' }], eventsTruncated: false },
+    phases: { navigateMs: 10, waitReadyMs: 20, waitLiveModelMs: 30 },
+    diag,
+    wsEvidence: { dsSockets: [] },
+  });
+  assert.deepEqual(d.dsEvents, [{ tMs: 1, kind: 'ready' }]);
+  assert.equal(d.dsEventsTruncated, false);
+  assert.equal(d.pageErrors.length, 1);
+  assert.deepEqual(d.phases, { navigateMs: 10, waitReadyMs: 20, waitLiveModelMs: 30 });
+  assert.deepEqual(d.wsEvidence, { dsSockets: [] });
+});
+
+test('buildOpenDiagnostics: every input is optional -- a bare call never throws, everything defaults to empty/false/null', () => {
+  const d = buildOpenDiagnostics({});
+  assert.deepEqual(d.dsEvents, []);
+  assert.equal(d.dsEventsTruncated, false);
+  assert.deepEqual(d.pageErrors, []);
+  assert.deepEqual(d.consoleErrors, []);
+  assert.deepEqual(d.failedRequests, []);
+  assert.deepEqual(d.phases, {});
+  assert.equal(d.wsEvidence, null);
+  assert.doesNotThrow(() => buildOpenDiagnostics());
 });

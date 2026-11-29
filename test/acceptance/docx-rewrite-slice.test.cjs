@@ -402,7 +402,7 @@ test('GH #359 NEGATIVE CONTROL: an anchor matching neither the live context nor 
 // FULL object, carrying the earlier-only beforeAlt/afterAlt attachAnchorAlternates attaches at
 // planning time) is what the top-level resolution in classify() reads directly. But an EARLIER
 // step's own anchor can equally name a neighbour a LATER step rewrites -- live-measured (a maintainer,
-// kártya 5f96caad #ref): s0's `after` anchor matched P2's pre-task text, s1 (dispatched after
+// #ref): s0's `after` anchor matched P2's pre-task text, s1 (dispatched after
 // s0) then rewrote P2, and L2's wholeTaskChecks -- which re-plans the task against the task's OWN
 // pre-task selectors, with no visibility into which operation ran in which order -- still looked
 // for the ORIGINAL anchor text in the FINAL document and failed, even though both steps APPLIED

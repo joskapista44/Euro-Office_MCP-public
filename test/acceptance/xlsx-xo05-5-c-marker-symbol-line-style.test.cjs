@@ -14,8 +14,8 @@ const { seriesStyleBridgeWritePrelude, B24_BRIDGE_WRITE_RUNTIMES } = require('..
 const { BRIDGE_WRITES } = require('../../src/drivers/eurooffice/ds-bridge.cjs');
 
 /**
- * X-O05/5-C (card an internal branch, kioszto zero;
- * owner GO the owner 36662/36663/36664 via X-O05/5-B) -- set_chart_style's TWO more targets,
+ * X-O05/5-C (card an internal branch, internal assignment;
+ * owner GO the owner via X-O05/5-B) -- set_chart_style's TWO more targets,
  * `markerSymbol` (chart.series.marker.write/v1: symbol/size) and `lineStyle`
  * (chart.series.lineStyle.write/v1: dash/smooth), through the FULL product stack (plan ->
  * classify -> lower -> dispatch -> verify) against the fake driver's generic dispatch success

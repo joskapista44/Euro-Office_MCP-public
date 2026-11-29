@@ -14,6 +14,10 @@
  *                   sends If-None-Match: *, so an existing file answers 412); the answer carries the new fileId, which
  *                   the co-editing tools take next.
  *
+ * GH #490 U3: a docx request may carry `content.paragraphs` = [{ text, style? }] -- the new document then holds exactly those
+ * paragraphs, in that order, in the named built-in paragraph style (the seed's empty paragraph is replaced, not kept in front).
+ * The DocBuilder script writes them before SaveFile; everything else (target adapters, never-replace) is unchanged.
+ *
  * What it does NOT do: overwrite, ask any authority whether the write is allowed (the target answers that), or accept a
  * requester identity (the requester is the token owner, as on every broker route). Never throws: every outcome is one
  * { ok, stage, code, ... } answer.
@@ -29,6 +33,8 @@ const { IDENTITY_KEYS } = require('./broker-config-source.cjs');
 const FORMATS = Object.freeze(['docx', 'xlsx', 'pptx']);
 const TARGET_KINDS = Object.freeze(['local', 'nextcloud']);
 const MAIN_PART = Object.freeze({ docx: 'word/document.xml', xlsx: 'xl/workbook.xml', pptx: 'ppt/presentation.xml' });
+const PARAGRAPH_STYLES = Object.freeze(['Normal', 'Heading 1', 'Heading 2', 'Heading 3', 'Title']);
+const MAX_PARAGRAPHS = 200;
 const LOOPBACK_URL = /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//;
 
 const refuse = (stage, code, reason, extra = {}) => ({ ok: false, stage, code, reason, ...extra });
@@ -73,13 +79,44 @@ function targetProblem(target, format) {
   return pathProblem(target.kind, target.path, format);
 }
 
+// GH #391 U1: the common first-attempt guess -- passing the body text straight to document_create.
+// Named here, in the refusal itself, rather than left to the tool description alone (GH #307/#387):
+// a new document is always EMPTY, and its first paragraph is written afterward.
+const FIRST_PARAGRAPH_HINT = 'a new document is created EMPTY; write its first paragraph afterward with docx_execute_task '
+  + '{ intent: "rewrite_paragraph", selector: { emptyDocument: true }, text: "..." }';
+
+/** `content` (docx only) -> a refusal reason, or null */
+function contentProblem(content, format) {
+  if (format !== 'docx') return `content is only supported for docx, not ${format}`;
+  if (!isObject(content)) return 'content must be an object';
+  const unknown = others(content, ['paragraphs']);
+  if (unknown.length) return `unknown content field(s): ${unknown.join(', ')}`;
+  const list = content.paragraphs;
+  if (!Array.isArray(list) || list.length === 0) return 'content.paragraphs must be a non-empty list';
+  if (list.length > MAX_PARAGRAPHS) return `content.paragraphs holds at most ${MAX_PARAGRAPHS} paragraphs`;
+  for (let i = 0; i < list.length; i += 1) {
+    const item = list[i];
+    if (!isObject(item)) return `content.paragraphs[${i}] must be an object`;
+    const extra = others(item, ['text', 'style']);
+    if (extra.length) return `content.paragraphs[${i}]: unknown field(s): ${extra.join(', ')}`;
+    if (typeof item.text !== 'string') return `content.paragraphs[${i}].text must be a string`;
+    if (item.style !== undefined && !PARAGRAPH_STYLES.includes(item.style)) return `content.paragraphs[${i}].style must be one of ${PARAGRAPH_STYLES.join(' | ')}`;
+  }
+  return null;
+}
+
 function validateRequest(args) {
   if (!isObject(args)) return bad('arguments must be an object');
-  const extra = others(args, ['format', 'target']);
-  if (extra.length) return bad(`unknown argument(s): ${extra.join(', ')}`);
+  const extra = others(args, ['format', 'target', 'content']);
+  if (extra.length) return bad(`unknown argument(s): ${extra.join(', ')}${extra.includes('paragraph') ? ` -- ${FIRST_PARAGRAPH_HINT}` : ''}`);
   if (!FORMATS.includes(args.format)) return bad(`format must be one of ${FORMATS.join(' | ')}`);
   const problem = targetProblem(args.target, args.format);
   if (problem) return bad(problem);
+  if (args.content !== undefined) {
+    const cp = contentProblem(args.content, args.format);
+    if (cp) return bad(cp);
+    return { ok: true, format: args.format, target: { kind: args.target.kind, path: args.target.path }, paragraphs: args.content.paragraphs.map(({ text, style }) => ({ text, style: style === undefined ? 'Normal' : style })) };
+  }
   return { ok: true, format: args.format, target: { kind: args.target.kind, path: args.target.path } };
 }
 
@@ -113,8 +150,36 @@ function brokerRefusal(stage, r) {
 }
 
 /** DocBuilder (broker ds_job) on the format's seed -> { ok:true, bytes } | refusal */
-async function build(ctx, format) {
-  const script = `builder.OpenFile("__DOC_URL__");\nbuilder.SaveFile("${format}", "created.${format}");\nbuilder.CloseFile();\n`;
+/**
+ * The DocBuilder script. Without content: open the seed, save. With `paragraphs` (docx): every requested style is resolved
+ * BEFORE the first write (an unresolved one throws, nothing is saved), the paragraphs go in front of the seed's empty
+ * paragraph, which is then removed. The data travels as one JSON literal (U+2028/2029 escaped), never spliced into code.
+ */
+function buildScript(format, paragraphs) {
+  const save = `builder.SaveFile("${format}", "created.${format}");\nbuilder.CloseFile();\n`;
+  if (!paragraphs) return `builder.OpenFile("__DOC_URL__");\n${save}`;
+  const data = JSON.stringify(paragraphs).replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+  return `builder.OpenFile("__DOC_URL__");
+var doc = Api.GetDocument();
+var items = ${data};
+var styles = [];
+for (var i = 0; i < items.length; i += 1) {
+  var s = doc.GetStyle(items[i].style);
+  if (!s || typeof s.GetName !== 'function' || s.GetName() !== items[i].style) throw new Error('style not found: ' + items[i].style);
+  styles.push(s);
+}
+for (var k = 0; k < items.length; k += 1) {
+  var p = Api.CreateParagraph();
+  if (items[k].text) p.AddText(items[k].text);
+  p.SetStyle(styles[k]);
+  doc.AddElement(k, p);
+}
+doc.RemoveElement(items.length);
+${save}`;
+}
+
+async function build(ctx, format, paragraphs) {
+  const script = buildScript(format, paragraphs);
   const traceId = `document-create-${format}-${crypto.randomBytes(4).toString('hex')}`;
   const r = await brokerCall(ctx, { op: 'ds_job', script, documentBase64: SEEDS[format]().toString('base64'), returnDoc: true, traceId });
   if (r.status !== 200) return brokerRefusal('BUILD', r);
@@ -175,6 +240,28 @@ const INPUT_SCHEMA = Object.freeze({
   type: 'object',
   properties: {
     format: { type: 'string', enum: [...FORMATS] },
+    content: {
+      type: 'object',
+      description: 'OPTIONAL, docx only: the new document\'s initial body. The document then holds exactly these paragraphs, in this order.',
+      properties: {
+        paragraphs: {
+          type: 'array',
+          minItems: 1,
+          maxItems: MAX_PARAGRAPHS,
+          items: {
+            type: 'object',
+            properties: {
+              text: { type: 'string' },
+              style: { type: 'string', enum: [...PARAGRAPH_STYLES], description: 'a built-in paragraph style; default Normal' },
+            },
+            required: ['text'],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ['paragraphs'],
+      additionalProperties: false,
+    },
     target: {
       type: 'object',
       properties: {
@@ -201,7 +288,7 @@ function precheck(ctx, args) {
 async function createDocument(ctx, args) {
   const v = precheck(ctx, args);
   if (!v.ok) return v;
-  const built = await build(ctx, v.format);
+  const built = await build(ctx, v.format, v.paragraphs);
   if (!built.ok) return built;
   const written = v.target.kind === 'local' ? writeLocal(ctx.fs, v.target.path, built.bytes) : await writeNextcloud(ctx, v.target.path, built.bytes);
   if (!written.ok) return written;
@@ -218,10 +305,20 @@ function createDocumentCreateTool({ brokerUrl, instance = 'production', timeoutM
   const ctx = { brokerUrl, instance, timeoutMs, fetchImpl, fs, token: readToken || (() => fs.readFileSync(tokenPath, 'utf8').trim()) };
   return {
     description: 'Create a NEW docx, xlsx or pptx with DocBuilder and write it to a local path or to a path in your Nextcloud files. '
-      + 'Never replaces an existing file. A nextcloud target answers the new fileId, which the co-editing tools take for every further edit.',
+      + 'Never replaces an existing file. A nextcloud target answers the new fileId, which the co-editing tools take for every further edit. '
+      + 'A new docx is EMPTY by default: its body is a single paragraph with no text (GH #307/#387). For a docx you may pass content.paragraphs '
+      + '[{ text, style? }] (1..200; style Normal | Heading 1 | Heading 2 | Heading 3 | Title) and the new document holds exactly those paragraphs. '
+      + 'Without content, to write that first paragraph, use '
+      + 'docx_execute_task with { intent: "rewrite_paragraph", selector: { emptyDocument: true }, text: "..." } -- NOT insert_paragraph_before/after, '
+      + 'which anchor by searching for existing text and refuse against this empty paragraph by name.',
     inputSchema: INPUT_SCHEMA,
     handler: args => createDocument(ctx, args),
   };
 }
 
-module.exports = { createDocumentCreateTool, validateRequest, zipPartNames, FORMATS, TARGET_KINDS };
+// GH #460 U2: pathProblem/writeLocal/EXISTS exported for reuse by docx-render-pdf-tool.cjs, the
+// SAME local-target discipline (absolute path, exclusive create, the SAME error-code mapping) --
+// pathProblem's `format` argument already takes any extension string, not just FORMATS' three.
+// R3c: brokerCall/brokerRefusal exported for the same reuse -- docx-render-pdf-tool.cjs carried a byte-identical copy of
+// both (the SAME broker-call shape and refusal mapping), now this one.
+module.exports = { createDocumentCreateTool, validateRequest, buildScript, PARAGRAPH_STYLES, zipPartNames, FORMATS, TARGET_KINDS, pathProblem, writeLocal, EXISTS, brokerCall, brokerRefusal };

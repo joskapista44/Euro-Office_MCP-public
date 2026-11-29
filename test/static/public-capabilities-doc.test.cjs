@@ -56,8 +56,8 @@ const mismatches = (doc, truth) => {
   return errs;
 };
 
-test('the exposed tools are exactly the five capability tools plus product_status', () => {
-  assert.deepEqual(Object.keys(tools).sort(), ['document_create', 'docx_execute_task', 'docx_read', 'product_status', 'xlsx_execute_task', 'xlsx_read']);
+test('the exposed tools are exactly the eight capability tools plus product_status', () => {
+  assert.deepEqual(Object.keys(tools).sort(), ['document_create', 'docx_editable_objects', 'docx_effective_fonts', 'docx_execute_task', 'docx_read', 'docx_reference_map', 'docx_render_pdf', 'docx_rendered_lines', 'docx_rendered_objects', 'docx_table_render_geometry', 'pdf_chart_semantics', 'pdf_compare_pages', 'pdf_graphics_inventory', 'pdf_page_geometry', 'pdf_render_pages', 'pdf_table_geometry', 'product_status', 'xlsx_execute_task', 'xlsx_read']);
 });
 
 test('CAPABILITIES.md names exactly the read operations and write intents of the exposed tool schemas', () => {

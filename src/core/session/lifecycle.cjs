@@ -45,6 +45,8 @@ async function withSession(options, adapter, fn) {
   let reuseReport = reuse ? { attempted: true, reused: false, reason: null, kept: false, keepReason: null } : null;
   let keepCandidate = false;
   let wroteVerified = false;
+  let editorStateAtReady = null; // GH #478b U8: the view-mode fail-fast check's own read, reused in the editorState field below
+  let viewModeAfterDispatch = null; // GH #478b U9: isViewMode right after the executor returns, null when dispatch never ran
 
   lifecycle.transition(STATES.OPENING);
   try {
@@ -97,6 +99,21 @@ async function withSession(options, adapter, fn) {
         authority: AUTHORITY.PLAN_ONLY,
         appliedOperations,
       });
+    } else if (isViewMode(editorStateAtReady = await safeEditorState(activeDriver))) {
+      // GH #478b U8: FAIL-FAST, named, BEFORE any step dispatch -- a document the editor itself
+      // opened in view mode (isViewMode true) never gets a mutation attempt. This is a DIFFERENT
+      // axis from TARGET_READ_ONLY (write-tools.cjs, decided at the broker-config stage, BEFORE
+      // this session even opens): a config that granted edit can still have the DS editor decide
+      // view-mode once opened (a measured production case) -- WHY is not yet
+      // known (co-editing/licensing/an NC-side lock), so this unit refuses on the symptom and
+      // carries the diagnostic scalars for a human to read, never guesses the cause.
+      execution = buildExecutionResult({
+        executionOk: false,
+        outcome: 'document-opened-view-only',
+        authority: AUTHORITY.PLAN_ONLY,
+        appliedOperations,
+        editorState: editorStateAtReady,
+      });
     } else {
       lifecycle.transition(STATES.OBSERVING).transition(STATES.EXECUTING);
       try {
@@ -120,6 +137,18 @@ async function withSession(options, adapter, fn) {
         });
         execution = Object.freeze({ ...execution, executionError: err.message });
       }
+      // GH #478b U9 (a LIVE finding on the deployed U8 binary: a user's file switched to view
+      // mode after open): a SECOND
+      // isViewMode read, right after the executor returns (whether it succeeded or threw) and
+      // BEFORE the persistence barrier below -- the editor can switch to view-mode DURING
+      // dispatch, which U8's own READY-time check above cannot see. This is the "afterDispatch"
+      // point on the isViewMode timeline (persist()'s own viewModeAtReady/viewModeAfterDispatch
+      // options below); the barrier itself (save-ack.cjs's awaitSaveAck, U9's other half) now
+      // also polls isViewMode DURING its own wait -- the third point, named
+      // underBarrierFirstTrueAtMs. Never gated on whether a barrier will actually run: cheap (one
+      // read), and a human reading a receipt wants the SAME two fixed points regardless of what
+      // happened next.
+      viewModeAfterDispatch = isViewModeValueOf(await safeEditorState(activeDriver));
       // taskElapsedMs closes HERE — M0 12.1: READY reached -> executeTask returned. It is marked
       // on every path where the executor actually ran, including the one where it threw, because
       // the boundary is "the executor returned control", not "the executor succeeded".
@@ -136,7 +165,14 @@ async function withSession(options, adapter, fn) {
     wroteVerified = decision.barrierRequired === true;
     if (decision.barrierRequired) {
       lifecycle.transition(STATES.PERSISTING);
-      persistence = await persist(handle, options.persistence || {});
+      // GH #478b U9: the first two isViewMode-timeline points, carried into the barrier so its
+      // own receipt (persistence.precondition.editor / .viewModeTimeline) can show all three
+      // together -- atReady from the U8 check above, afterDispatch from just above this block.
+      // GH #416 U1: timed (save + save-proof) -- present only when the barrier actually ran, the
+      // same "a span whose endpoints were never marked stays absent" rule the clock already follows.
+      metrics.clock.mark('persistEntry');
+      persistence = await persist(handle, { ...(options.persistence || {}), viewModeAtReady: isViewModeValueOf(editorStateAtReady), viewModeAfterDispatch });
+      metrics.clock.mark('persistDone').span('persistMs', 'persistEntry', 'persistDone');
     } else if (decision.uncertain) {
       persistence = { ok: true, outcome: 'uncertain-may-persist', authority: null };
     } else {
@@ -151,6 +187,9 @@ async function withSession(options, adapter, fn) {
     if (lifecycle.state !== STATES.CLOSING && lifecycle.state !== STATES.CLOSED) {
       lifecycle.transition(STATES.CLOSING);
     }
+    // GH #416 U1: timed (session close/release) -- covers both teardown shapes below (a kept
+    // session's release, and a full close), the same generic "session end" the card asks for.
+    metrics.clock.mark('closeEntry');
     if (keepCandidate) {
       const ended = await endCallKeepingSession({ reuse, handle, driver: activeDriver, session, wroteVerified });
       cleanup = ended.cleanup;
@@ -160,10 +199,39 @@ async function withSession(options, adapter, fn) {
       cleanup = await closeSession(handle);
     }
     lifecycle.transition(STATES.CLOSED);
-    metrics.clock.mark('closed').span('totalElapsedMs', 'openEntry', 'closed');
+    metrics.clock.mark('closed').span('totalElapsedMs', 'openEntry', 'closed').span('closeMs', 'closeEntry', 'closed');
   }
 
   return finalize({ lifecycle, execution, persistence, cleanup, metrics, reuse: reuseReport });
+}
+
+/**
+ * GH #478b U8: the view-mode fail-fast's own read -- `null` when the driver does not implement
+ * `readEditorState` (an older test double, or a future driver that never wires it; never a hard
+ * dependency this unit introduces) OR the read itself failed/threw, in either case the SAME
+ * "cannot measure, do not guess" rule as every other defensive read in the drivers -- and this
+ * unit fails OPEN on that: a document whose view-mode cannot be read is not refused by THIS gate
+ * (the existing step-level checks still apply as before).
+ */
+async function safeEditorState(driver) {
+  if (!driver || typeof driver.readEditorState !== 'function') return null;
+  try {
+    const es = await driver.readEditorState();
+    return es && es.ok === true ? es : null;
+  } catch { return null; }
+}
+
+/** `es.isViewMode === true` only -- `null`/`'UNOBSERVABLE:...'`/anything else is NOT a refusal (never guessed as one). */
+function isViewMode(es) {
+  return !!es && es.isViewMode === true;
+}
+
+/** GH #478b U9: the RAW isViewMode value for the timeline (true | false | 'UNOBSERVABLE:...'),
+ * as opposed to isViewMode() above which collapses everything but `true` into "not a refusal" --
+ * a timeline point needs to tell "read false" apart from "could not read at all" (`null`, when
+ * `es` itself is null -- safeEditorState's own "cannot measure, do not guess" outcome). */
+function isViewModeValueOf(es) {
+  return es ? es.isViewMode : null;
 }
 
 /**

@@ -93,8 +93,7 @@ test('SCHEMA: a format_table task is that ONE step -- a second step (another tab
 test('ALLOWLIST: every OTHER routed docx intent is still REFUSED_NOT_ALLOWLISTED pre-dispatch, even next to a valid format_table (the other table fields and the styles are not released here)', () => {
   const others = D.docxRoutedIntents();
   for (const i of W.DOCX_WRITE_ALLOWLIST) others.delete(i);
-  assert.equal(others.size, 0); // GH #308: insert_table joined the allowlist too -- the array is current, nothing withheld
-  assert.deepEqual([...others].sort(), []);
+  assert.deepEqual([...others].sort(), []); // GH #480 U4b kor6 (owner "ami kesz azt zarjuk", the owner): accept_change/reject_change RELEASED -- nothing routed remains outside the allowlist
   for (const intent of others) {
     const v = D.validateDocxWriteRequest(req([ft('GH258 r0c0', undefined, 'Table Grid'), { intent }]));
     assert.equal(v.code, 'REFUSED_NOT_ALLOWLISTED', `${intent}: ${v.code}`);
@@ -106,7 +105,7 @@ test('ALLOWLIST: every OTHER routed docx intent is still REFUSED_NOT_ALLOWLISTED
 test('SCHEMA: the published inputSchema carries the format_table step: table.tableCell (text required, tableAnchor optional) and style OPTIONAL (the union with the #256/#257 axes after the release-3 merge)', () => {
   const s = D.inputSchema().properties.task.properties.steps.items.oneOf.find(x => x.properties.intent.const === 'format_table');
   assert.deepEqual(s.required, ['intent', 'table']);
-  assert.deepEqual(Object.keys(s.properties).sort(), ['borders', 'cellMargins', 'id', 'indent', 'intent', 'shading', 'style', 'table', 'width']);
+  assert.deepEqual(Object.keys(s.properties).sort(), ['alignment', 'borders', 'cellMargins', 'cellSpacingTwips', 'id', 'indent', 'intent', 'shading', 'style', 'table', 'width']);
   assert.deepEqual(s.properties.table.required, ['tableCell']);
   assert.deepEqual(s.properties.table.properties.tableCell.required, ['text']);
   assert.deepEqual(Object.keys(s.properties.table.properties.tableCell.properties).sort(), ['tableAnchor', 'text']);

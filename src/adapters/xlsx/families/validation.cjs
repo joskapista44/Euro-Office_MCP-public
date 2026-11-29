@@ -355,7 +355,11 @@ function listRule(step, type, alertStyle) {
     if (!shape) return { problem: `items must be 1..${MAX_LIST_ITEMS} non-empty strings without a comma, a double quote or outer spaces` };
     const literal = step.items.join(',');
     if (literal.length > MAX_LIST_LITERAL_CHARS) return { problem: `items' combined list-source literal is ${literal.length} characters (the Excel list-source limit is ${MAX_LIST_LITERAL_CHARS})` };
-    return { type, alertStyle, operator: 'xlBetween', formula1: `"${literal}"`, formula2: '' };
+    // GH #432 (the review's own LIVE measurement): the bridge's own Validation.Add() ALREADY quotes a list-type formula1 for its own
+    // OOXML storage (measured: Add(..., 'a,b,c') -> stored <xm:f>"a,b,c"</xm:f>, correct) --
+    // quoting it here too doubled the quoting (stored <xm:f>"""a,b,c"""</xm:f>, the defect). The
+    // literal passed to the engine is now bare, matching the measured correct call shape exactly.
+    return { type, alertStyle, operator: 'xlBetween', formula1: literal, formula2: '' };
   }
   const g = parseRange(step.listRange);
   if (!g) return { problem: 'listRange must be a plain A1 range on the same sheet' };

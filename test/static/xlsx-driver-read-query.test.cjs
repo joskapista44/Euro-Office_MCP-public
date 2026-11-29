@@ -44,7 +44,7 @@ test('a hostile sheet name stays inside the JSON window list (it is data, never 
 // GetAppliesTo for the three newly-measured types (they have no formula getter to call -- it throws), and
 // must NOT add a branch for the three still-excluded types (their CFVO stops can be formula-typed and are
 // never read here) -- those stay on the generic bare-{ type } else.
-test('readQuery conditional reader: aboveAverage/top10/unique call GetAppliesTo; colorScale/databar/iconSet stay bare', () => {
+test('readQuery conditional reader: aboveAverage/top10/unique call GetAppliesTo only; colorScale/databar/iconSet read their thresholds through the Get* methods (GH #501)', () => {
   const q = readQuery([], { conditional: true });
   const block = q.match(/const conditional[\s\S]*?\n  const layoutAsked/)[0];
   for (const type of ['xlAboveAverageCondition', 'xlTop10', 'xlUniqueValues']) {
@@ -53,7 +53,16 @@ test('readQuery conditional reader: aboveAverage/top10/unique call GetAppliesTo;
     assert.match(branch[0], /GetAppliesTo/, `${type} branch must call GetAppliesTo: ${branch[0]}`);
     assert.doesNotMatch(branch[0], /GetFormula1|GetFormula2/, `${type} has no formula getter: ${branch[0]}`);
   }
-  for (const type of ['xlColorScale', 'xlDatabar', 'xlIconSets']) assert.doesNotMatch(block, new RegExp(`'${type}'`), `${type} must not get its own branch`);
+  // GH #501 (zero cfvo-probe run3, LIVE): the three threshold types are read in full, through the Get* METHODS only -- the criteria
+  // objects also carry accessor PROPERTIES (Type / Value / Color / Index) whose access can throw; they are never touched.
+  const want = { xlColorScale: /GetColorScaleCriteria/, xlDatabar: /GetMinPointType[\s\S]*GetMaxPointValue/, xlIconSets: /GetIconCriteria/ };
+  for (const [type, re] of Object.entries(want)) {
+    const branch = block.match(new RegExp(`type === '${type}'[\\s\\S]*?(?=\\n        \\} else|\\n        else)`));
+    assert.ok(branch, `no branch found for ${type}`);
+    assert.match(branch[0], re, `${type} branch must read its thresholds: ${branch[0]}`);
+    assert.match(branch[0], /GetAppliesTo/, `${type} keeps appliesTo`);
+  }
+  assert.doesNotMatch(block, /\b[a-z]\.(Type|Value|Color|Index|MinPoint|MaxPoint)\b(?!\w)/, 'no criteria accessor PROPERTY is read, only Get* methods');
 });
 
 test('NEGATIVE CONTROL: the pattern catches a mutation smuggled into a read', () => {

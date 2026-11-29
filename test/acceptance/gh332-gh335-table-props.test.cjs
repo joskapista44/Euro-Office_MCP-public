@@ -24,7 +24,7 @@ const RT19 = '9.3.5|euro-office-bridge-v1/9.3.5.0/19';
 const RT18 = '9.3.5|euro-office-bridge-v1/9.3.5.0/18';
 const RT24 = '9.3.5|euro-office-bridge-v1/9.3.5.0/24';
 const RT25 = '9.3.5|euro-office-bridge-v1/9.3.5.0/25'; // W2 regression fix (workbook.protection.read/v1 null branch) -- sheet.table.write/v1 byte-identical to /24
-const RT26 = '9.3.5|euro-office-bridge-v1/9.3.5.0/26'; // review fix (f0451f47, the two guard change) -- sheet.table.write/v1's totalsRow branch byte-identical to /25
+const RT26 = '9.3.5|euro-office-bridge-v1/9.3.5.0/26'; // review fix (ref, the two guard change) -- sheet.table.write/v1's totalsRow branch byte-identical to /25
 const RT27 = '9.3.5|euro-office-bridge-v1/9.3.5.0/27'; // GH #346 AUTO-REPAIR 1. egyseg (chart.series.style.read/v1 dataPoint only) -- sheet.table.write/v1 byte-identical to /26
 const RT28 = '9.3.5|euro-office-bridge-v1/9.3.5.0/28'; // GH #361/#363 pre-install readiness gate (internal tracker) -- byte-identical warrant, ds935-bridge28-table-autofilter-criteria-write-handler-identity.test.cjs
 const RT29 = '9.3.5|euro-office-bridge-v1/9.3.5.0/29'; // GH #365 option C U1 (internal tracker) -- byte-identical warrant, ds935-bridge29-veryhidden-write-handler-identity.test.cjs
@@ -373,7 +373,7 @@ test('RESIZE: a structured reference to a DIFFERENT, existing table no longer bl
 // cell /26): the dependency reader marks formula:S!K2 / formula:S2!K2 / formula:S2!K3 all unobservable,
 // and the forgiveness predicate never fires because `others` (from tableReads) is empty when the other
 // table lives on a different sheet.
-test('RENAME/RESIZE: a structured reference to a DIFFERENT table on ANOTHER SHEET no longer blocks -- MEASURED LIVE gap (eb2fca05 #ref)', async () => {
+test('RENAME/RESIZE: a structured reference to a DIFFERENT table on ANOTHER SHEET no longer blocks -- MEASURED LIVE gap (ref #ref)', async () => {
   const crossSheet = [
     { name: 'A', cells: { A1: cell('Item'), B1: cell('Qty'), C1: cell('Note'), A2: cell('a'), B2: cell(1), C2: cell('x'), A3: cell('b'), B3: cell(2), C3: cell('y'), A4: cell('c'), B4: cell(3), C4: cell('z'), A5: cell('d'), B5: cell(4), C5: cell('w'), E9: cell(10, '=SUM(Other2[Qty])') }, tables: [T1()], merges: [], objects: { charts: [], pivots: [], names: [] } },
     { name: 'S2', cells: { F1: cell('Item'), G1: cell('Qty'), H1: cell('Note'), F2: cell('x'), G2: cell(5), H2: cell('y') }, tables: [T1({ name: 'Other2', ref: 'F1:H2' })], objects: { charts: [], pivots: [], names: [] } },

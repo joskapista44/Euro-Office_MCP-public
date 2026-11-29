@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * DS v9.3.5 #11 (kártya: an internal branch): a
+ * DS v9.3.5 #11 (an internal branch): a
  * docs/DS-9.3.5-LIVE-REGRESSION-SET.md táblázatának EGYETLEN célja -- minden test/live/*.live.cjs
  * fájl PONTOSAN EGYSZER szerepeljen a dokumentum saját táblájában. A fájl-halmazt a LEMEZRŐL olvassa
  * (fs.readdirSync), nem egy korábban mentett listából -- egy ÚJ harness így nem eshet ki csendben.

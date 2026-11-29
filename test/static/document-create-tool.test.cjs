@@ -194,3 +194,122 @@ test('no token or no loopback broker -> refused, no network call', async () => {
   assert.equal(remote.code, 'BROKER_REQUEST_INVALID');
   assert.equal(b.calls.length, 0);
 });
+
+// ---- GH #490 U3: initial content (docx paragraphs) -------------------------------------------------------------------
+
+const vm = require('node:vm');
+
+/** runs a generated DocBuilder script against a recording fake of builder / Api / document; `known` = the styles the document resolves */
+function runScript(script, known = ['Normal', 'Heading 1', 'Heading 2', 'Heading 3', 'Title']) {
+  const body = [{ type: 'p', text: '', style: null }];
+  const log = [];
+  const doc = {
+    GetStyle: name => (known.includes(name) ? { GetName: () => name } : { GetName: () => 'Normal' }),
+    AddElement: (i, p) => { log.push('add'); body.splice(i, 0, p); },
+    RemoveElement: i => { log.push('remove'); body.splice(i, 1); },
+  };
+  const Api = {
+    GetDocument: () => doc,
+    CreateParagraph: () => { const p = { type: 'p', text: '', style: null }; p.AddText = t => { p.text += t; }; p.SetStyle = s => { p.style = s.GetName(); }; return p; },
+  };
+  const builder = { OpenFile: () => log.push('open'), SaveFile: () => log.push('save'), CloseFile: () => log.push('close') };
+  vm.runInNewContext(script.replace('__DOC_URL__', 'u'), { builder, Api, Error });
+  return { body: body.map(p => ({ text: p.text, style: p.style })), log };
+}
+const docxArgs = (content, extra = {}) => ({ format: 'docx', target: { kind: 'nextcloud', path: 'a.docx' }, content, ...extra });
+
+test('U3 script: exactly the requested paragraphs, in order, in the named style; the seed paragraph is gone; saved last', () => {
+  const { buildScript } = require('../../src/server/document-create-tool.cjs');
+  const asked = [{ text: 'Cim', style: 'Title' }, { text: 'Bevezeto', style: 'Heading 1' }, { text: 'Torzs "idezet"   sor', style: 'Normal' }, { text: '', style: 'Heading 3' }];
+  const r = runScript(buildScript('docx', asked));
+  assert.deepEqual(r.body, asked);
+  assert.equal(r.log[0], 'open');
+  assert.deepEqual(r.log.slice(-2), ['save', 'close']);
+  assert.equal(r.log.indexOf('remove') < r.log.indexOf('save'), true);
+  // CONTROL: without paragraphs the script is the old seed-only one (no document access at all)
+  const plain = buildScript('docx');
+  assert.equal(plain, 'builder.OpenFile("__DOC_URL__");\nbuilder.SaveFile("docx", "created.docx");\nbuilder.CloseFile();\n');
+});
+
+test('U3 script: a style the document does not resolve throws BEFORE any write and before the save', () => {
+  const { buildScript } = require('../../src/server/document-create-tool.cjs');
+  assert.throws(() => runScript(buildScript('docx', [{ text: 'a', style: 'Normal' }, { text: 'b', style: 'Title' }]), ['Normal']), /style not found: Title/);
+  let saved = false; let wrote = false;
+  const doc = { GetStyle: () => ({ GetName: () => 'Normal' }), AddElement: () => { wrote = true; }, RemoveElement: () => { wrote = true; } };
+  try { vm.runInNewContext(buildScript('docx', [{ text: 'b', style: 'Heading 1' }]).replace('__DOC_URL__', 'u'), { builder: { OpenFile() {}, SaveFile() { saved = true; }, CloseFile() {} }, Api: { GetDocument: () => doc, CreateParagraph: () => ({}) }, Error }); } catch { /* expected */ }
+  assert.equal(saved, false);
+  assert.equal(wrote, false);
+});
+
+test('U3 through the tool: content.paragraphs reaches ds_job as that script; the result is the same answer shape; no content = the old script, byte for byte', async () => {
+  const dir = tmp();
+  try {
+    const b = fakeBroker(() => built('docx'));
+    const target = path.join(dir, 'c.docx');
+    const asked = [{ text: 'Cim', style: 'Title' }, { text: 'Szoveg' }];
+    const r = await tool(b).handler({ format: 'docx', target: { kind: 'local', path: target }, content: { paragraphs: asked } });
+    assert.equal(r.ok, true, JSON.stringify(r));
+    const job = b.calls[0].payload;
+    assert.deepEqual(runScript(job.script).body, [{ text: 'Cim', style: 'Title' }, { text: 'Szoveg', style: 'Normal' }], 'an omitted style is Normal');
+    assert.deepEqual(Object.keys(r).sort(), ['bytes', 'format', 'ok', 'sha256', 'target']);
+    // KONTROLL: no content -> exactly the pre-U3 script
+    const b2 = fakeBroker(() => built('docx'));
+    await tool(b2).handler({ format: 'docx', target: { kind: 'local', path: path.join(dir, 'd.docx') } });
+    assert.equal(b2.calls[0].payload.script, 'builder.OpenFile("__DOC_URL__");\nbuilder.SaveFile("docx", "created.docx");\nbuilder.CloseFile();\n');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('U3 limits: 1 and 200 paragraphs pass; every refusal is BAD_REQUEST with no broker call and no file', async () => {
+  const dir = tmp();
+  try {
+    const ok = n => ({ paragraphs: Array.from({ length: n }, (_, i) => ({ text: `p${i}` })) });
+    for (const n of [1, 200]) {
+      const b = fakeBroker(() => built('docx'));
+      const r = await tool(b).handler({ format: 'docx', target: { kind: 'local', path: path.join(dir, `n${n}.docx`) }, content: ok(n) });
+      assert.equal(r.ok, true, `n=${n}`);
+      assert.equal(runScript(b.calls[0].payload.script).body.length, n);
+    }
+    const b = fakeBroker(() => assert.fail('no broker call expected'));
+    const bad = [
+      [{ format: 'xlsx', target: { kind: 'nextcloud', path: 'a.xlsx' }, content: ok(1) }, /only supported for docx/],
+      [{ format: 'pptx', target: { kind: 'nextcloud', path: 'a.pptx' }, content: ok(1) }, /only supported for docx/],
+      [docxArgs({ paragraphs: [{ text: 'a', style: 'Heading 9' }] }), /style must be one of/],
+      [docxArgs({ paragraphs: [{ text: 'a', style: 'heading 1' }] }), /style must be one of/],
+      [docxArgs({ paragraphs: [{ text: 5 }] }), /text must be a string/],
+      [docxArgs({ paragraphs: [{}] }), /text must be a string/],
+      [docxArgs({ paragraphs: [{ text: null }] }), /text must be a string/],
+      [docxArgs({ paragraphs: [] }), /non-empty list/],
+      [docxArgs(ok(201)), /at most 200/],
+      [docxArgs({ paragraphs: [{ text: 'a', bold: true }] }), /unknown field/],
+      [docxArgs({ paragraphs: [{ text: 'a' }], extra: 1 }), /unknown content field/],
+      [docxArgs({}), /non-empty list/],
+      [docxArgs({ paragraphs: 'a' }), /non-empty list/],
+      [docxArgs([{ text: 'a' }]), /content must be an object|unknown content|non-empty list/],
+      [docxArgs(null), /content must be an object/],
+      [docxArgs({ paragraphs: ['a'] }), /must be an object/],
+    ];
+    for (const [args, re] of bad) {
+      const r = await tool(b).handler(args);
+      assert.equal(r.ok, false, JSON.stringify(args).slice(0, 80));
+      assert.equal(r.code, 'BAD_REQUEST', JSON.stringify(args).slice(0, 80));
+      assert.match(r.reason, re);
+    }
+    assert.equal(b.calls.length, 0);
+    assert.deepEqual(fs.readdirSync(dir).filter(f => /^n(1|200)\.docx$/.test(f) === false), []);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('U3 schema: content is declared with the same bounds, styles and strictness the validation enforces', () => {
+  const t = tool(fakeBroker(() => ({})));
+  const c = t.inputSchema.properties.content;
+  assert.equal(t.inputSchema.additionalProperties, false);
+  assert.deepEqual(t.inputSchema.required, ['format', 'target']);
+  assert.equal(c.additionalProperties, false);
+  assert.equal(c.properties.paragraphs.minItems, 1);
+  assert.equal(c.properties.paragraphs.maxItems, 200);
+  const item = c.properties.paragraphs.items;
+  assert.deepEqual(item.properties.style.enum, ['Normal', 'Heading 1', 'Heading 2', 'Heading 3', 'Title']);
+  assert.deepEqual(item.required, ['text']);
+  assert.equal(item.additionalProperties, false);
+  assert.match(t.description, /content\.paragraphs/);
+});

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-X-O03/6b (card an internal branch, kioszto: zero;
+X-O03/6b (card an internal branch, internal assignment;
 X-O03/5 design docs/X-O03-5-SCATTER-Y-READ-CONSUMER-DESIGN-20261014.md; X-O03/6a LIVE r6 PASS,
 internal tracker) -- OFFLINE build of the euro-office-bridge-v1 patchVersion /9 CANDIDATE.
 

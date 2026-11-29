@@ -41,6 +41,10 @@ const { currentGeneration } = require('../mutation-epoch.cjs');
 
 const STRATEGIES = Object.freeze({ sequential, transaction, batch });
 
+// GH #480 U4b kor3 (review point 5): the enrichment states worth naming on
+// the receipt -- see finish()'s own comment at its use site for why SKIPPED/NOT_IMPLEMENTED are not.
+const REPORTABLE_ENRICHMENT_STATES = Object.freeze(new Set(['APPLIED', 'DEGRADED', 'FAILED']));
+
 async function executeTask({ handle, adapter, task, strategy = 'sequential', appliedOperations, options = {} }) {
   const strat = STRATEGIES[strategy];
   if (!strat) throw new Error(`unknown execution strategy: ${strategy}`);
@@ -74,18 +78,50 @@ async function executeTask({ handle, adapter, task, strategy = 'sequential', app
     if (!stopped) stopped = { operationId, outcome, detail };
   };
 
+  // GH #416 U2: every observeFresh call this task makes, recorded in call order with WHY it
+  // happened -- the per-call read-list the U1 cumulative phaseMs total cannot answer (it only
+  // sums across calls). `reason` is the ONLY new information added here; observeFresh's own
+  // return value already carries everything else (seq, ok/outcome, evidence.timing).
+  const observeAndRecord = async reason => {
+    const t0 = metrics.clock.now();
+    const obs = await observeFresh(handle, adapter, observeRequest);
+    const ms = metrics.clock.now() - t0;
+    metrics.addReadCall({
+      reason,
+      seq: obs.freshness ? obs.freshness.sequence : null,
+      ms,
+      ok: obs.ok === true,
+      outcome: obs.ok === true ? null : obs.outcome,
+      timing: (obs.evidence && obs.evidence.timing) || null,
+    });
+    return obs;
+  };
+
   // ---- planning observation ---------------------------------------------------------------------
-  let observation = await observeFresh(handle, adapter, observeRequest);
+  let observation = await observeAndRecord('planning');
   if (!observation.ok) {
-    return finish({ executionOk: false, outcome: `planning-${observation.outcome}`, authority: AUTHORITY.PLAN_ONLY });
+    // GH #480 U4b kor2 (review point 3): the SAME pattern plan-threw/
+    // plan-failed/plan-invalid already use (detail: <failure's own detail>, finish()'s own
+    // stopDetail) -- an enrichment-required planning failure (observe.cjs's own
+    // 'observation-required-enrichment-failed') carries a real detail string too
+    // (observation.evidence.enrichment.detail, enrichment.cjs's failOrDegrade), and it was the
+    // ONE planning-observation branch that dropped it on the floor.
+    const enrichmentDetail = observation.evidence && observation.evidence.enrichment && typeof observation.evidence.enrichment.detail === 'string' ? observation.evidence.enrichment.detail : null;
+    return finish({ executionOk: false, outcome: `planning-${observation.outcome}`, authority: AUTHORITY.PLAN_ONLY, detail: enrichmentDetail });
   }
 
+  // GH #416 U1: plan/preDispatch/dispatch/verify L1/L2/L3 are timed into metrics.phaseMs (observe
+  // is already timed inside observeFresh itself, core/observation/observe.cjs) -- additive, never
+  // changes which branch runs or what it returns.
   let plan;
+  const tPlan0 = metrics.clock.now();
   try {
     plan = adapter.planOperations(task, observation);
   } catch (err) {
+    metrics.addPhaseMs('planMs', metrics.clock.now() - tPlan0);
     return finish({ executionOk: false, outcome: 'plan-threw', authority: AUTHORITY.PLAN_ONLY, detail: err.message });
   }
+  metrics.addPhaseMs('planMs', metrics.clock.now() - tPlan0);
   if (!plan || plan.ok !== true || !Array.isArray(plan.operations)) {
     // #ref/#ref: `plan-invalid` and `plan-threw` already thread their own `detail` into
     // `finish()` (-> `stopDetail` on the result); this branch did not, even though
@@ -149,7 +185,7 @@ async function executeTask({ handle, adapter, task, strategy = 'sequential', app
 
     // Targeting observation: the current one if the session has not moved since, else a fresh one.
     if (!requireFresh(observation, handle, 'group-targeting').ok || !observation.ok) {
-      observation = await observeFresh(handle, adapter, observeRequest);
+      observation = await observeAndRecord('group-targeting');
     }
     const groupObservation = observation;
     if (!groupObservation.ok) {
@@ -160,6 +196,9 @@ async function executeTask({ handle, adapter, task, strategy = 'sequential', app
 
     // Classify and resolve, in plan order. A pre-dispatch failure stops the group at that point;
     // the operations queued before it are still dispatched and verified.
+    // GH #416 U1: timed as one 'preDispatchMs' span per group, whether it completes or breaks
+    // early on a classification/targeting/resolve failure -- accumulated across every group.
+    const tPreDispatch0 = metrics.clock.now();
     const queue = [];
     for (const op of group) {
       const index = operations.indexOf(op);
@@ -201,7 +240,9 @@ async function executeTask({ handle, adapter, task, strategy = 'sequential', app
 
       let resolved;
       try {
-        resolved = adapter.resolveTarget(groupObservation.primary, op.selector || {}, { refs: refContext.refs, operation: op });
+        // GH #480 U4b: the SAME additive `enrichment` context field as classifyOne's own
+        // adapter.classifyOperation call above -- see that call's own comment.
+        resolved = adapter.resolveTarget(groupObservation.primary, op.selector || {}, { refs: refContext.refs, operation: op, enrichment: groupObservation.enrichment });
       } catch (err) {
         resolved = { ok: false, ambiguity: 'RESOLVE_THREW', detail: err.message };
       }
@@ -212,11 +253,14 @@ async function executeTask({ handle, adapter, task, strategy = 'sequential', app
       }
       queue.push({ op, index, target: resolved.target });
     }
+    metrics.addPhaseMs('preDispatchMs', metrics.clock.now() - tPreDispatch0);
 
     if (queue.length === 0) continue;
 
     // ---- dispatch -------------------------------------------------------------------------------
+    const tDispatch0 = metrics.clock.now();
     const attempts = await dispatchQueue(handle, adapter, queue);
+    metrics.addPhaseMs('dispatchMs', metrics.clock.now() - tDispatch0);
     if (attempts.batchRound) batchDispatchRounds += 1;
 
     if (attempts.violation) {
@@ -244,14 +288,14 @@ async function executeTask({ handle, adapter, task, strategy = 'sequential', app
         }
       }
       stop(attempts.list[0].op.id, 'batch-hook-contract-violation', attempts.violation);
-      if (attempts.list.some(a => a.generationAfter > a.generationBefore)) observation = await observeFresh(handle, adapter, observeRequest);
+      if (attempts.list.some(a => a.generationAfter > a.generationBefore)) observation = await observeAndRecord('batch-violation-recovery');
       continue;
     }
     const anyDispatched = attempts.list.some(a => a.generationAfter > a.generationBefore);
 
     // ---- fresh read, then L1 per operation --------------------------------------------------------
     let post = null;
-    if (anyDispatched) post = await observeFresh(handle, adapter, observeRequest);
+    if (anyDispatched) post = await observeAndRecord('post-dispatch');
 
     // GH #99: the operations of this round whose dispatch moved the session generation -- each one's L3 excludes
     // the others' windows (their own L1 proves those); a round of one has none.
@@ -260,18 +304,50 @@ async function executeTask({ handle, adapter, task, strategy = 'sequential', app
       const siblings = dispatchedOps.filter(o => o !== a.op);
       let l1 = null;
       const returnedOk = !a.threw && a.dispatchResult && a.dispatchResult.ok === true && a.dispatchResult.partiallyApplied !== true;
+      // GH #474 (intermittent VERIFY_CANNOT_PROVE_TERMINAL_STATE, prod LIVE finding): when the dispatch itself returned ok:true but the round's fresh post-dispatch
+      // read (`post`, computed once above) is missing or not-ok, L1 never runs -- there is
+      // nothing to verify against. classifyDispatchAttempt() below still reports the generic
+      // VERIFY_CANNOT_PROVE_TERMINAL_STATE (verification === null), but until now the evidence
+      // recorded for it was just the dispatch's own `{ok:true}`, with no hint of WHY no
+      // verification happened. Named here in the SAME `{ evidence: { reason } }` shape a family's
+      // own verifyPrimitive() already returns on a FAIL, so write-tools.cjs's existing
+      // failureOf() (which already reads `ev.evidence.reason`) surfaces it with no change there.
+      let observationFailure = null;
       if (returnedOk && post && post.ok) {
+        const tL1_0 = metrics.clock.now();
         l1 = await verifyPrimitive({ handle, adapter, operation: a.op, before: groupObservation, after: post });
+        metrics.addPhaseMs('verifyL1Ms', metrics.clock.now() - tL1_0);
         primitiveVerification.push(l1);
+      } else if (returnedOk) {
+        // GH #474 v9 review fix (prod LIVE): `outcome` alone names WHICH observeFresh()
+        // stage refused (e.g. 'observation-live-read-failed'), but not what that stage's own
+        // underlying read/throw said -- observe.cjs's failed() always carries that one level down,
+        // at evidence.live.detail or evidence.normalization.detail. Lifted here (truncated, the
+        // SAME 200-char convention this adapter's own commandBody already uses for a caught
+        // error), additive and scalar-only -- write-tools.cjs's whitelist picks both up unchanged.
+        const postEvidence = post && post.evidence;
+        const postDetail = postEvidence && ((postEvidence.live && postEvidence.live.detail) || (postEvidence.normalization && postEvidence.normalization.detail));
+        observationFailure = Object.freeze({
+          reason: 'observation-unavailable',
+          outcome: (post && post.outcome) || 'no-fresh-read-attempted',
+          ...(typeof postDetail === 'string' && postDetail ? { detail: postDetail.slice(0, 200) } : {}),
+        });
       }
       // PRIMITIVE_INTEGRAL: the preservation proof is part of the primitive's success, so it runs
       // BEFORE the register decision and only when L1 passed (nothing to preserve otherwise).
       const mode = preservationModeOf(a.op);
       let integral = null;
       if (mode === PRESERVATION_MODE.PRIMITIVE_INTEGRAL && l1 && l1.verdict === VERDICT.PASS) {
+        const tL3a0 = metrics.clock.now();
         integral = await verifyPreservation({ handle, adapter, operation: a.op, before: groupObservation, after: post, required: true, siblings });
+        metrics.addPhaseMs('verifyL3Ms', metrics.clock.now() - tL3a0);
         preservationVerification.push(integral);
       }
+      // NAMED-NO-WRITE CERTAINTY (an owner-authorized core decision): optional on the adapter
+      // contract -- absent entirely (e.g. the XLSX adapter today), or null for an op whose family
+      // defines no list, both leave classifyDispatchAttempt's new branch unreachable, exactly as
+      // before this decision.
+      const noWriteReasons = typeof adapter.noWriteReasonsFor === 'function' ? adapter.noWriteReasonsFor(a.op) : null;
       const c = classifyDispatchAttempt({
         generationBefore: a.generationBefore,
         generationAfter: a.generationAfter,
@@ -281,13 +357,30 @@ async function executeTask({ handle, adapter, task, strategy = 'sequential', app
         operationIndex: a.index,
         preservationMode: mode,
         integralPreservation: integral,
+        noWriteReasons,
       });
       appliedOperations.record({
         operationId: a.op.id,
         status: c.status,
         verification: c.verification,
         uncertainty: c.uncertainty,
-        evidence: l1 ? l1.evidence : (a.threw ? { threw: true, detail: String(a.threw.message || a.threw) } : a.dispatchResult),
+        // NAMED-NO-WRITE CERTAINTY: when classifyDispatchAttempt proved this op's dispatch
+        // never wrote, its own named reason is folded into the recorded evidence as `.reason`.
+        // `mutationCertainty: 'CERTAIN'` is ALSO folded in here (an owner-authorized core
+        // decision's own v3, a LIVE production finding): write-tools.cjs's
+        // failureOf() falls through its ev.stage switch for this shape (no `stage` field is
+        // ever set on this evidence) all the way to its generic `verdicts.l1 !== 'PASS'`
+        // fallback -- which fires here, since L1 genuinely ran and failed, one of this branch's
+        // own two required conditions -- producing the generic {stage:'VERIFICATION',
+        // reason:'l1-fail'} instead of this family's own named reason. This field is the marker
+        // failureOf's own new, EARLIER check keys on, ahead of that generic fallback.
+        evidence: c.noWriteReason
+          ? { ...(l1 ? l1.evidence : {}), reason: c.noWriteReason, mutationCertainty: 'CERTAIN', ...(a.dispatchResult && typeof a.dispatchResult.reasonDetail === 'string' && a.dispatchResult.reasonDetail !== '' ? { reasonDetail: a.dispatchResult.reasonDetail } : {}) }
+          : (l1
+            ? l1.evidence
+            : (a.threw
+              ? { threw: true, detail: String(a.threw.message || a.threw) }
+              : (observationFailure ? { ...a.dispatchResult, evidence: observationFailure } : a.dispatchResult))),
       });
 
       if (c.status === OPERATION_STATUS.APPLIED) {
@@ -296,7 +389,9 @@ async function executeTask({ handle, adapter, task, strategy = 'sequential', app
         const semantic = l1.evidence && l1.evidence.evidence !== undefined ? l1.evidence.evidence : l1.evidence;
         results.set(a.op.id, Object.freeze({ operationId: a.op.id, status: OPERATION_STATUS.APPLIED, evidence: semantic, identity }));
         if (mode === PRESERVATION_MODE.POST_PRIMITIVE) {
+          const tL3b0 = metrics.clock.now();
           const l3 = await verifyPreservation({ handle, adapter, operation: a.op, before: groupObservation, after: post, required: true, siblings });
+          metrics.addPhaseMs('verifyL3Ms', metrics.clock.now() - tL3b0);
           preservationVerification.push(l3);
           if (!isSatisfied(l3.verdict)) stop(a.op.id, 'preservation-failed', l3.verdict);
         }
@@ -324,7 +419,7 @@ async function executeTask({ handle, adapter, task, strategy = 'sequential', app
   // ---- final evidence and whole-task verification ---------------------------------------------------
   let finalObservation = observation;
   if (!finalObservation.ok || !requireFresh(finalObservation, handle, 'final-observation').ok) {
-    finalObservation = await observeFresh(handle, adapter, observeRequest);
+    finalObservation = await observeAndRecord('final');
   }
   finalEvidence = Object.freeze({
     observed: finalObservation.ok === true,
@@ -342,7 +437,9 @@ async function executeTask({ handle, adapter, task, strategy = 'sequential', app
   }
 
   const generationBeforeL2 = currentGeneration(handle);
+  const tL2_0 = metrics.clock.now();
   wholeTaskVerification = await verifyWholeTask({ handle, adapter, task, finalObservation });
+  metrics.addPhaseMs('verifyL2Ms', metrics.clock.now() - tL2_0);
   if (currentGeneration(handle) !== generationBeforeL2) {
     // The whole-task verifier is read-only by contract. One that dispatched has tried to repair
     // what it was supposed to judge; its verdict is void and the task fails closed.
@@ -391,15 +488,36 @@ async function executeTask({ handle, adapter, task, strategy = 'sequential', app
       }) : null,
     });
     const withDetail = detail === null ? base : Object.freeze({ ...base, stopDetail: detail });
+    // GH #480 U4b kor3 (review point 5): the policy/state pair ALREADY
+    // existed (observe.cjs's own evidence.enrichment), but nothing carried it out of the planning
+    // observation -- a successful stableKey write and an identifier write that never touched
+    // enrichment were indistinguishable from the receipt alone. `observation` is read here, not
+    // passed in: by the time finish() runs it may have been reassigned (group-targeting /
+    // batch-violation-recovery / post-dispatch, each its own observeAndRecord call above), and the
+    // MOST RECENT one is the one that actually governed this result.
+    // SCOPED, not every state: SKIPPED (policy NONE) and NOT_IMPLEMENTED (the adapter had nothing
+    // to add, e.g. every XLSX task, and every other docx write) are "nothing happened" states --
+    // surfacing them would put a brand-new field on EVERY SINGLE write across both formats, not
+    // just the ones a stableKey selector actually touches. Only APPLIED/DEGRADED/FAILED (something
+    // was actually attempted) are new information worth naming on the receipt.
+    const enrichmentEvidence = observation && observation.evidence ? observation.evidence.enrichment : null;
+    const enrichmentState = enrichmentEvidence && REPORTABLE_ENRICHMENT_STATES.has(enrichmentEvidence.state) ? enrichmentEvidence.state : null;
+    const withEnrichment = enrichmentState === null ? withDetail : Object.freeze({ ...withDetail, enrichmentState });
     // The receipt is derived LAST, from state that already decided everything.
-    return Object.freeze({ ...withDetail, receiptEvidence: buildReceipt({ execution: base, task, sessionId: handle.id }) });
+    return Object.freeze({ ...withEnrichment, receiptEvidence: buildReceipt({ execution: base, task, sessionId: handle.id }) });
   }
 }
 
 function classifyOne(adapter, observation, op, task, perOperation, taskClass, priorAppliedThisRun = false) {
   if (!perOperation) return taskClass;
   try {
-    const out = adapter.classifyOperation(observation.primary, op, { task, priorAppliedThisRun });
+    // GH #480 U4b (dev-lead decision): additive, OPTIONAL context field --
+    // `observation.enrichment` (core/observation/observe.cjs's own package-enrichment output,
+    // previously produced by EVERY adapter but read by NONE) is now also forwarded to the
+    // adapter's classifyOperation. Every adapter/family that does not read `ctx.enrichment` sees
+    // no change at all (the key is simply ignored, same as `task`/`priorAppliedThisRun` already
+    // are by every family that has no use for them).
+    const out = adapter.classifyOperation(observation.primary, op, { task, priorAppliedThisRun, enrichment: observation.enrichment });
     return out && typeof out.state === 'string' ? out : { state: CLASSIFICATION.FAIL_CLOSED, evidence: { reason: 'classifier returned no state' } };
   } catch (err) {
     return { state: CLASSIFICATION.FAIL_CLOSED, evidence: { threw: true, detail: err.message } };

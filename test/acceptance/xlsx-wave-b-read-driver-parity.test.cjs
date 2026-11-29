@@ -21,7 +21,7 @@ const { installBridge, withPatch } = require('../fakes/ds-bridge-runtime.cjs');
 const OLD_BLOCK = fs.readFileSync(path.join(__dirname, '../../documentserver-patches/9.3.4.60/euro-office-bridge-v1/old.txt'), 'utf8').replace(/,\s*$/, '');
 const installV3 = api => { new Function('Api', `${OLD_BLOCK};`)(api); return api; };
 
-// ---- OLD readers (5ea34bb3, verbatim apart from being plain functions) ----
+// ---- OLD readers (ref, verbatim apart from being plain functions) ----
 function OLD_alignExt(cell) {
   const out = {};
   try {

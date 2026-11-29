@@ -163,7 +163,7 @@ test('the XLSX adapter\'s own runtime copy (it imports nothing outside its tree)
   assert.deepEqual(core.XLSX_B23_BRIDGE_WRITE_RUNTIME_ENTRIES.map(core.runtimeIdOf), [...core.XLSX_B23_BRIDGE_WRITE_RUNTIME_IDS]);
 });
 
-test('ACCEPTED LIST (GH #326/#327: 9.3.5.0/16 + /17 xlsx, compatibility-first; GH #300 L1/#298 D widens to /18 too; docx 9.3.5.0/5 only since the GH #292 S4 D-state; no range/wildcard); every 9.3.4.60 revision, suffix, other DS / family -> FAIL_CLOSED', () => {
+test('ACCEPTED LIST (GH #326/#327: 9.3.5.0/16 + /17 xlsx, compatibility-first; GH #300 L1/#298 D widens to /18 too; docx 9.3.5.0/5 + /6 since GH #378 U2b-2, + /7 since GH #428 B6, + /11 since GH #488, + /12 since GH #443 U2, + /13 since GH #441 U-AF2; no range/wildcard); every 9.3.4.60 revision, suffix, other DS / family -> FAIL_CLOSED', () => {
   assert.deepEqual([...XLSX_RUNTIME_IDS], ['9.3.5|euro-office-bridge-v1/9.3.5.0/16', XLSX_RUNTIME_17_ID, XLSX_RUNTIME_18_ID, XLSX_RUNTIME_19_ID, XLSX_RUNTIME_21_ID, '9.3.5|euro-office-bridge-v1/9.3.5.0/22', '9.3.5|euro-office-bridge-v1/9.3.5.0/23', '9.3.5|euro-office-bridge-v1/9.3.5.0/24', '9.3.5|euro-office-bridge-v1/9.3.5.0/25', '9.3.5|euro-office-bridge-v1/9.3.5.0/26', '9.3.5|euro-office-bridge-v1/9.3.5.0/27', '9.3.5|euro-office-bridge-v1/9.3.5.0/28', '9.3.5|euro-office-bridge-v1/9.3.5.0/29']);
   // POSITIVE: /17 is now accepted too (GH #326/#327), the same pair/runtimeId shape /16 already proves above
   assert.deepEqual([classifyHandshake(handshake(apiWith(manifest({ patchVersion: 'euro-office-bridge-v1/9.3.5.0/17' }))), ACCEPTED_RUNTIMES.xlsx).ok, classifyHandshake(handshake(apiWith(manifest({ patchVersion: 'euro-office-bridge-v1/9.3.5.0/17' }))), ACCEPTED_RUNTIMES.xlsx).runtimeId], [true, XLSX_RUNTIME_17_ID]);
@@ -177,12 +177,82 @@ test('ACCEPTED LIST (GH #326/#327: 9.3.5.0/16 + /17 xlsx, compatibility-first; G
   // criteria.read/v1 + cells.compiledStyle.read/v1, byte-identity warrant ds935-bridge28-table-autofilter-criteria-
   // write-handler-identity.test.cjs) -- the REAL candidate patchVersion, carrying its directory suffix.
   assert.deepEqual([classifyHandshake(handshake(apiWith(manifest({ patchVersion: 'euro-office-bridge-v1/9.3.5.0/28' }))), ACCEPTED_RUNTIMES.xlsx).ok, classifyHandshake(handshake(apiWith(manifest({ patchVersion: 'euro-office-bridge-v1/9.3.5.0/28' }))), ACCEPTED_RUNTIMES.xlsx).runtimeId], [true, '9.3.5|euro-office-bridge-v1/9.3.5.0/28']);
-  // GH #292 S4 D-state (owner GO 2026-10-24): the word /3 and /4 compat entries are retired with their DS rollback points; /5 alone
-  assert.deepEqual(ACCEPTED_RUNTIMES.docx.map(runtimeIdOf), [DOCX_RUNTIME_ID]);
+  // GH #292 S4 D-state (owner GO 2026-10-24): the word /3 and /4 compat entries are retired with their DS rollback points.
+  // GH #378 U2b-2: /6 joins /5 here -- compatibility-first (the test/acceptance/m8-docx-build-gate.test.cjs comment
+  // on this same widening), the FIRST time word needs it (every prior revision simply replaced its predecessor).
+  // GH #428 B6/B7: /7 joins /5 and /6 the same way (docx.document.protection.read/v1, byte-identity
+  // proven by docx-gh428-protection-bridge-handler.test.cjs + docx-gh428-bridge-runtime-widen.test.cjs).
+  // GH #470 (card comment #ref, a maintainer's decision): /8 joins /5, /6, /7 the same way
+  // (docx.revision.single.write/v1, candidate -- byte-identity proven by
+  // docx-gh470-revision-single-write-bridge-handler.test.cjs; the four pre-existing capabilities
+  // are NOT widened onto /8 by this patch, unlike /7's own widening of them).
+  // GH #486 U2a: /9 joins /5, /6, /7, /8 the same way --
+  // docx.hyperlink.remove.write/v1's OWN handler extended in place (field-shaped link removal), not
+  // a new capability (byte-identity proven by
+  // docx-gh486-u2a-field-hyperlink-remove-bridge-handler.test.cjs); the other four pre-existing
+  // capabilities are NOT widened onto /9.
+  // GH #485 U3 Unit C (owner GO for development): /10 joins /5../9 the same way --
+  // docx.groupChild.image.resize.write/v1, a BRAND NEW capability (byte-identity proven by
+  // build-rev10.py's own deterministic substitution + test/static/docx-gh485-u3c-group-child-
+  // image-resize.test.cjs's own run against the real built bridge-block.js); the five pre-existing
+  // capabilities are NOT widened onto /10 by this patch's OWN new capability (they widen onto it
+  // the same "carried forward byte-identical" way the earlier revisions already did, which is why
+  // DOCX_B18_BRIDGE_WRITE_RUNTIME_IDS etc. DO include /10 -- that is a SEPARATE fact from THIS
+  // new capability's own /10-only list, DOCX_GH485_U3_GROUP_CHILD_IMAGE_WRITE_RUNTIME_IDS).
+  const DOCX_RUNTIME_6_ID = '9.3.5|euro-office-bridge-word-v1/9.3.5.0/6';
+  const DOCX_RUNTIME_7_ID = '9.3.5|euro-office-bridge-word-v1/9.3.5.0/7';
+  const DOCX_RUNTIME_8_ID = '9.3.5|euro-office-bridge-word-v1/9.3.5.0/8';
+  const DOCX_RUNTIME_9_ID = '9.3.5|euro-office-bridge-word-v1/9.3.5.0/9';
+  const DOCX_RUNTIME_10_ID = '9.3.5|euro-office-bridge-word-v1/9.3.5.0/10';
+  const DOCX_RUNTIME_11_ID = '9.3.5|euro-office-bridge-word-v1/9.3.5.0/11';
+  const DOCX_RUNTIME_12_ID = '9.3.5|euro-office-bridge-word-v1/9.3.5.0/12';
+  // GH #453 "B": /13 joins /5../12 the SAME way -- docx.chart.lineChart.showMarker.write/v1, a
+  // BRAND NEW capability (byte-identity proven by build-rev13.py's own deterministic substitution
+  // + docx-gh453-b-line-chart-show-marker-bridge-13.test.cjs's own run against the real built
+  // bridge-block.js); the pre-existing capabilities are NOT widened onto /13 by this patch's OWN
+  // new capability (they widen onto it the same "carried forward byte-identical" way the earlier
+  // revisions already did, which is why DOCX_GH453_U2_MARKER_SYMBOL_SIZE_WRITE_RUNTIME_IDS etc. DO
+  // include /13 -- that is a SEPARATE fact from THIS new capability's own runtime list,
+  // DOCX_GH453_B_LINE_GROUPMARKER_WRITE_RUNTIME_IDS).
+  const DOCX_RUNTIME_13_ID = '9.3.5|euro-office-bridge-word-v1/9.3.5.0/13';
+  // GH #424 WRITE: /14 joins /5../13 the SAME way -- docx.section.pageNumbering.write/v1, a
+  // BRAND NEW capability (byte-identity proven by build-rev14.py's own deterministic substitution
+  // + docx-gh424-section-pagenumbering-bridge-14.test.cjs's own run against the real built
+  // bridge-block.js); the pre-existing capabilities are NOT widened onto /14 by this patch's OWN
+  // new capability (they widen onto it the same "carried forward byte-identical" way the earlier
+  // revisions already did, which is why DOCX_GH453_B_LINE_GROUPMARKER_WRITE_RUNTIME_IDS etc. DO
+  // include /14 -- that is a SEPARATE fact from THIS new capability's own /14-only list,
+  // DOCX_GH424_PAGENUMBERING_WRITE_RUNTIME_IDS). CONFIRMED LIVE on the the production host rev14-candidate (card
+  // ): /14 reports its own gate true, but the the production host round ALSO found three
+  // /13-only lists (GH #453 "B" group-marker, GH #466 U1-G8 cantSplit, GH #466 U1-G12
+  // clearStale) had been missed when /14 was added -- a regression (the /14 Bridge block carries
+  // every /13 capability), fixed by widening those THREE lists to include /14 too (they are now
+  // /13+/14, not /13-only).
+  const DOCX_RUNTIME_14_ID = '9.3.5|euro-office-bridge-word-v1/9.3.5.0/14';
+  const DOCX_RUNTIME_15_ID = '9.3.5|euro-office-bridge-word-v1/9.3.5.0/15'; // GH #422 U7: /15 = /14 + the fieldSpans READ, every /14 capability carried
+  const DOCX_RUNTIME_16_ID = '9.3.5|euro-office-bridge-word-v1/9.3.5.0/16'; // GH #453 C U2
+  const DOCX_RUNTIME_17_ID = '9.3.5|euro-office-bridge-word-v1/9.3.5.0/17'; // GH #441 U-AF2: /17 = /16 + the textbox autofit WRITE, every /16 capability carried
+  const DOCX_RUNTIME_18_ID = '9.3.5|euro-office-bridge-word-v1/9.3.5.0/18'; // GH #453 D U2
+  const DOCX_RUNTIME_19_ID = '9.3.5|euro-office-bridge-word-v1/9.3.5.0/19'; // GH #507 U19: /19 = /18 + the style next/link CLEAR WRITE, every /18 capability carried
+  assert.deepEqual(ACCEPTED_RUNTIMES.docx.map(runtimeIdOf), [DOCX_RUNTIME_ID, DOCX_RUNTIME_6_ID, DOCX_RUNTIME_7_ID, DOCX_RUNTIME_8_ID, DOCX_RUNTIME_9_ID, DOCX_RUNTIME_10_ID, DOCX_RUNTIME_11_ID, DOCX_RUNTIME_12_ID, DOCX_RUNTIME_13_ID, DOCX_RUNTIME_14_ID, DOCX_RUNTIME_15_ID, DOCX_RUNTIME_16_ID, DOCX_RUNTIME_17_ID, DOCX_RUNTIME_18_ID, DOCX_RUNTIME_19_ID]);
   assert.deepEqual([...DOCX_RUNTIME_IDS], ACCEPTED_RUNTIMES.docx.map(runtimeIdOf));
 
-  // POSITIVE: the one accepted pair, each family
+  // POSITIVE: all nine accepted entries, each family
   assert.deepEqual([classifyHandshake(handshake(apiWith(manifest({ patchVersion: 'euro-office-bridge-word-v1/9.3.5.0/5' }))), ACCEPTED_RUNTIMES.docx).ok, classifyHandshake(handshake(apiWith(manifest({ patchVersion: 'euro-office-bridge-word-v1/9.3.5.0/5' }))), ACCEPTED_RUNTIMES.docx).runtimeId], [true, DOCX_RUNTIME_ID]);
+  assert.deepEqual([classifyHandshake(handshake(apiWith(manifest({ patchVersion: 'euro-office-bridge-word-v1/9.3.5.0/6' }))), ACCEPTED_RUNTIMES.docx).ok, classifyHandshake(handshake(apiWith(manifest({ patchVersion: 'euro-office-bridge-word-v1/9.3.5.0/6' }))), ACCEPTED_RUNTIMES.docx).runtimeId], [true, DOCX_RUNTIME_6_ID]);
+  assert.deepEqual([classifyHandshake(handshake(apiWith(manifest({ patchVersion: 'euro-office-bridge-word-v1/9.3.5.0/7' }))), ACCEPTED_RUNTIMES.docx).ok, classifyHandshake(handshake(apiWith(manifest({ patchVersion: 'euro-office-bridge-word-v1/9.3.5.0/7' }))), ACCEPTED_RUNTIMES.docx).runtimeId], [true, DOCX_RUNTIME_7_ID]);
+  assert.deepEqual([classifyHandshake(handshake(apiWith(manifest({ patchVersion: 'euro-office-bridge-word-v1/9.3.5.0/8' }))), ACCEPTED_RUNTIMES.docx).ok, classifyHandshake(handshake(apiWith(manifest({ patchVersion: 'euro-office-bridge-word-v1/9.3.5.0/8' }))), ACCEPTED_RUNTIMES.docx).runtimeId], [true, DOCX_RUNTIME_8_ID]);
+  assert.deepEqual([classifyHandshake(handshake(apiWith(manifest({ patchVersion: 'euro-office-bridge-word-v1/9.3.5.0/9' }))), ACCEPTED_RUNTIMES.docx).ok, classifyHandshake(handshake(apiWith(manifest({ patchVersion: 'euro-office-bridge-word-v1/9.3.5.0/9' }))), ACCEPTED_RUNTIMES.docx).runtimeId], [true, DOCX_RUNTIME_9_ID]);
+  assert.deepEqual([classifyHandshake(handshake(apiWith(manifest({ patchVersion: 'euro-office-bridge-word-v1/9.3.5.0/10' }))), ACCEPTED_RUNTIMES.docx).ok, classifyHandshake(handshake(apiWith(manifest({ patchVersion: 'euro-office-bridge-word-v1/9.3.5.0/10' }))), ACCEPTED_RUNTIMES.docx).runtimeId], [true, DOCX_RUNTIME_10_ID]);
+  assert.deepEqual([classifyHandshake(handshake(apiWith(manifest({ patchVersion: 'euro-office-bridge-word-v1/9.3.5.0/11' }))), ACCEPTED_RUNTIMES.docx).ok, classifyHandshake(handshake(apiWith(manifest({ patchVersion: 'euro-office-bridge-word-v1/9.3.5.0/11' }))), ACCEPTED_RUNTIMES.docx).runtimeId], [true, DOCX_RUNTIME_11_ID]);
+  assert.deepEqual([classifyHandshake(handshake(apiWith(manifest({ patchVersion: 'euro-office-bridge-word-v1/9.3.5.0/12' }))), ACCEPTED_RUNTIMES.docx).ok, classifyHandshake(handshake(apiWith(manifest({ patchVersion: 'euro-office-bridge-word-v1/9.3.5.0/12' }))), ACCEPTED_RUNTIMES.docx).runtimeId], [true, DOCX_RUNTIME_12_ID]);
+  assert.deepEqual([classifyHandshake(handshake(apiWith(manifest({ patchVersion: 'euro-office-bridge-word-v1/9.3.5.0/13' }))), ACCEPTED_RUNTIMES.docx).ok, classifyHandshake(handshake(apiWith(manifest({ patchVersion: 'euro-office-bridge-word-v1/9.3.5.0/13' }))), ACCEPTED_RUNTIMES.docx).runtimeId], [true, DOCX_RUNTIME_13_ID]);
+  assert.deepEqual([classifyHandshake(handshake(apiWith(manifest({ patchVersion: 'euro-office-bridge-word-v1/9.3.5.0/14' }))), ACCEPTED_RUNTIMES.docx).ok, classifyHandshake(handshake(apiWith(manifest({ patchVersion: 'euro-office-bridge-word-v1/9.3.5.0/14' }))), ACCEPTED_RUNTIMES.docx).runtimeId], [true, DOCX_RUNTIME_14_ID]);
+  assert.deepEqual([classifyHandshake(handshake(apiWith(manifest({ patchVersion: 'euro-office-bridge-word-v1/9.3.5.0/15' }))), ACCEPTED_RUNTIMES.docx).ok, classifyHandshake(handshake(apiWith(manifest({ patchVersion: 'euro-office-bridge-word-v1/9.3.5.0/15' }))), ACCEPTED_RUNTIMES.docx).runtimeId], [true, DOCX_RUNTIME_15_ID]);
+  assert.deepEqual([classifyHandshake(handshake(apiWith(manifest({ patchVersion: 'euro-office-bridge-word-v1/9.3.5.0/16' }))), ACCEPTED_RUNTIMES.docx).ok, classifyHandshake(handshake(apiWith(manifest({ patchVersion: 'euro-office-bridge-word-v1/9.3.5.0/16' }))), ACCEPTED_RUNTIMES.docx).runtimeId], [true, DOCX_RUNTIME_16_ID]); // GH #453 C U2
+  assert.deepEqual([classifyHandshake(handshake(apiWith(manifest({ patchVersion: 'euro-office-bridge-word-v1/9.3.5.0/17' }))), ACCEPTED_RUNTIMES.docx).ok, classifyHandshake(handshake(apiWith(manifest({ patchVersion: 'euro-office-bridge-word-v1/9.3.5.0/17' }))), ACCEPTED_RUNTIMES.docx).runtimeId], [true, DOCX_RUNTIME_17_ID]);
+  assert.deepEqual([classifyHandshake(handshake(apiWith(manifest({ patchVersion: 'euro-office-bridge-word-v1/9.3.5.0/18' }))), ACCEPTED_RUNTIMES.docx).ok, classifyHandshake(handshake(apiWith(manifest({ patchVersion: 'euro-office-bridge-word-v1/9.3.5.0/18' }))), ACCEPTED_RUNTIMES.docx).runtimeId], [true, DOCX_RUNTIME_18_ID]); // GH #453 D U2 // GH #441 U-AF2
+  assert.deepEqual([classifyHandshake(handshake(apiWith(manifest({ patchVersion: 'euro-office-bridge-word-v1/9.3.5.0/19' }))), ACCEPTED_RUNTIMES.docx).ok, classifyHandshake(handshake(apiWith(manifest({ patchVersion: 'euro-office-bridge-word-v1/9.3.5.0/19' }))), ACCEPTED_RUNTIMES.docx).runtimeId], [true, DOCX_RUNTIME_19_ID]); // GH #507 U19
   // NEG (D-state): the retired word /3 and /4 refuse as a patch mismatch on the accepted 9.3.5
   for (const old of ['3', '4']) assert.deepEqual(classifyHandshake(handshake(apiWith(manifest({ patchVersion: `euro-office-bridge-word-v1/9.3.5.0/${old}` }))), ACCEPTED_RUNTIMES.docx), { ok: false, reason: 'PATCH_VERSION_MISMATCH' }, old);
   assert.deepEqual([classifyHandshake(handshake(apiWith(manifest())), ACCEPTED_RUNTIMES.xlsx).ok, classifyHandshake(handshake(apiWith(manifest())), ACCEPTED_RUNTIMES.xlsx).runtimeId], [true, XLSX_RUNTIME_ID]);

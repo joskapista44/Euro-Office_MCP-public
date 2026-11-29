@@ -212,6 +212,37 @@ test('GH #324 follow-up: format_text.language and define_style/modify_style text
   assert.equal(D.validateDocxWriteRequest(req([step({ text: TARGET }, { language: primaryShortest })])).ok, true);
 });
 
+// GH #483 U4 (part 2): `noProof` is schema-accepted (D.validateDocxWriteRequest never rejects it,
+// unlike language above -- there is no value-level shape to validate, the field itself is always
+// refused) but STOPS at PRE_DISPATCH, before the fake driver is ever opened: the document server's
+// converter drops every existing noProof mark on every save (U2c LIVE #ref + #ref), so a write
+// here would never be a genuine, lasting primitive regardless of what the engine call does.
+test('GH #483 U4: noProof in format_text stops PRE_DISPATCH with the specific named reason, the fake driver is NEVER opened', async () => {
+  // validateDocxWriteRequest runs the family's own plan()/normalizeWanted() as part of PRE_DISPATCH
+  // classification (not only the ajv type check) -- it ALREADY catches this, before a full
+  // handler() call is even made; both surface the SAME named reason.
+  const v = D.validateDocxWriteRequest(req([step({ text: TARGET }, { noProof: true })]));
+  assert.equal(v.ok, false);
+  assert.match(v.reason, /noproof-not-preserved-by-engine/);
+  const p = product();
+  const r = await p.tool.handler(req([step({ text: TARGET }, { noProof: true })]));
+  assert.equal(r.ok, false);
+  assert.equal(r.stage, 'PRE_DISPATCH');
+  assert.equal(r.dispatched, false);
+  assert.match(r.reason, /noproof-not-preserved-by-engine/);
+  assert.equal(p.opens(), 0, 'the fake driver session is never opened for a refused-before-dispatch step');
+});
+
+test('GH #483 U4: noProof combined with an otherwise-valid field refuses the WHOLE step -- the valid field is never partially applied either', async () => {
+  const p = product();
+  const r = await p.tool.handler(req([step({ text: TARGET }, { ...WANTED, noProof: true })]));
+  assert.equal(r.ok, false);
+  assert.match(r.reason, /noproof-not-preserved-by-engine/);
+  const after = p.store.durable;
+  const target = after.find(x => x.text === TARGET);
+  for (const [k, v] of Object.entries(RICH)) assert.deepEqual(target.props[k], v, `${k} unchanged -- no partial apply`);
+});
+
 // ---- the product handler, end to end on the fake transport -----------------------------------------------------------
 
 test('EXACT TARGETING + PRESERVATION: one unique paragraph gets the new formatting; read_formatting symmetry proves it; the rest of the document is untouched', async () => {
@@ -237,6 +268,74 @@ test('EXACT TARGETING + PRESERVATION: one unique paragraph gets the new formatti
   for (const [k, v] of Object.entries(RICH)) assert.deepEqual(other.props[k], v, `untouched paragraph's ${k} preserved`);
   assert.deepEqual(after.filter(x => x.text === TWIN).length, 2, 'the twin paragraphs are untouched');
   assert.equal(after.length, doc().length, 'no paragraph added or removed');
+});
+
+// GH #483 U4 (part 3): a successful write's own receipt carries a warning when the document's
+// STORED state (read BEFORE this write's own execution, via corePropertiesSource) had noProof
+// marks -- the document server's converter is LIVE-confirmed (U2c #ref + #ref) to drop ALL of
+// them on EVERY save, independent of what this write touches, so the warning fires on an
+// UNRELATED, perfectly valid write, never flips ok/code, and is purely additive.
+function minimalStoredZip(name, data) {
+  const nameBuf = Buffer.from(name, 'utf8');
+  const local = Buffer.alloc(30);
+  local.writeUInt32LE(0x04034b50, 0);
+  local.writeUInt16LE(0, 8);
+  local.writeUInt32LE(data.length, 18);
+  local.writeUInt32LE(data.length, 22);
+  local.writeUInt16LE(nameBuf.length, 26);
+  const localEntry = Buffer.concat([local, nameBuf, data]);
+  const central = Buffer.alloc(46);
+  central.writeUInt32LE(0x02014b50, 0);
+  central.writeUInt16LE(0, 10);
+  central.writeUInt32LE(data.length, 20);
+  central.writeUInt16LE(nameBuf.length, 28);
+  central.writeUInt32LE(0, 42);
+  const centralEntry = Buffer.concat([central, nameBuf]);
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(1, 10);
+  eocd.writeUInt32LE(centralEntry.length, 12);
+  eocd.writeUInt32LE(localEntry.length, 16);
+  return Buffer.concat([localEntry, centralEntry, eocd]);
+}
+
+test('GH #483 U4: a successful, UNRELATED write gets a noproof-marks-dropped-on-save warning when the stored package had noProof marks', async () => {
+  const store = createStore(doc());
+  const drivers = [];
+  const createDriver = () => { const d = createFakeDocxDriver(store, { saveObserver: true }); drivers.push(d); return d; };
+  const runtime = { check: () => ({ ok: true }), load: () => ({ ok: false, detail: 'unused' }) };
+  const configSource = { kind: 'BROKER', async getEditorConfig() { return { document: { key: 'KEY-1' } }; } };
+  const documentXml = '<w:document><w:body><w:p><w:r><w:rPr><w:noProof/></w:rPr><w:t>x</w:t></w:r></w:p><w:p><w:r><w:rPr><w:noProof/></w:rPr><w:t>y</w:t></w:r></w:p></w:body></w:document>';
+  const cpsCalls = [];
+  const corePropertiesSource = { readPackage: async fileId => { cpsCalls.push(fileId); return { ok: true, bytes: minimalStoredZip('word/document.xml', Buffer.from(documentXml, 'utf8')) }; } };
+  const tool = D.createDocxWriteTool({ configSource, gate: createSessionGate(), runtime, createDriver, corePropertiesSource });
+  const r = await tool.handler(req([step({ text: TARGET })]));
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.deepEqual(r.warnings, ['noproof-marks-dropped-on-save:2']);
+  // GH #485 U2b: countDocxPrewriteCensus merges the noProof census (GH #483 U4) and the
+  // external-image census (GH #485 U2) into ONE corePropertiesSource.readPackage call -- this
+  // fixture has no word/_rels/document.xml.rels part at all, so the second census adds no warning,
+  // but the fetch itself is back to exactly one call.
+  assert.deepEqual(cpsCalls, [FILE]);
+});
+
+test('GH #483 U4: no warning when the stored package has no noProof marks at all', async () => {
+  const store = createStore(doc());
+  const createDriver = () => createFakeDocxDriver(store, { saveObserver: true });
+  const runtime = { check: () => ({ ok: true }), load: () => ({ ok: false, detail: 'unused' }) };
+  const configSource = { kind: 'BROKER', async getEditorConfig() { return { document: { key: 'KEY-1' } }; } };
+  const corePropertiesSource = { readPackage: async () => ({ ok: true, bytes: minimalStoredZip('word/document.xml', Buffer.from('<w:document><w:body><w:p><w:r><w:t>plain</w:t></w:r></w:p></w:body></w:document>', 'utf8')) }) };
+  const tool = D.createDocxWriteTool({ configSource, gate: createSessionGate(), runtime, createDriver, corePropertiesSource });
+  const r = await tool.handler(req([step({ text: TARGET })]));
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(r.warnings, undefined);
+});
+
+test('GH #483 U4: no corePropertiesSource configured -- the write is unaffected, no warning, no crash (backward-compatible default)', async () => {
+  const p = product(); // product() builds D.createDocxWriteTool WITHOUT corePropertiesSource
+  const r = await p.tool.handler(req([step(selectorFrom(doc(), TARGET))]));
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(r.warnings, undefined);
 });
 
 test('RETRY: the SAME task again is SATISFIED / noOp with ZERO new writes (idempotent, restart-safe)', async () => {
@@ -352,20 +451,99 @@ test('AMBIGUOUS SUBSTRING WITHIN THE PARAGRAPH fails closed: matchText occurring
   assert.equal((r.operations || []).some(o => o.status === 'APPLIED'), false);
 });
 
-test("DUPLICATE RAW TEXT fails closed EVEN WHEN THE SELECTOR ITSELF RESOLVES VIA AN ANCHOR -- for BOTH whole-paragraph and range format_text: inventory.cjs's own .format/.props synthesis re-matches by EXACT TEXT (ignoring before/after) and returns null once that text is not globally unique (inventory.cjs:191-194), so classify()'s 'format-state-unreadable' guard fires before the range-specific selector/plan code ever runs", async () => {
+// ec1ddc40 U2 (the card's own DECISION, point 2): the invariant's own CONDITION is now "text-match
+// attach" (not "duplicate text" by itself) -- a duplicate raw text with a document-wide PROVABLE
+// position attaches and writes correctly; a duplicate raw text WITHOUT a provable position still
+// refuses exactly as before. Two tests, below, replace the single one that used to assert the
+// condition was "duplicate text" unconditionally.
+
+// ec1ddc40 U2 v2 (the card's own REVIEW of U2 v1, narrowing the write side in THIS round):
+// U2 v1 made classify() stop refusing a duplicate-raw-text, position-provable target
+// pre-dispatch -- but the WRITE CHAIN past classify() (rangeTerminal()/parentAddressable(),
+// formatting.cjs's verifyPrimitive()'s own bare-text AFTER-state re-resolution) is STILL purely
+// text-based and knows nothing about attachMode -- so the operation either landed on an UNPROVEN
+// occurrence (track mode) or came back DISPATCHED_OUTCOME_UNKNOWN after already mutating
+// (measured in U2 v1's own first test here) -- WORSE than the old, clean, zero-dispatch refusal.
+// v2 adds a DEDICATED, named classify()-level gate (formattableTextOccurrences(), formatting.cjs)
+// that fires WHENEVER the resolved target's own text is not document-wide unique among
+// FORMATTABLE_KINDS blocks -- INDEPENDENTLY of attachMode, for BOTH whole-paragraph and range --
+// restoring the exact pre-U2 OBSERVABLE guarantee (0 dispatch, store untouched) with a MORE
+// ACCURATE reason than the old 'format-state-unreadable' (which no longer applies here, since
+// .format IS now populated by position -- this is a NEW refusal reason for a NEW situation, not
+// a reused old one). Binding the write chain itself to position (U3, later, separate) is what
+// will eventually let this specific case actually write.
+test("(ii) DUPLICATE RAW TEXT, POSITION-MODE PROVEN (document-wide, no list/empty-paragraph break) -- v2: STILL 0 dispatch, store untouched (the SAME observable guarantee as the true pre-U2 baseline), but via a NEW, dedicated, named classify()-level gate -- 'format-target-text-not-unique-write-unverifiable' -- rather than the old 'format-state-unreadable' (which no longer applies: .format IS now populated, by position)", async () => {
   const sel = selectorFrom(doc(), RANGE_TWIN); // anchored to ONE specific occurrence (its own before/after context) --
-  // resolveStableTarget (resolver.cjs) DOES pick exactly this one via the anchor; the failure below is NOT a selector-
-  // resolution ambiguity, it is the format-family's OWN, anchor-blind re-match on raw text.
-  const wholeParagraphProbe = await (async () => { const q = product(); return q.tool.handler(req([step(sel)])); })();
-  assert.equal(wholeParagraphProbe.ok, false, JSON.stringify(wholeParagraphProbe));
-  assert.match(wholeParagraphProbe.reason || '', /format-state-unreadable/, 'same reason as the range case below -- this is NOT range-specific');
+  // resolveStableTarget (resolver.cjs) DOES pick exactly this one via the anchor; the NEW gate
+  // below fires regardless of the anchor, because it checks document-wide text uniqueness, not
+  // selector resolution.
+  const q = product();
+  const inv = normalizeInventory({ html: htmlOf(doc()), paragraphs: doc() });
+  assert.equal(inv.attachMode, 'positional', 'this fixture has no list/empty-paragraph break, so position-mode must be proven document-wide -- the READ side (inventory.cjs) still resolves it, only the WRITE side is newly gated');
+  assert.equal(inv.attachModeReason, null);
+  const before = JSON.stringify(q.store.durable);
+  const r = await q.tool.handler(req([step(sel)]));
+  assert.equal(r.ok, false, JSON.stringify(r));
+  assert.equal(r.operations[0].status, 'FAILED', 'classify() refuses PRE-DISPATCH again -- the SAME stage as the true baseline, zero dispatch attempt');
+  assert.match(r.reason || '', /format-target-text-not-unique-write-unverifiable/, 'the NEW, dedicated reason -- NOT the old format-state-unreadable (which no longer applies: .format is populated), and NOT the uncertain VERIFY_CANNOT_PROVE_TERMINAL_STATE U2 v1 measured');
+  assert.equal(JSON.stringify(q.store.durable), before, 'ZERO writes -- the exact pre-U2 observable guarantee, restored');
+});
+
+// ec1ddc40 U2 v2 BOUNDARY (updated from v1): a RANGE (matchText) format_text on the SAME
+// anchor-resolved occurrence ALSO still refuses -- but as of v2, NOT via rangeTerminal()/
+// parentAddressable() (formatting.cjs, :260-373, this test file's own header comment): the NEW,
+// dedicated classify()-level gate above runs FIRST (before the `isRange(op)` branch), for BOTH
+// whole-paragraph and range alike, so it refuses this case before parentAddressable is ever
+// reached. parentAddressable() remains a SEPARATE, untouched, document-wide text-uniqueness
+// check in its own right -- it is simply no longer the FIRST (or, for THIS fixture, the reachable)
+// reason a range op on a duplicate-text target refuses.
+test("(ii-b) BOUNDARY: the SAME anchor-resolved occurrence's RANGE (matchText) format_text also refuses, via the SAME v2 gate as the whole-paragraph case (not parentAddressable, which is never reached here)", async () => {
+  const sel = selectorFrom(doc(), RANGE_TWIN);
   const p = product();
   const before = JSON.stringify(p.store.durable);
   const r = await p.tool.handler(req([rangeStep(sel, 'NEEDLE')]));
   assert.equal(r.ok, false, JSON.stringify(r));
-  assert.match(r.reason || '', /format-state-unreadable/);
+  assert.match(r.reason || '', /format-target-text-not-unique-write-unverifiable/);
   assert.equal(JSON.stringify(p.store.durable), before);
   assert.equal(p.writes(), 0);
+});
+
+test("(i) DUPLICATE RAW TEXT, POSITION-MODE NOT PROVABLE (an empty-text list item breaks the document-wide length match) -- UNCHANGED fail-closed 'format-state-unreadable', for BOTH whole-paragraph and range format_text, EVEN WHEN THE SELECTOR ITSELF RESOLVES VIA AN ANCHOR: this is the ORIGINAL invariant, now scoped to attachMode:'text-match' rather than to 'duplicate text' unconditionally", async () => {
+  const U2I_TARGET = 'GH229B U2i unique target';
+  const U2I_DUP = 'GH229B U2i range twin NEEDLE host';
+  // the lone empty-text list item is a GENUINE top-level paragraph in this fixture's own raw
+  // array (the fake driver maps every entry 1:1, never skipping an empty one the way the real
+  // engine's own top-level walk does, docx-driver.cjs:610-613) -- but positionalUnits() (product
+  // code) excludes it, the SAME way it would exclude a real engine's own skipped empty paragraph.
+  // That one-entry asymmetry alone is enough to break the document-wide length match.
+  const docI = () => [
+    { text: U2I_TARGET, props: RICH },
+    { text: U2I_DUP, props: RICH },
+    { text: U2I_DUP, props: RICH },
+    { text: '', list: { type: 'bullet', numId: 990, level: 0 } },
+    { text: 'GH229B U2i closing filler', props: RICH },
+  ];
+  const inv = normalizeInventory({ html: htmlOf(docI()), paragraphs: docI() });
+  assert.equal(inv.attachMode, 'text-match', 'the empty list item makes positionalUnits().length !== paragraphs.length');
+  assert.equal(inv.attachModeReason, 'length-mismatch');
+
+  const store = createStore(docI());
+  const createDriver = () => createFakeDocxDriver(store, { saveObserver: true });
+  const runtime = { check: () => ({ ok: true }), load: () => ({ ok: false, detail: 'unused' }) };
+  const configSource = { kind: 'BROKER', async getEditorConfig() { return { document: { key: 'KEY-1' } }; } };
+  const tool = D.createDocxWriteTool({ configSource, gate: createSessionGate(), runtime, createDriver });
+
+  const sel = selectorFrom(docI(), U2I_DUP); // anchored to ONE specific occurrence -- the resolver
+  // DOES pick it via the anchor; the refusal below is still NOT a selector-resolution ambiguity.
+  const wholeParagraphResult = await tool.handler({ fileId: FILE, task: { steps: [step(sel)] } });
+  assert.equal(wholeParagraphResult.ok, false, JSON.stringify(wholeParagraphResult));
+  assert.match(wholeParagraphResult.reason || '', /format-state-unreadable/, 'same reason as the range case below -- this is NOT range-specific');
+  const before = JSON.stringify(store.durable);
+  const r = await tool.handler({ fileId: FILE, task: { steps: [rangeStep(sel, 'NEEDLE')] } });
+  assert.equal(r.ok, false, JSON.stringify(r));
+  assert.match(r.reason || '', /format-state-unreadable/);
+  assert.equal(JSON.stringify(store.durable), before);
+  assert.equal(store.saves, 0);
   assert.equal((r.operations || []).some(o => o.status === 'APPLIED'), false);
 });
 

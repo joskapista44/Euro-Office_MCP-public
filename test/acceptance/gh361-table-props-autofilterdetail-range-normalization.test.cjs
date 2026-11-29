@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * internal tracker, reopened: the first fix (ba4b0d7b) built its before/after
+ * internal tracker, reopened: the first fix (ref) built its before/after
  * fixtures with `autoFilterCriteria` directly on the RAW table object -- a shape that never
  * occurs in production. `gate()`/`restOf()` in this file work on `inv.tableReads[sheet].tables`
  * (the driver's own raw read, same shape inventory.cjs forwards); on that shape a table's own

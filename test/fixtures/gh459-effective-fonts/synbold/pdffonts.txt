@@ -1,0 +1,10 @@
+# page 1
+name                                 type              encoding         emb sub uni object ID
+------------------------------------ ----------------- ---------------- --- --- --- ---------
+BAAAAA+Carlito-Bold                  CID TrueType      Identity-H       yes yes yes      8  0
+CAAAAA+Open Sans                     CID TrueType      Identity-H       yes yes yes     17  0
+DAAAAA+Caladea-Bold                  CID TrueType      Identity-H       yes yes yes     26  0
+EAAAAA+Open Sans-Bold                CID TrueType      Identity-H       yes yes yes     35  0
+FAAAAA+OpenSymbol                    CID TrueType      Identity-H       yes yes yes     44  0
+GAAAAA+Liberation Mono-Bold          CID TrueType      Identity-H       yes yes yes     54  0
+HAAAAA+Liberation Mono-Italic        CID TrueType      Identity-H       yes yes yes     63  0

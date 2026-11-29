@@ -58,7 +58,7 @@ function sheetLayout(p, sheet) {
 }
 
 /**
- * fa7244ac/5 (Q4 MEASURED, c19b1065): the engine's own row insert, when the cut lies strictly within an
+ * autofilter/5 (Q4 MEASURED): the engine's own row insert, when the cut lies strictly within an
  * existing AutoFilter's DATA rows -- after its header (r1), at or before its last data row (r2) -- extends the
  * filter's own ref by the inserted count; it does not touch the header or any field's criteria. Not the header
  * row itself (shift.at <= r1) and not past the last data row (shift.at > r2, where the ref's own fate is NOT
@@ -99,7 +99,7 @@ function layoutGuard(p, shift) {
 }
 
 /**
- * fa7244ac/5: does the sheet's raw AutoFilter read (`{ range, filters }`) differ from before to after EXACTLY the
+ * autofilter/5: does the sheet's raw AutoFilter read (`{ range, filters }`) differ from before to after EXACTLY the
  * way the allowed insert_rows exception implies -- same left/right/top edge, the bottom edge grown by shift.count,
  * every field's criteria byte-identical? Anything else about it changing (a different range entirely, a dropped
  * or added criterion) is NOT this exception, and layoutDiffs below still flags it.
@@ -129,7 +129,7 @@ function layoutDiffs(b, a, shift) {
     const x = sheetLayout(b, n);
     const y = sheetLayout(a, n);
     if (x.gaps.length || y.gaps.length) { diffs.push({ sheet: n, axis: 'unobservable', before: x.gaps, after: y.gaps }); continue; }
-    // fa7244ac/5: inside the relaxed window the filter must match the GROWN shape exactly -- "unchanged" is itself
+    // autofilter/5: inside the relaxed window the filter must match the GROWN shape exactly -- "unchanged" is itself
     // a diff here, since Q4 measured the engine moving it; outside the window the old "any change diffs" holds.
     if (shift && n === shift.sheet && autofilterRowInsertWithinData(x.filter, shift)) {
       if (!filterExtendedAsExpected(b.filterReads[n], a.filterReads[n], shift)) diffs.push({ sheet: n, axis: 'autofilter' });

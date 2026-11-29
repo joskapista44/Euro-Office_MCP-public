@@ -27,13 +27,24 @@ const { defaultWait } = require('../session/open.cjs');
 const DEFAULT_TIMEOUT_MS = 15000;
 const DEFAULT_POLL_MS = 100;
 
-async function persist(handle, { timeoutMs = DEFAULT_TIMEOUT_MS, pollMs = DEFAULT_POLL_MS, wait } = {}) {
+async function persist(handle, { timeoutMs = DEFAULT_TIMEOUT_MS, pollMs = DEFAULT_POLL_MS, wait, viewModeAtReady, viewModeAfterDispatch } = {}) {
   const metrics = handle.metrics;
   const waitFor = wait || defaultWait;
   const driver = driverOf(handle);
   const events = [];
   const startedAt = metrics.clock.now();
   let reads = 0;
+  // GH #478b U9: the caller's own two isViewMode-timeline points (lifecycle.cjs: atReady, right
+  // after dispatch), carried through unconditionally -- `viewModeTimelineOf` below is additive
+  // and OMITTED entirely when a caller passes neither (byte-identical for every pre-U9 caller,
+  // the SAME convention confirmationOf/preconditionOf already follow).
+  // Returns a SPREADABLE object ({} or {viewModeTimeline}), never a bare key set to `undefined`
+  // -- `{...x, k: undefined}` still creates an OWN `k` property (`'k' in x` is true), which would
+  // break the "omitted entirely" contract above.
+  const timelineField = forced => {
+    const t = viewModeTimelineOf(viewModeAtReady, viewModeAfterDispatch, forced);
+    return t === undefined ? {} : { viewModeTimeline: t };
+  };
 
   const before = await probeCanSave(driver, handle, metrics);
   reads += 1;
@@ -47,6 +58,7 @@ async function persist(handle, { timeoutMs = DEFAULT_TIMEOUT_MS, pollMs = DEFAUL
       reads,
       waitMs: elapsed(metrics, startedAt),
       exception: { stage: 'canSave-initial', message: before.detail, name: before.errorName },
+      ...timelineField(null),
     });
   }
 
@@ -64,12 +76,17 @@ async function persist(handle, { timeoutMs = DEFAULT_TIMEOUT_MS, pollMs = DEFAUL
       reads,
       waitMs: elapsed(metrics, startedAt),
       exception: { stage: 'forceSave', message: err.message, name: err.name },
+      ...timelineField(null),
     });
   }
   events.push({ event: 'forceSave', ok: forced && forced.ok === true, detail: (forced && forced.detail) || null });
   if (!forced || forced.ok !== true) {
     // The editor could not be asked to save at all. Fail closed; F7 downgrades the task result.
-    return fail('forceSave-unavailable', { before, after: null, events, reads, waitMs: elapsed(metrics, startedAt), confirmation: confirmationOf(forced) });
+    // GH #478b (LIVE finding): `confirmation` answers "was the save confirmed"; on a
+    // forceSave-unavailable failure the request was never even SENT, and save-ack.cjs's own
+    // precondition check (every change sent, the last send an acked final chunk) is the only
+    // thing that says WHY -- carried separately here, see preconditionOf().
+    return fail('forceSave-unavailable', { before, after: null, events, reads, waitMs: elapsed(metrics, startedAt), confirmation: confirmationOf(forced), precondition: preconditionOf(forced), saveTriggered: saveTriggeredOf(forced), saveTriggerReason: saveTriggerReasonOf(forced), ...timelineField(forced) });
   }
 
   let attempts = 0;
@@ -88,6 +105,7 @@ async function persist(handle, { timeoutMs = DEFAULT_TIMEOUT_MS, pollMs = DEFAUL
         reads,
         waitMs: elapsed(metrics, startedAt),
         exception: { stage: 'canSave-poll', attempt: attempts + 1, message: probe.detail, name: probe.errorName },
+        ...timelineField(forced),
       });
     }
 
@@ -99,6 +117,10 @@ async function persist(handle, { timeoutMs = DEFAULT_TIMEOUT_MS, pollMs = DEFAUL
         outcome: 'forceSave-can-save-false',
         editorClean: true,
         confirmation: confirmationOf(forced),
+        precondition: preconditionOf(forced),
+        saveTriggered: saveTriggeredOf(forced),
+        saveTriggerReason: saveTriggerReasonOf(forced),
+        ...timelineField(forced),
         before,
         after: probe,
         events,
@@ -115,10 +137,28 @@ async function persist(handle, { timeoutMs = DEFAULT_TIMEOUT_MS, pollMs = DEFAUL
         events,
         reads,
         waitMs: elapsed(metrics, startedAt),
+        ...timelineField(forced),
       });
     }
     await waitFor(pollMs);
   }
+}
+
+/** GH #478b U9: `atReady`/`afterDispatch` are the CALLER's two isViewMode-timeline points
+ * (lifecycle.cjs); `underBarrierFirstTrueAtMs` is the barrier's OWN third point, read off the
+ * driver's forceSave() result (which carries save-ack.cjs's own `viewModeFirstTrueAtMs` inside
+ * `forced.forceSave.precondition`, when a readEditorState reader was wired into that call --
+ * U9's other half). `undefined` (field omitted entirely) when the caller passed NEITHER
+ * `viewModeAtReady` nor `viewModeAfterDispatch` -- byte-identical to every pre-U9 persist()
+ * caller, the same convention confirmationOf/preconditionOf already follow. */
+function viewModeTimelineOf(viewModeAtReady, viewModeAfterDispatch, forced) {
+  if (viewModeAtReady === undefined && viewModeAfterDispatch === undefined) return undefined;
+  const pre = forced && forced.forceSave && forced.forceSave.precondition;
+  return {
+    atReady: viewModeAtReady === undefined ? null : viewModeAtReady,
+    afterDispatch: viewModeAfterDispatch === undefined ? null : viewModeAfterDispatch,
+    underBarrierFirstTrueAtMs: pre && typeof pre.viewModeFirstTrueAtMs !== 'undefined' ? pre.viewModeFirstTrueAtMs : null,
+  };
 }
 
 async function probeCanSave(driver, handle, metrics) {
@@ -143,6 +183,56 @@ function confirmationOf(forced) {
   return { state: forced.confirmed ? 'confirmed' : 'unconfirmed', reason: fs.reason || (forced.confirmed ? 'confirmed' : 'unconfirmed') };
 }
 
+/** GH #478b U7 point 3 (owner GO, 2026-11-11 -- see direct-internal-rules.cjs's own
+ * EDITOR_SESSION entry for the citation): whether the driver's forceSave() nudged the editor's own internal
+ * asc_Save() before entering the precondition wait. `null` when the driver reports nothing (an
+ * older driver shape, or one with no such nudge) -- never a guessed state, the same discipline
+ * confirmationOf()/preconditionOf() already follow. */
+function saveTriggeredOf(forced) {
+  return forced && typeof forced.saveTriggered === 'boolean' ? forced.saveTriggered : null;
+}
+
+/** The nudge's own named reason (e.g. 'autosave-off-single-session'), present only when
+ * saveTriggeredOf() is true -- `null` otherwise (never fired, or an older driver shape). */
+function saveTriggerReasonOf(forced) {
+  return forced && forced.saveTriggered === true && typeof forced.saveTriggerReason === 'string' ? forced.saveTriggerReason : null;
+}
+
+/**
+ * GH #478b (LIVE finding): save-ack.cjs's OWN precondition check (confirmForceSave()'s `pre` --
+ * every change sent, the last send an acked final chunk, nothing left to send) is the only thing
+ * that names WHY a forceSave was never even requested (precondition reasons: anomaly |
+ * save-outstanding | save-cycle-open | editor-has-unsent-changes | last-send-not-an-acked-final |
+ * mutated-without-observed-save | timeout). `confirmationOf()` above answers a DIFFERENT question
+ * ("was the save confirmed") and already folds this into its own `reason` string
+ * (`precondition:<reason>`) -- this function surfaces the SAME data structured, with `waitedMs`,
+ * which `confirmationOf()` does not carry at all. `null` when the driver reports nothing (no
+ * observer, or an older driver shape) -- never a guessed state.
+ */
+function preconditionOf(forced) {
+  const pre = forced && forced.forceSave && forced.forceSave.precondition;
+  if (!pre || typeof pre !== 'object') return null;
+  // GH #478b U5 (LIVE finding, card's own KERES): canSave/saveLock/objectLock/participants,
+  // additive and each only when save-ack.cjs's own awaitSaveAck() carried one -- NOT just WHICH
+  // reason blocked the save, but what was actually holding it back while it waited: how many
+  // times canSave was polled and whether it was always true; the save-lock request/grant/denial
+  // counters (the KOD-LELET fix -- a denial used to be silently dropped); the object-lock
+  // request/response counters (held vs available, no block identity); the other participants'
+  // count. No username, block identity or document content crosses this boundary.
+  // GH #478b U7: the five editor-session
+  // scalars (autoSaveGap/canUnlockDocument/isViewMode/collaborative/customizationAutosave), when
+  // save-ack.cjs's own awaitSaveAck() carried one -- additive the SAME way canSave/saveLock/
+  // objectLock/participants already are. `pre.editor` can be an object (success) OR a single
+  // 'UNOBSERVABLE:<reason>' string (the reader failed/threw) -- both pass through unchanged, this
+  // function never re-interprets which one it got.
+  return { state: pre.state, reason: pre.reason, waitedMs: typeof pre.waitedMs === 'number' ? pre.waitedMs : null,
+    ...(pre.canSave && typeof pre.canSave === 'object' ? { canSave: pre.canSave } : {}),
+    ...(pre.saveLock && typeof pre.saveLock === 'object' ? { saveLock: pre.saveLock } : {}),
+    ...(pre.objectLock && typeof pre.objectLock === 'object' ? { objectLock: pre.objectLock } : {}),
+    ...(pre.participants && typeof pre.participants === 'object' ? { participants: pre.participants } : {}),
+    ...(pre.editor !== undefined ? { editor: pre.editor } : {}) };
+}
+
 function elapsed(metrics, startedAt) {
   return metrics.clock.now() - startedAt;
 }
@@ -152,4 +242,4 @@ function fail(outcome, rest) {
   return { ok: false, outcome, authority: 'PRIMITIVE_LIVE_VERIFY_ONLY', writeAllowed: false, ...rest };
 }
 
-module.exports = { persist, DEFAULT_TIMEOUT_MS, DEFAULT_POLL_MS };
+module.exports = { persist, DEFAULT_TIMEOUT_MS, DEFAULT_POLL_MS, viewModeTimelineOf };

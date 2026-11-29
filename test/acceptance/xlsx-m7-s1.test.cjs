@@ -66,6 +66,8 @@ const AFFECTED = [
   ['a sheet-scoped name on ANOTHER sheet into the copy source', b => { b[1].objects = { charts: [], pivots: [], names: [{ name: 'QN', refersTo: '=P!$A$1' }] }; return {}; }, COPY],
   ['a validation over the copy target (applies-to)', b => { b[0].rules = [{ kind: 'validation', type: 1, range: 'E5', formula: '1', formula2: '10' }]; return {}; }, COPY],
   ['a conditional format on ANOTHER sheet whose formula reads the move source', b => { b[1].rules = [{ kind: 'conditional', range: 'A1', formula: '=P!$H$2>0' }]; return {}; }, MOVE],
+  // GH #501: a colour-scale stop typed FORMULA is a reference like a rule formula (LIVE: type xlConditionValueFormula, value "$B$1")
+  ['a colour-scale stop typed FORMULA on ANOTHER sheet that reads the move source', b => { b[1].rules = [{ kind: 'conditional', type: 'xlColorScale', range: 'A1:A5', formula: '', cfvos: [{ type: 'xlConditionValueLowestValue', value: null }, { type: 'xlConditionValueFormula', value: 'P!$H$2' }, { type: 'xlConditionValueHighestValue', value: null }] }]; return {}; }, MOVE],
   // J1 itself is in neither block; repeated over A1:A10 the relative J1 reads J1..J10, which reaches the target J5:J6
   ['a RELATIVE rule formula whose repetition over its area reaches the block', b => { b[1].rules = [{ kind: 'conditional', range: 'A1:A10', formula: '=P!J1>0' }]; return {}; }, MOVE],
   ['a chart series over the move source', b => { b[1].objects = { charts: [{ type: 'bar', series: [{ name: '', values: '=P!$H$1:$H$2', cat: '', x: '' }] }], pivots: [], names: [] }; return {}; }, MOVE],
@@ -92,7 +94,7 @@ const UNOBSERVABLE = [
   ['the dependency build is not proven', {}, { dependencyBuild: false }, 'xlsx-range-dependency-observation-incomplete'],
   ['a pivot reader that threw (the after-reopen shape)', { pivotThrows: true }, { objectsUnobservable: true }, 'xlsx-range-dependency-observation-incomplete'],
   ['an INDIRECT formula anywhere (text reference, unresolvable)', { indirect: true }, {}, 'xlsx-range-dependency-observation-incomplete'],
-  ['an unmeasured conditional type anywhere', { colorScale: true }, {}, 'xlsx-range-dependency-observation-incomplete'],
+  ['a colour scale read WITHOUT its thresholds (cfvos) anywhere', {}, { conditionalFault: [{ type: 'xlColorScale', appliesTo: 'P!$C$1', formula1: null, formula2: null }] }, 'xlsx-range-dependency-observation-incomplete'],
   ['the AutoFilter field build not verified', {}, { filterBuild: false }, 'xlsx-range-dependent-unobservable'],
   ['a RELATIVE defined name (evaluates per user cell)', { relName: true }, {}, 'xlsx-range-dependent-unobservable'],
 ];
@@ -101,7 +103,6 @@ for (const [name, what, script, want] of UNOBSERVABLE) {
   test(`unobservable, refused 0/0: ${name}`, async () => {
     const b = book();
     if (what.indirect) b[1].cells.C3 = { v: 0, f: '=INDIRECT("P!H1")' };
-    if (what.colorScale) b[1].rules = [{ kind: 'conditional', type: 'xlColorScale', range: 'C1', formula: '' }];
     const store = createStore(b);
     if (what.relName) store.names = [{ name: 'Rel', ref: 'Q!C9' }];
     await refused(store, MOVE, want, script);
@@ -202,9 +203,11 @@ for (const [name, r, why] of [
   ['between without formula2', { ...CV, operator: 'xlBetween', formula2: '' }, 'conditional-partial-read'],
   ['greater WITH a formula2', { ...CV, formula2: '9' }, 'conditional-partial-read'],
   ['applies-to missing', { ...CV, appliesTo: '' }, 'conditional-unexpected-shape'],
-  ['another type (colour scale)', { type: 'xlColorScale' }, 'conditional-type-not-measured'],
-  ['another type (data bar)', { type: 'xlDatabar' }, 'conditional-type-not-measured'],
-  ['another type (icon set)', { type: 'xlIconSets' }, 'conditional-type-not-measured'],
+  ['a bare colour scale (no appliesTo)', { type: 'xlColorScale' }, 'conditional-unexpected-shape'],
+  ['a colour scale without cfvos', { type: 'xlColorScale', appliesTo: 'S!$A$1:$A$4', formula1: null, formula2: null, look: '[]' }, 'conditional-cfvo-unobserved'],
+  ['a data bar without cfvos', { type: 'xlDatabar', appliesTo: 'S!$A$1:$A$4', formula1: null, formula2: null, look: '[]' }, 'conditional-cfvo-unobserved'],
+  ['an icon set without look', { type: 'xlIconSets', appliesTo: 'S!$A$1:$A$4', formula1: null, formula2: null, cfvos: [{ type: 'xlConditionValuePercent', value: '0' }] }, 'conditional-cfvo-unobserved'],
+  ['a formula-typed stop without its text', { type: 'xlColorScale', appliesTo: 'S!$A$1:$A$4', formula1: null, formula2: null, look: '[]', cfvos: [{ type: 'xlConditionValueFormula', value: null }] }, 'conditional-cfvo-unobserved'],
 ]) {
   test(`xlCellValue read stays UNOBSERVABLE: ${name}`, () => {
     const a = cfList(r);
@@ -236,8 +239,8 @@ const withNewCfType = type => createStore([
   { name: 'Other', cells: { A1: { v: 7 } }, rules: [{ kind: 'conditional', type, range: 'A1:A4', formula: '' }] },
 ]);
 
-for (const type of ['xlAboveAverageCondition', 'xlTop10', 'xlUniqueValues']) {
-  test(`GH141: ${type} on ANOTHER sheet no longer blocks workbook-wide: set_defined_name APPLIED, reopened retry 0/0`, async () => {
+for (const type of ['xlAboveAverageCondition', 'xlTop10', 'xlUniqueValues', 'xlColorScale', 'xlDatabar', 'xlIconSets']) {
+  test(`GH141/GH501: ${type} on ANOTHER sheet no longer blocks workbook-wide: set_defined_name APPLIED, reopened retry 0/0`, async () => {
     const store = withNewCfType(type);
     const t = { id: 'gh141', steps: [{ intent: 'set_defined_name', name: 'GH141N', refersTo: '=Data!$A$1' }] };
     const { result, m } = await run(store, t);
@@ -248,13 +251,6 @@ for (const type of ['xlAboveAverageCondition', 'xlTop10', 'xlUniqueValues']) {
     assert.equal(op0(again.result).status, OPERATION_STATUS.SATISFIED);
   });
 }
-
-test('GH141 regression: xlColorScale on ANOTHER sheet still blocks workbook-wide (stays excluded)', async () => {
-  const store = withNewCfType('xlColorScale');
-  const { result } = await run(store, { id: 'gh141-cs', steps: [{ intent: 'set_defined_name', name: 'GH141N2', refersTo: '=Data!$A$1' }] });
-  assert.equal(result.ok, false);
-  assert.match(JSON.stringify(op0(result)), /conditional-type-not-measured/);
-});
 
 const withCellValueCf = () => {
   const b = [
@@ -313,9 +309,11 @@ test('xlCellValue with a newly-measured operator (xlLess) on ANOTHER sheet: set_
   assert.equal(op0(again.result).status, OPERATION_STATUS.SATISFIED);
 });
 
-test('copy_sheet of a sheet HOSTING an xlCellValue rule: refused (the copy of that type is not measured)', async () => {
-  const store = withCellValueCf();
-  await refused(store, { id: 'x', steps: [{ intent: 'copy_sheet', sheet: 'Other', name: 'Other2' }] }, 'xlsx-copy-conditional-type-not-measured-for-copy');
+test('copy_sheet of a sheet HOSTING a colour scale / data bar / icon set rule is no longer refused (GH501 part 2)', async () => {
+  for (const type of ['xlColorScale', 'xlDatabar', 'xlIconSets']) {
+    const { result } = await run(withNewCfType(type), { id: `x-${type}`, steps: [{ intent: 'copy_sheet', sheet: 'Other', name: 'Other2' }] });
+    assert.equal(result.ok, true, `${type}: ${JSON.stringify(op0(result))}`);
+  }
 });
 
 // ---- reserved names ----

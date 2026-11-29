@@ -1,17 +1,68 @@
 'use strict';
 
-const { startConfigHost, readDsOpenState, openWaitFailureDetail } = require('./config-host.cjs');
+const { startConfigHost, readDsOpenState, openWaitFailureDetail, attachOpenDiagnostics, buildOpenDiagnostics, runOpenWithShortRetry } = require('./config-host.cjs');
 const { observePage, settleSaveAck, dsIdentity, confirmForceSave, closeResult } = require('./save-ack.cjs');
 const { defaultWait } = require('../../core/session/open.cjs');
 const { ACCEPTED_RUNTIMES, DOCX_B18_BRIDGE_WRITE_RUNTIME_ENTRIES, DOCX_B18_BRIDGE_WRITE_RUNTIME_IDS,
   DOCX_B21_BRIDGE_READ_RUNTIME_ENTRIES, DOCX_B21_BRIDGE_READ_RUNTIME_IDS, DOCX_GH292S4_BRIDGE_WRITE_RUNTIME_ENTRIES, DOCX_GH292S4_BRIDGE_WRITE_RUNTIME_IDS,
-  DOCX_GH293L7_BRIDGE_RUNTIME_ENTRIES, DOCX_GH293L7_BRIDGE_RUNTIME_IDS, cacheKeyOf, HANDSHAKE_BODY, classifyHandshake } = require('../../core/runtime-identity.cjs');
-const { BRIDGE_CAPABILITIES, BRIDGE_CLIENT_SRC, BRIDGE_WRITES, BRIDGE_WRITE_CLIENT_SRC, BRIDGE_NUMBERING_REMOVE_WRITE_CLIENT_SRC, BRIDGE_STYLE_NEXT_LINK_WRITE_CLIENT_SRC, BRIDGE_LIST_DETACH_WRITE_CLIENT_SRC } = require('./ds-bridge.cjs');
-const { resolveConfigSource } = require('./config-source.cjs');
+  DOCX_GH293L7_BRIDGE_RUNTIME_ENTRIES, DOCX_GH293L7_BRIDGE_RUNTIME_IDS, DOCX_GH378_BRIDGE_WRITE_RUNTIME_ENTRIES, DOCX_GH378_BRIDGE_WRITE_RUNTIME_IDS,
+  DOCX_GH486_U2B_NOTE_SAFE_REMOVE_RUNTIME_ENTRIES, DOCX_GH486_U2B_NOTE_SAFE_REMOVE_RUNTIME_IDS,
+  DOCX_GH486_U2A_FIELD_REMOVE_RUNTIME_ENTRIES, DOCX_GH486_U2A_FIELD_REMOVE_RUNTIME_IDS,
+  DOCX_GH428_PROTECTION_BRIDGE_READ_RUNTIME_ENTRIES, DOCX_GH428_PROTECTION_BRIDGE_READ_RUNTIME_IDS,
+  DOCX_GH470_BRIDGE_WRITE_RUNTIME_ENTRIES, DOCX_GH470_BRIDGE_WRITE_RUNTIME_IDS,
+  DOCX_GH485_U3_GROUP_CHILD_IMAGE_WRITE_RUNTIME_ENTRIES, DOCX_GH485_U3_GROUP_CHILD_IMAGE_WRITE_RUNTIME_IDS,
+  DOCX_GH485_U3_GROUP_CHILD_IMAGE_REPLACE_RUNTIME_ENTRIES, DOCX_GH485_U3_GROUP_CHILD_IMAGE_REPLACE_RUNTIME_IDS,
+  DOCX_GH479_U11_2CB_HYPERLINK_REMOVE_TRACKED_RUNTIME_ENTRIES, DOCX_GH479_U11_2CB_HYPERLINK_REMOVE_TRACKED_RUNTIME_IDS,
+  DOCX_GH479_U11_2CA_HYPERLINK_ADD_TRACKED_RUNTIME_ENTRIES, DOCX_GH479_U11_2CA_HYPERLINK_ADD_TRACKED_RUNTIME_IDS,
+  DOCX_GH481_U2_NOTES_NUMBERING_WRITE_RUNTIME_ENTRIES, DOCX_GH481_U2_NOTES_NUMBERING_WRITE_RUNTIME_IDS,
+  DOCX_GH481_U2B_NOTES_NUMBERING_READ_RUNTIME_ENTRIES, DOCX_GH481_U2B_NOTES_NUMBERING_READ_RUNTIME_IDS,
+  DOCX_GH488_U2_IMAGE_ALTTITLE_WRITE_RUNTIME_ENTRIES, DOCX_GH488_U2_IMAGE_ALTTITLE_WRITE_RUNTIME_IDS,
+  DOCX_GH450_TABLE_EXACT_HEIGHT_RUNTIME_ENTRIES, DOCX_GH450_TABLE_EXACT_HEIGHT_RUNTIME_IDS,
+  DOCX_GH450_TABLE_GRID_SYNC_RUNTIME_ENTRIES, DOCX_GH450_TABLE_GRID_SYNC_RUNTIME_IDS,
+  DOCX_GH453_U2_MARKER_SYMBOL_SIZE_WRITE_RUNTIME_ENTRIES, DOCX_GH453_U2_MARKER_SYMBOL_SIZE_WRITE_RUNTIME_IDS,
+  DOCX_GH443_U2_LINE_ENDS_WRITE_RUNTIME_ENTRIES, DOCX_GH443_U2_LINE_ENDS_WRITE_RUNTIME_IDS,
+  DOCX_GH453_B_LINE_GROUPMARKER_WRITE_RUNTIME_ENTRIES, DOCX_GH453_B_LINE_GROUPMARKER_WRITE_RUNTIME_IDS,
+  DOCX_GH466_TABLE_ROW_CANTSPLIT_WRITE_RUNTIME_ENTRIES, DOCX_GH466_TABLE_ROW_CANTSPLIT_WRITE_RUNTIME_IDS,
+  DOCX_GH466_SECTION_COLUMNS_CLEARSTALE_WRITE_RUNTIME_ENTRIES, DOCX_GH466_SECTION_COLUMNS_CLEARSTALE_WRITE_RUNTIME_IDS,
+  DOCX_GH424_PAGENUMBERING_WRITE_RUNTIME_ENTRIES, DOCX_GH424_PAGENUMBERING_WRITE_RUNTIME_IDS,
+  DOCX_GH422_U7_FIELDSPANS_READ_RUNTIME_ENTRIES, DOCX_GH422_U7_FIELDSPANS_READ_RUNTIME_IDS,
+  DOCX_GH453_C_AXISSCALE_WRITE_RUNTIME_ENTRIES, DOCX_GH453_C_AXISSCALE_WRITE_RUNTIME_IDS,
+  DOCX_GH453_C_BARGAP_WRITE_RUNTIME_ENTRIES, DOCX_GH453_C_BARGAP_WRITE_RUNTIME_IDS,
+  DOCX_GH441_U_AF2_TEXTBOX_AUTOFIT_WRITE_RUNTIME_ENTRIES, DOCX_GH441_U_AF2_TEXTBOX_AUTOFIT_WRITE_RUNTIME_IDS,
+  DOCX_GH453_D_SERIESDATA_WRITE_RUNTIME_ENTRIES, DOCX_GH453_D_SERIESDATA_WRITE_RUNTIME_IDS,
+  DOCX_GH507_U19_CLEAR_RUNTIME_ENTRIES, DOCX_GH507_U19_CLEAR_RUNTIME_IDS,
+  cacheKeyOf, HANDSHAKE_BODY, classifyHandshake } = require('../../core/runtime-identity.cjs');
+const { BRIDGE_CAPABILITIES, BRIDGE_CLIENT_SRC, BRIDGE_WRITES, BRIDGE_WRITE_CLIENT_SRC, BRIDGE_NUMBERING_REMOVE_WRITE_CLIENT_SRC, BRIDGE_STYLE_NEXT_LINK_WRITE_CLIENT_SRC, BRIDGE_STYLE_NEXT_LINK_CLEAR_WRITE_CLIENT_SRC, BRIDGE_LIST_DETACH_WRITE_CLIENT_SRC, BRIDGE_HYPERLINK_REMOVE_WRITE_CLIENT_SRC, BRIDGE_REVISION_SINGLE_WRITE_CLIENT_SRC, BRIDGE_GROUP_CHILD_IMAGE_RESIZE_WRITE_CLIENT_SRC, BRIDGE_GROUP_CHILD_IMAGE_REPLACE_WRITE_CLIENT_SRC, BRIDGE_HYPERLINK_REMOVE_TRACKED_WRITE_CLIENT_SRC, BRIDGE_HYPERLINK_ADD_TRACKED_WRITE_CLIENT_SRC, BRIDGE_NOTES_NUMBERING_WRITE_CLIENT_SRC, BRIDGE_IMAGE_ALTTITLE_WRITE_CLIENT_SRC, BRIDGE_TABLE_EXACT_HEIGHT_WRITE_CLIENT_SRC, BRIDGE_TABLE_GRID_SYNC_WRITE_CLIENT_SRC, BRIDGE_CHART_SERIES_MARKER_WRITE_CLIENT_SRC, BRIDGE_LINE_ENDS_WRITE_CLIENT_SRC, BRIDGE_LINECHART_SHOWMARKER_WRITE_CLIENT_SRC, BRIDGE_TABLE_ROW_CANTSPLIT_WRITE_CLIENT_SRC, BRIDGE_SECTION_COLUMNS_CLEARSTALE_WRITE_CLIENT_SRC, BRIDGE_PAGENUMBERING_WRITE_CLIENT_SRC, BRIDGE_CHART_AXISSCALE_WRITE_CLIENT_SRC, BRIDGE_CHART_BARGAP_WRITE_CLIENT_SRC, BRIDGE_TEXTBOX_AUTOFIT_WRITE_CLIENT_SRC, BRIDGE_CHART_DATA_WRITE_CLIENT_SRC } = require('./ds-bridge.cjs');
+const { resolveConfigSource, sessionUserOf } = require('./config-source.cjs');
 const { IMAGES_READ_CALL } = require('./docx-images-read.cjs');
 const { SHAPES_READ_CALL } = require('./docx-shapes-read.cjs');
 const { CHARTS_READ_CALL } = require('./docx-charts-read.cjs');
+const { CONTENT_CONTROLS_READ_CALL } = require('./docx-content-controls-read.cjs');
 const { REWRITE_NO_WRITE_REASONS } = require('../../adapters/docx/families/text.cjs');
+const { CONTENT_CONTROL_VALUE_NO_WRITE_REASONS } = require('../../adapters/docx/families/content-control-value.cjs');
+const { NO_WRITE_REASONS: TABLE_CELL_TEXT_FORMAT_NO_WRITE_REASONS } = require('../../adapters/docx/families/table-cell-text-format.cjs'); // GH #417 U4 round 2
+
+// GH #359 (1) 1/2, generalized (core mutationCertainty, an owner-authorized core decision): each
+// entry names ONE family/action's own command body as "a public reason vocabulary" (a simple
+// string return) -- a scoped allowlist, never a blanket pass-through of every family's own
+// `r.result` (most are not simple strings at all, e.g. table-row's own `{ok,stage}` object
+// below). Adding a family here requires its own named, exported no-write-reasons list.
+/**
+ * GH #417 U4 round 8: what a command body RETURNED, lifted for the named-no-write check. A body returns either a reason string, or -- when it has a measured value to report -- { reason, detail }: `reason` is
+ * what the family's list is asked about (an EXACT name), `detail` (a string, 300 chars max) travels beside it as the dispatch's `reasonDetail`. Nothing else is lifted; a list-less family lifts nothing.
+ */
+function liftNoWriteReason(noWriteReasons, result) {
+  if (!noWriteReasons) return { reason: null, detail: null, listed: false };
+  const isObj = !!result && typeof result === 'object' && typeof result.reason === 'string';
+  const reason = typeof result === 'string' ? result : (isObj ? result.reason : null);
+  const detail = isObj && typeof result.detail === 'string' && result.detail !== '' ? result.detail.slice(0, 300) : null;
+  return { reason, detail, listed: reason !== null && noWriteReasons.includes(reason) };
+}
+const NO_WRITE_REASON_FAMILIES = new Map([
+  ['text:rewrite', REWRITE_NO_WRITE_REASONS],
+  ['contentControlValue:setContentControlValue', CONTENT_CONTROL_VALUE_NO_WRITE_REASONS],
+  ['tableCellTextFormat:tableCellTextFormat', TABLE_CELL_TEXT_FORMAT_NO_WRITE_REASONS],
+]);
 
 /**
  * Euro-Office DOCX editor transport — the M1 driver contract on a real editor (M4).
@@ -72,9 +123,106 @@ const B21_BRIDGE_READ_RUNTIMES = DOCX_B21_BRIDGE_READ_RUNTIME_IDS;
 /** GH #292 S4: the next / linked style WRITE runs ONLY through the word /4 Bridge WRITE docx.style.nextLink.write/v1 -- the driver's
  * second line behind the style-definition family's own refusal. No direct internal path and no fallback to one exists. */
 const S4_BRIDGE_WRITE_RUNTIMES = DOCX_GH292S4_BRIDGE_WRITE_RUNTIME_IDS;
+/** GH #507 U19: the next / linked style CLEAR (null) runs ONLY through the word /19 Bridge WRITE docx.style.nextLink.clear/v1 --
+ * the driver's second line behind the style-definition family's own refusal. No direct internal path (write/v1's own target
+ * pre-check refuses a null/empty target before any read -- GH #507's own static finding) and no fallback to one exists. EMPTY on
+ * every runtime below /19 by construction, not a measured absence: no Bridge candidate has been deployed anywhere with it yet --
+ * the LIVE acceptance round on a disposable test instance is the gate, same warrant every prior first-introduction list above used. */
+const S19_BRIDGE_WRITE_RUNTIMES = DOCX_GH507_U19_CLEAR_RUNTIME_IDS;
 /** GH #293 L7: the list members READ and the list detach WRITE run ONLY through the word /5 Bridge (docx.numbering.listMembers.read/v1,
  * docx.numbering.listDetach.write/v1) -- the driver's second line behind the numbering family's own refusal. No direct internal path. */
 const L7_BRIDGE_RUNTIMES = DOCX_GH293L7_BRIDGE_RUNTIME_IDS;
+/** GH #378 U2b-2: remove_link runs ONLY through the word /6 Bridge WRITE docx.hyperlink.remove.write/v1 -- the driver's
+ * second line behind the hyperlink-remove family's own refusal. No direct internal path (the U2b-1 LIVE probe measured
+ * the engine's own RemoveHyperlink is unreachable from the public Api surface) and no fallback. */
+const GH378_BRIDGE_RUNTIMES = DOCX_GH378_BRIDGE_WRITE_RUNTIME_IDS;
+/** GH #486 U2b: the note-safe removal branch (a note-reference-containing target is unwrapped
+ * with ClearNotesOnPreDelete disabled around the splice, instead of being refused) exists ONLY on
+ * the runtimes in this narrower sub-list -- the adapter's classify() uses this to decide whether
+ * to pre-filter a note-ref target (older runtimes keep the PRE-U2b refusal). */
+const GH486_U2B_NOTE_SAFE_REMOVE_RUNTIMES = DOCX_GH486_U2B_NOTE_SAFE_REMOVE_RUNTIME_IDS;
+/** GH #486 U2a review fix: the field-removal branch (a HYPERLINK-type field is
+ * resolved and removed, not merely detected) exists ONLY on the runtimes in this narrower
+ * sub-list -- the adapter's own candidate pool uses this to decide whether to include a field at
+ * all; on every other runtime the pool stays ordinary-hyperlink-only, byte-identical to the
+ * pre-U2a behaviour that already shipped there. */
+const GH486_U2A_FIELD_REMOVE_RUNTIMES = DOCX_GH486_U2A_FIELD_REMOVE_RUNTIME_IDS;
+/** GH #428 B3: the document's own write-protection state read (docx.document.protection.read/v1) runs ONLY through the
+ * word /7 Bridge READ -- the driver's second line behind the adapter-level protection gate's own refusal. No direct
+ * internal path (the object's getters/fields have no public ApiDocument wrapper) and no fallback to one exists. */
+const DOCUMENT_PROTECTION_BRIDGE_RUNTIMES = DOCX_GH428_PROTECTION_BRIDGE_READ_RUNTIME_IDS;
+/** GH #470 (Track Changes 3/10): accept_change runs ONLY through a word Bridge WRITE
+ * docx.revision.accept.one/v1 -- the driver's second line behind the family's own refusal. No
+ * direct internal path (CDocument.prototype.AcceptRevisionChange is reachable only through
+ * ApiDocument.Document, NOT the public Builder surface -- GH #394 U1's own LIVE finding) and no
+ * fallback. The runtime list this reads is EMPTY today (runtime-identity.cjs's own comment): no
+ * Bridge candidate has been built or deployed for this capability yet, so this flag is `false` on
+ * every runtime by construction, not a measured absence. */
+const GH470_BRIDGE_WRITE_RUNTIMES = DOCX_GH470_BRIDGE_WRITE_RUNTIME_IDS;
+/** GH #485 U3 Unit C: the group-shape child image RESIZE write (docx.groupChild.image.resize.write/v1)
+ * exists ONLY on the runtimes in this list -- the family's own classify()/resolve() uses this to decide
+ * whether a selector.groupChildIndex target is reachable at all. */
+const GH485_U3_GROUP_CHILD_IMAGE_RESIZE_RUNTIMES = DOCX_GH485_U3_GROUP_CHILD_IMAGE_WRITE_RUNTIME_IDS;
+/** GH #485 U3 Unit C follow-up: the group-shape child image REPLACE write
+ * (docx.groupChild.image.replace.write/v1), the SAME shape as the resize list above. */
+const GH485_U3_GROUP_CHILD_IMAGE_REPLACE_RUNTIMES = DOCX_GH485_U3_GROUP_CHILD_IMAGE_REPLACE_RUNTIME_IDS;
+/** GH #479 U11.2c-B: the tracked hyperlink removal write (docx.hyperlink.remove.tracked.write/v1) exists ONLY on the runtimes in this list (word /10). */
+const GH479_U11_2CB_HYPERLINK_REMOVE_TRACKED_RUNTIMES = DOCX_GH479_U11_2CB_HYPERLINK_REMOVE_TRACKED_RUNTIME_IDS;
+/** GH #479 U11.2c-A: the tracked hyperlink ADD write (docx.hyperlink.add.tracked.write/v1) exists ONLY on the runtimes in this list (word /10). */
+const GH479_U11_2CA_HYPERLINK_ADD_TRACKED_RUNTIMES = DOCX_GH479_U11_2CA_HYPERLINK_ADD_TRACKED_RUNTIME_IDS;
+/** GH #481 U2: the footnote/endnote numbering write (docx.notes.numbering.write/v1) exists ONLY on the runtimes in this list -- EMPTY today (no Bridge candidate built/deployed for it yet). */
+const GH481_U2_NOTES_NUMBERING_WRITE_RUNTIMES = DOCX_GH481_U2_NOTES_NUMBERING_WRITE_RUNTIME_IDS;
+/** GH #481 U2b: the companion footnote/endnote numbering read (docx.notes.numbering.read/v1) exists ONLY on the runtimes in this list -- EMPTY today, same reason. */
+const GH481_U2B_NOTES_NUMBERING_READ_RUNTIMES = DOCX_GH481_U2B_NOTES_NUMBERING_READ_RUNTIME_IDS;
+/** GH #488 U2: the image docPr alt/title write (docx.image.docPr.altTitle.write/v1) exists ONLY on the runtimes in this list -- EMPTY today (the Bridge candidate is built/offline-tested, GH488 U1b, but this family's own product-side dispatch has no LIVE round yet). */
+const GH488_U2_IMAGE_ALTTITLE_WRITE_RUNTIMES = DOCX_GH488_U2_IMAGE_ALTTITLE_WRITE_RUNTIME_IDS;
+const GH450_TABLE_EXACT_HEIGHT_RUNTIMES = DOCX_GH450_TABLE_EXACT_HEIGHT_RUNTIME_IDS;
+/** GH #450 U2 (b): the table grid-sync write (docx.table.grid.sync.write/v1) exists ONLY on the
+ * runtimes in this list -- word /11 only, the SAME "introduced-at-this-runtime-only" shape the
+ * exact-height list above uses. Unlike the exact-height gate, table-dimensions.cjs's own
+ * dimensionsState() does NOT refuse a columnWidths request when this list does not cover the
+ * runtime -- it just does not require the grid to match either (a best-effort upgrade). */
+const GH450_TABLE_GRID_SYNC_RUNTIMES = DOCX_GH450_TABLE_GRID_SYNC_RUNTIME_IDS;
+/** GH #453 U2: the chart series marker SYMBOL+SIZE write (docx.chart.series.marker.write/v1)
+ * exists ONLY on the runtimes in this list -- word /11 only. UNLIKE the grid-sync gate above,
+ * chart-format.cjs's own classify() DOES refuse a symbol/size marker request when this list does
+ * not cover the runtime (the SAME hard gate the exact-height list uses): the public API has no
+ * setter for either field at all, so there is no existing working behaviour to fall back to. */
+const GH453_U2_MARKER_SYMBOL_SIZE_WRITE_RUNTIMES = DOCX_GH453_U2_MARKER_SYMBOL_SIZE_WRITE_RUNTIME_IDS;
+/** GH #443 U2: the shape line headEnd/tailEnd write (docx.shape.lineEnds.write/v1) exists ONLY on
+ * the runtimes in this list -- word /12 only, the SAME hard gate the GH #450/#453 lists above use
+ * (the public API has no arrowhead setter at all, so set_shape_line's classify() DOES refuse a
+ * headEnd/tailEnd request when this list does not cover the runtime, never falling back). */
+const GH443_U2_LINE_ENDS_WRITE_RUNTIMES = DOCX_GH443_U2_LINE_ENDS_WRITE_RUNTIME_IDS;
+/** GH #453 "B": the line chart group marker switch write (docx.chart.lineChart.showMarker.write/v1)
+ * exists ONLY on the runtimes in this list -- word /13 only, the SAME hard gate the GH #443 list
+ * above uses (the engine has no setter for this group-level switch either, so
+ * chart-format.cjs's own classify() DOES refuse a markers.show request when this list does not
+ * cover the runtime, never falling back). */
+const GH453_B_LINE_GROUPMARKER_WRITE_RUNTIMES = DOCX_GH453_B_LINE_GROUPMARKER_WRITE_RUNTIME_IDS;
+/** GH #466 U1-G8: the table row cantSplit write (docx.table.row.cantSplit.write/v1) exists ONLY on the runtimes in this list -- word /13 only, the SAME hard gate the GH #453 "B" list above uses (the public
+ * row object has no setter that reaches the stored w:trPr, so set_table_dimensions' own classify() DOES refuse a rowFlags request when this list does not cover the runtime, never falling back). */
+const GH466_TABLE_ROW_CANTSPLIT_WRITE_RUNTIMES = DOCX_GH466_TABLE_ROW_CANTSPLIT_WRITE_RUNTIME_IDS;
+/** GH #466 U1-G12: the section columns clearStale write (docx.section.columns.clearStale.write/v1) exists ONLY on the runtimes in this list -- word /13 only. Unlike the hard-gated writes above, set_page_setup's equal-columns branch is NOT refused below /13:
+ * the family's own resolve() sets the Bridge flag only when this list covers the runtime, so a /11-/12 equal-columns request stays byte-identical to before this unit (the measured stale-children warning stays). */
+const GH466_SECTION_COLUMNS_CLEARSTALE_WRITE_RUNTIMES = DOCX_GH466_SECTION_COLUMNS_CLEARSTALE_WRITE_RUNTIME_IDS;
+/** GH #424 WRITE: the section page-numbering write (docx.section.pageNumbering.write/v1) exists ONLY on the runtimes in this list -- word /14 only, the SAME hard gate the GH #453 "B"/GH #466 lists above use
+ * (the public ApiSection surface has no setter for either field, so set_page_setup's own classify() DOES refuse a format/continueFromPrevious request when this list does not cover the runtime, never falling back). */
+const GH424_PAGENUMBERING_WRITE_RUNTIMES = DOCX_GH424_PAGENUMBERING_WRITE_RUNTIME_IDS;
+/** GH #422 U7: the paragraph field-spans READ (docx.paragraph.fieldSpans.read/v1) exists ONLY on the runtimes in this list -- word /15 only, the SAME hard gate every Bridge-only capability above uses; text.cjs's classify() refuses a placeholder rewrite of a field paragraph on any other runtime, named, before dispatch. */
+const GH422_U7_FIELDSPANS_READ_RUNTIMES = DOCX_GH422_U7_FIELDSPANS_READ_RUNTIME_IDS;
+/** GH #453 C U2: the chart value-axis scale write (docx.chart.axisScale.write/v1) and the clustered-column gap/overlap write (docx.chart.barGap.write/v1) exist ONLY on the runtimes in these lists -- word /16 only, the SAME hard gate every Bridge-only
+ * capability above uses (the public chart API has no setter for either; chart-format.cjs's own classify() DOES refuse an axes.val.<scale> / bar request when the list does not cover the runtime, never falling back). */
+const GH453_C_AXISSCALE_WRITE_RUNTIMES = DOCX_GH453_C_AXISSCALE_WRITE_RUNTIME_IDS;
+const GH453_C_BARGAP_WRITE_RUNTIMES = DOCX_GH453_C_BARGAP_WRITE_RUNTIME_IDS;
+/** GH #441 U-AF2: the text box autofit write (docx.shape.textbox.autofit.
+ * write/v1) exists ONLY on the runtimes in this list -- word /17 only, the SAME hard gate the
+ * GH #450/#453/#443 lists above use (set_textbox_layout's public SetPaddings/
+ * SetVerticalTextAlign have no autofit setter at all, so its classify() DOES refuse an autofit
+ * request when this list does not cover the runtime, never falling back). */
+const GH441_U_AF2_TEXTBOX_AUTOFIT_WRITE_RUNTIMES = DOCX_GH441_U_AF2_TEXTBOX_AUTOFIT_WRITE_RUNTIME_IDS;
+/** GH #453 D U2: the chart data write (docx.chart.data.write/v1) exists ONLY on the runtimes in this list -- word /18 only, the SAME hard gate every Bridge-only capability above uses (the public ApiChart setters write the cache only; set_chart_data's classify() DOES refuse when the list does not cover the runtime, never falling back). */
+const GH453_D_CHARTDATA_WRITE_RUNTIMES = DOCX_GH453_D_SERIESDATA_WRITE_RUNTIME_IDS;
 /** The dependency name a command's meta.internal carries -> its build list. Empty since M11.5e.4 (B21 left it); kept for
  * any future named internal dependency and exercised by its own generic test. */
 const DOCX_INTERNAL_WRITE_RUNTIMES = Object.freeze({});
@@ -83,7 +231,32 @@ const DOCX_INTERNAL_WRITE_RUNTIMES = Object.freeze({});
 function internalGateOf(runtime) {
   return Object.freeze({ runtime: runtime || null, numberingRemoveBridge: !!runtime && B18_BRIDGE_WRITE_RUNTIMES.includes(runtime),
     sectionVariant: !!runtime && B21_BRIDGE_READ_RUNTIMES.includes(runtime), styleNextLinkBridge: !!runtime && S4_BRIDGE_WRITE_RUNTIMES.includes(runtime),
-    listScopeBridge: !!runtime && L7_BRIDGE_RUNTIMES.includes(runtime) });
+    listScopeBridge: !!runtime && L7_BRIDGE_RUNTIMES.includes(runtime), hyperlinkRemoveBridge: !!runtime && GH378_BRIDGE_RUNTIMES.includes(runtime),
+    hyperlinkRemoveNoteSafeBridge: !!runtime && GH486_U2B_NOTE_SAFE_REMOVE_RUNTIMES.includes(runtime),
+    hyperlinkRemoveFieldBridge: !!runtime && GH486_U2A_FIELD_REMOVE_RUNTIMES.includes(runtime),
+    documentProtectionBridge: !!runtime && DOCUMENT_PROTECTION_BRIDGE_RUNTIMES.includes(runtime),
+    revisionAcceptBridge: !!runtime && GH470_BRIDGE_WRITE_RUNTIMES.includes(runtime),
+    groupChildImageResizeBridge: !!runtime && GH485_U3_GROUP_CHILD_IMAGE_RESIZE_RUNTIMES.includes(runtime),
+    groupChildImageReplaceBridge: !!runtime && GH485_U3_GROUP_CHILD_IMAGE_REPLACE_RUNTIMES.includes(runtime),
+    hyperlinkRemoveTrackedBridge: !!runtime && GH479_U11_2CB_HYPERLINK_REMOVE_TRACKED_RUNTIMES.includes(runtime),
+    hyperlinkAddTrackedBridge: !!runtime && GH479_U11_2CA_HYPERLINK_ADD_TRACKED_RUNTIMES.includes(runtime),
+    notesNumberingWriteBridge: !!runtime && GH481_U2_NOTES_NUMBERING_WRITE_RUNTIMES.includes(runtime),
+    notesNumberingReadBridge: !!runtime && GH481_U2B_NOTES_NUMBERING_READ_RUNTIMES.includes(runtime),
+    imageAltTitleWriteBridge: !!runtime && GH488_U2_IMAGE_ALTTITLE_WRITE_RUNTIMES.includes(runtime),
+    tableExactHeightWriteBridge: !!runtime && GH450_TABLE_EXACT_HEIGHT_RUNTIMES.includes(runtime),
+    tableGridSyncBridge: !!runtime && GH450_TABLE_GRID_SYNC_RUNTIMES.includes(runtime),
+    chartSeriesMarkerSymbolSizeWriteBridge: !!runtime && GH453_U2_MARKER_SYMBOL_SIZE_WRITE_RUNTIMES.includes(runtime),
+    lineEndsWriteBridge: !!runtime && GH443_U2_LINE_ENDS_WRITE_RUNTIMES.includes(runtime),
+    lineChartShowMarkerWriteBridge: !!runtime && GH453_B_LINE_GROUPMARKER_WRITE_RUNTIMES.includes(runtime),
+    tableRowCantSplitWriteBridge: !!runtime && GH466_TABLE_ROW_CANTSPLIT_WRITE_RUNTIMES.includes(runtime),
+    sectionColumnsClearStaleWriteBridge: !!runtime && GH466_SECTION_COLUMNS_CLEARSTALE_WRITE_RUNTIMES.includes(runtime),
+    pageNumberingWriteBridge: !!runtime && GH424_PAGENUMBERING_WRITE_RUNTIMES.includes(runtime),
+    fieldSpansReadBridge: !!runtime && GH422_U7_FIELDSPANS_READ_RUNTIMES.includes(runtime),
+    chartAxisScaleWriteBridge: !!runtime && GH453_C_AXISSCALE_WRITE_RUNTIMES.includes(runtime),
+    chartBarGapWriteBridge: !!runtime && GH453_C_BARGAP_WRITE_RUNTIMES.includes(runtime),
+    textboxAutofitWriteBridge: !!runtime && GH441_U_AF2_TEXTBOX_AUTOFIT_WRITE_RUNTIMES.includes(runtime),
+    chartDataWriteBridge: !!runtime && GH453_D_CHARTDATA_WRITE_RUNTIMES.includes(runtime),
+    styleNextLinkClearBridge: !!runtime && S19_BRIDGE_WRITE_RUNTIMES.includes(runtime) });
 }
 
 /**
@@ -118,6 +291,37 @@ function s4BridgeWritePrelude() {
 `;
 }
 /**
+ * GH #507 U19: the in-editor next / link CLEAR client, prepended ONLY to a modify_style command that clears one (every other
+ * command stays byte-identical):
+ *   __eoS19Gate()               the Bridge WRITE gate on the word /19 entry (the body calls it BEFORE any public setter)
+ *   __eoS19Clear(bridge, args)  ONE docx.style.nextLink.clear/v1 write() through __eoBridgeStyleNextLinkClear (ds-bridge.cjs:
+ *                               the receipt rule). Never retried; the core re-reads.
+ * Self-contained (its own copy of BRIDGE_CLIENT_SRC/BRIDGE_WRITE_CLIENT_SRC) -- used ONLY when a command needs the clear
+ * capability and NOT the plain write/v1 one; s4AndS19BridgeWritePrelude() below is the mixed-field case (never both copies of
+ * the shared boilerplate in the same script: a `const` redeclaration would throw).
+ */
+function s19BridgeWritePrelude() {
+  const W = BRIDGE_WRITES.STYLE_NEXT_LINK_CLEAR_WRITE;
+  return `${BRIDGE_CLIENT_SRC}${BRIDGE_WRITE_CLIENT_SRC}${BRIDGE_STYLE_NEXT_LINK_CLEAR_WRITE_CLIENT_SRC}
+  const __eoS19Gate = () => __eoBridgeWriteGate(${JSON.stringify(W.id)}, ${W.version}, ${JSON.stringify(DOCX_GH507_U19_CLEAR_RUNTIME_ENTRIES)});
+  const __eoS19Clear = (bridge, args) => __eoBridgeStyleNextLinkClear(bridge, ${JSON.stringify(W.id)}, args);
+`;
+}
+/**
+ * GH #507 U19: the MIXED case -- one modify_style command that SETS one field (next/link) while CLEARING the other in the
+ * same call. Includes the shared boilerplate exactly once, then both capability-specific client sections (no duplicate
+ * `const` declarations).
+ */
+function s4AndS19BridgeWritePrelude() {
+  const W4 = BRIDGE_WRITES.STYLE_NEXT_LINK_WRITE, W19 = BRIDGE_WRITES.STYLE_NEXT_LINK_CLEAR_WRITE;
+  return `${BRIDGE_CLIENT_SRC}${BRIDGE_WRITE_CLIENT_SRC}${BRIDGE_STYLE_NEXT_LINK_WRITE_CLIENT_SRC}${BRIDGE_STYLE_NEXT_LINK_CLEAR_WRITE_CLIENT_SRC}
+  const __eoS4Gate = () => __eoBridgeWriteGate(${JSON.stringify(W4.id)}, ${W4.version}, ${JSON.stringify(DOCX_GH292S4_BRIDGE_WRITE_RUNTIME_ENTRIES)});
+  const __eoS4Write = (bridge, args) => __eoBridgeStyleNextLink(bridge, ${JSON.stringify(W4.id)}, args);
+  const __eoS19Gate = () => __eoBridgeWriteGate(${JSON.stringify(W19.id)}, ${W19.version}, ${JSON.stringify(DOCX_GH507_U19_CLEAR_RUNTIME_ENTRIES)});
+  const __eoS19Clear = (bridge, args) => __eoBridgeStyleNextLinkClear(bridge, ${JSON.stringify(W19.id)}, args);
+`;
+}
+/**
  * GH #293 L7: the in-editor list detach client, prepended ONLY to a set_numbering scope 'list' command whose list shares its definition
  * (every other command stays byte-identical):
  *   __eoL7Gate()              the Bridge WRITE gate on the word /5 entry (a gate refusal writes nothing)
@@ -129,6 +333,475 @@ function l7BridgeWritePrelude() {
   const __eoL7Gate = () => __eoBridgeWriteGate(${JSON.stringify(W.id)}, ${W.version}, ${JSON.stringify(DOCX_GH293L7_BRIDGE_RUNTIME_ENTRIES)});
   const __eoL7Detach = (bridge, args) => __eoBridgeListDetach(bridge, ${JSON.stringify(W.id)}, args);
 `;
+}
+/**
+ * GH #378 U2b-2: the in-editor hyperlink-remove client, prepended ONLY to a remove_link command (every other
+ * command stays byte-identical):
+ *   __eoGh378Remove(text, matchText)   the Bridge WRITE gate on the word /6 entry, then ONE
+ *                                      docx.hyperlink.remove.write/v1 write() through __eoBridgeHyperlinkRemove
+ *                                      (ds-bridge.cjs: the receipt rule). The handler resolves BOTH the
+ *                                      paragraph and the hyperlink itself -- no local lookup needed here,
+ *                                      the SAME shape __eoB18Remove(text, level) above uses. Never retried;
+ *                                      the core re-reads.
+ */
+function gh378BridgeWritePrelude() {
+  const W = BRIDGE_WRITES.HYPERLINK_REMOVE_WRITE;
+  return `${BRIDGE_CLIENT_SRC}${BRIDGE_WRITE_CLIENT_SRC}${BRIDGE_HYPERLINK_REMOVE_WRITE_CLIENT_SRC}
+  const __eoGh378Remove = (text, matchText) => {
+    const g = __eoBridgeWriteGate(${JSON.stringify(W.id)}, ${W.version}, ${JSON.stringify(DOCX_GH378_BRIDGE_WRITE_RUNTIME_ENTRIES)});
+    if (!g.ok) return { ok: false, stage: 'bridge-write-gate', reason: g.reason, mutation: 'NONE' };
+    const w = __eoBridgeHyperlinkRemove(g.bridge, ${JSON.stringify(W.id)}, matchText === undefined ? { text } : { text, matchText });
+    return w.ok ? { ok: true } : Object.assign({ stage: 'bridge-write' }, w);
+  };
+`;
+}
+/**
+ * GH #470 (Track Changes 3/10): the in-editor revision-
+ * single-write client, prepended ONLY to an accept_change/reject_change command (every other
+ * command stays byte-identical):
+ *   __eoGh470RevisionWrite(fields)   the Bridge WRITE gate on the word /8 entry, then ONE
+ *                                    docx.revision.single.write/v1 write() through
+ *                                    __eoBridgeRevisionSingleWrite (ds-bridge.cjs: the receipt
+ *                                    rule). The handler resolves the target itself from the fields
+ *                                    sent -- no local lookup needed here, the SAME shape
+ *                                    __eoGh378Remove(text, matchText) above uses. Never retried;
+ *                                    the core re-reads.
+ */
+function gh470BridgeWritePrelude() {
+  const W = BRIDGE_WRITES.REVISION_SINGLE_WRITE;
+  return `${BRIDGE_CLIENT_SRC}${BRIDGE_WRITE_CLIENT_SRC}${BRIDGE_REVISION_SINGLE_WRITE_CLIENT_SRC}
+  const __eoGh470RevisionWrite = (fields) => {
+    const g = __eoBridgeWriteGate(${JSON.stringify(W.id)}, ${W.version}, ${JSON.stringify(DOCX_GH470_BRIDGE_WRITE_RUNTIME_ENTRIES)});
+    if (!g.ok) return { ok: false, stage: 'bridge-write-gate', reason: g.reason, mutation: 'NONE' };
+    const w = __eoBridgeRevisionSingleWrite(g.bridge, ${JSON.stringify(W.id)}, fields);
+    return w.ok ? { ok: true } : Object.assign({ stage: 'bridge-write' }, w);
+  };
+`;
+}
+/**
+ * GH #485 U3 Unit C: the in-editor group-shape child image RESIZE client, prepended ONLY to a
+ * set_image_size command whose target carries a groupChildIndex (every other command stays
+ * byte-identical):
+ *   __eoGh485U3ResizeWrite(fields)   the Bridge WRITE gate on the word /10 entry, then ONE
+ *                                    docx.groupChild.image.resize.write/v1 write() through
+ *                                    __eoBridgeGroupChildImageResize (ds-bridge.cjs: the receipt
+ *                                    rule). The handler resolves the target itself from the fields
+ *                                    sent (text/ordinal/groupChildIndex) -- no local lookup needed
+ *                                    here, the SAME shape __eoGh470RevisionWrite(fields) above
+ *                                    uses. Never retried; the core re-reads.
+ */
+function gh485U3ResizeBridgeWritePrelude() {
+  const W = BRIDGE_WRITES.GROUP_CHILD_IMAGE_RESIZE_WRITE;
+  return `${BRIDGE_CLIENT_SRC}${BRIDGE_WRITE_CLIENT_SRC}${BRIDGE_GROUP_CHILD_IMAGE_RESIZE_WRITE_CLIENT_SRC}
+  const __eoGh485U3ResizeWrite = (fields) => {
+    const g = __eoBridgeWriteGate(${JSON.stringify(W.id)}, ${W.version}, ${JSON.stringify(DOCX_GH485_U3_GROUP_CHILD_IMAGE_WRITE_RUNTIME_ENTRIES)});
+    if (!g.ok) return { ok: false, stage: 'bridge-write-gate', reason: g.reason, mutation: 'NONE' };
+    const w = __eoBridgeGroupChildImageResize(g.bridge, ${JSON.stringify(W.id)}, fields);
+    return w.ok ? { ok: true } : Object.assign({ stage: 'bridge-write' }, w);
+  };
+`;
+}
+/**
+ * GH #485 U3 Unit C follow-up: the in-editor group-shape child image REPLACE client, prepended
+ * ONLY to a replace_image command whose target carries a groupChildIndex (every other command
+ * stays byte-identical) -- the SAME shape gh485U3ResizeBridgeWritePrelude above uses.
+ *   __eoGh485U3ReplaceWrite(fields)   the Bridge WRITE gate on the word /10 entry, then ONE
+ *                                     docx.groupChild.image.replace.write/v1 write() through
+ *                                     __eoBridgeGroupChildImageReplace (ds-bridge.cjs: the receipt
+ *                                     rule). The handler resolves the target AND produces the new
+ *                                     raster id itself from the fields sent (text/ordinal/
+ *                                     groupChildIndex/source) -- no local lookup needed here.
+ *                                     Never retried; the core re-reads.
+ */
+/**
+ * GH #479 U11.2c-B: the in-editor tracked hyperlink removal client, prepended ONLY to a remove_link command under track mode ON (every other command stays byte-identical).
+ *   __eoGh479U112cbRemoveTracked(fields)   the Bridge WRITE gate on the word /10 entry, then ONE docx.hyperlink.remove.tracked.write/v1 write() through __eoBridgeHyperlinkRemoveTracked
+ *                                          (ds-bridge.cjs: the receipt rule). The handler resolves the paragraph AND the link itself from { text, matchText } -- no local lookup. Never retried.
+ */
+function gh479U112cbRemoveTrackedPrelude() {
+  const W = BRIDGE_WRITES.HYPERLINK_REMOVE_TRACKED_WRITE;
+  return `${BRIDGE_CLIENT_SRC}${BRIDGE_WRITE_CLIENT_SRC}${BRIDGE_HYPERLINK_REMOVE_TRACKED_WRITE_CLIENT_SRC}
+  const __eoGh479U112cbRemoveTracked = (fields) => {
+    const g = __eoBridgeWriteGate(${JSON.stringify(W.id)}, ${W.version}, ${JSON.stringify(DOCX_GH479_U11_2CB_HYPERLINK_REMOVE_TRACKED_RUNTIME_ENTRIES)});
+    if (!g.ok) return { ok: false, stage: 'bridge-write-gate', reason: g.reason, mutation: 'NONE' };
+    const w = __eoBridgeHyperlinkRemoveTracked(g.bridge, ${JSON.stringify(W.id)}, fields);
+    return w.ok ? { ok: true } : Object.assign({ stage: 'bridge-write' }, w);
+  };
+`;
+}
+/**
+ * GH #479 U11.2c-A: the in-editor tracked hyperlink ADD client, prepended ONLY to an add_link command under track mode ON (every other command stays byte-identical).
+ *   __eoGh479U112caAddTracked(fields)   the Bridge WRITE gate on the word /10 entry, then ONE docx.hyperlink.add.tracked.write/v1 write() through __eoBridgeHyperlinkAddTracked. Never retried.
+ */
+function gh479U112caAddTrackedPrelude() {
+  const W = BRIDGE_WRITES.HYPERLINK_ADD_TRACKED_WRITE;
+  return `${BRIDGE_CLIENT_SRC}${BRIDGE_WRITE_CLIENT_SRC}${BRIDGE_HYPERLINK_ADD_TRACKED_WRITE_CLIENT_SRC}
+  const __eoGh479U112caAddTracked = (fields) => {
+    const g = __eoBridgeWriteGate(${JSON.stringify(W.id)}, ${W.version}, ${JSON.stringify(DOCX_GH479_U11_2CA_HYPERLINK_ADD_TRACKED_RUNTIME_ENTRIES)});
+    if (!g.ok) return { ok: false, stage: 'bridge-write-gate', reason: g.reason, mutation: 'NONE' };
+    const w = __eoBridgeHyperlinkAddTracked(g.bridge, ${JSON.stringify(W.id)}, fields);
+    return w.ok ? { ok: true } : Object.assign({ stage: 'bridge-write' }, w);
+  };
+`;
+}
+/**
+ * GH #481 U2: the in-editor footnote/endnote numbering write client, prepended ONLY to a
+ * set_note_numbering command (every other command stays byte-identical).
+ *   __eoGh481NotesNumberingWrite(fields)   the Bridge WRITE gate on the word /10 entry, then ONE docx.notes.numbering.write/v1 write() through __eoBridgeNotesNumberingWrite. Never retried.
+ */
+function gh481NotesNumberingWritePrelude() {
+  const W = BRIDGE_WRITES.NOTES_NUMBERING_WRITE;
+  return `${BRIDGE_CLIENT_SRC}${BRIDGE_WRITE_CLIENT_SRC}${BRIDGE_NOTES_NUMBERING_WRITE_CLIENT_SRC}
+  const __eoGh481NotesNumberingWrite = (fields) => {
+    const g = __eoBridgeWriteGate(${JSON.stringify(W.id)}, ${W.version}, ${JSON.stringify(DOCX_GH481_U2_NOTES_NUMBERING_WRITE_RUNTIME_ENTRIES)});
+    if (!g.ok) return { ok: false, stage: 'bridge-write-gate', reason: g.reason, mutation: 'NONE' };
+    const w = __eoBridgeNotesNumberingWrite(g.bridge, ${JSON.stringify(W.id)}, fields);
+    return w.ok ? { ok: true } : Object.assign({ stage: 'bridge-write' }, w);
+  };
+`;
+}
+/**
+ * GH #488 U2: the in-editor image docPr alt/title write client, prepended ONLY to a
+ * set_image_alt_text command (every other command stays byte-identical).
+ *   __eoGh488ImageAltTitleWrite(fields)   the Bridge WRITE gate on the word /11 entry, then ONE docx.image.docPr.altTitle.write/v1 write() through __eoBridgeImageAltTitleWrite. Never retried.
+ */
+function gh488U2ImageAltTitleWritePrelude() {
+  const W = BRIDGE_WRITES.IMAGE_ALTTITLE_WRITE;
+  return `${BRIDGE_CLIENT_SRC}${BRIDGE_WRITE_CLIENT_SRC}${BRIDGE_IMAGE_ALTTITLE_WRITE_CLIENT_SRC}
+  const __eoGh488ImageAltTitleWrite = (fields) => {
+    const g = __eoBridgeWriteGate(${JSON.stringify(W.id)}, ${W.version}, ${JSON.stringify(DOCX_GH488_U2_IMAGE_ALTTITLE_WRITE_RUNTIME_ENTRIES)});
+    if (!g.ok) return { ok: false, stage: 'bridge-write-gate', reason: g.reason, mutation: 'NONE' };
+    const w = __eoBridgeImageAltTitleWrite(g.bridge, ${JSON.stringify(W.id)}, fields);
+    return w.ok ? { ok: true } : Object.assign({ stage: 'bridge-write' }, w);
+  };
+`;
+}
+/**
+ * GH #450 U4 (a LIVE finding on prod /11: a set_table_dimensions step combining an
+ * exact rowHeights entry WITH columnWidths dispatched into DISPATCH_REFUSED_NOT_PROVEN_PRE_DISPATCH
+ * / DISPATCHED_OUTCOME_UNKNOWN, cleanup FAILED): gh450TableExactHeightWritePrelude() and
+ * gh450TableGridSyncWritePrelude() (and gh453ChartSeriesMarkerWritePrelude()) each used to embed
+ * their OWN copy of BRIDGE_CLIENT_SRC + BRIDGE_WRITE_CLIENT_SRC. table-dimensions.cjs's lower()
+ * can set BOTH meta.bridgeTableExactHeightWrite AND meta.bridgeTableGridSyncWrite on the SAME
+ * command (a 'exact' rowHeights entry together with columnWidths, on a runtime where BOTH word
+ * /11 Bridge capabilities are proven) -- the call site below then concatenated BOTH preludes, and
+ * the combined script carried `const __eoBridgeWriteGate = ...` (and `__eoBridgeRead`, `__eoBridgeWrite`)
+ * TWICE. `new Function(src)` (docx-driver.cjs's own runInEditor) throws a SyntaxError
+ * ("Identifier '__eoBridgeRead' has already been declared" -- V8 reports whichever duplicate
+ * identifier its parser reaches first, here BRIDGE_CLIENT_SRC's own `__eoBridgeRead`, ahead of
+ * BRIDGE_WRITE_CLIENT_SRC's `__eoBridgeWriteGate`/`__eoBridgeWrite`; either block duplicated
+ * alone would throw the same way) on that duplicate `const`
+ * BEFORE any editor callback runs; runInEditor's own try/catch turns that into a clean
+ * `{ ok:false, outcome:'call-threw', error: '...already been declared' }` -- which is exactly
+ * `dispatchResult.ok !== true` with `generationAfter > generationBefore` already true (the
+ * session bumps the mutation generation before calling the driver at all, per
+ * core/execution/uncertainty.cjs's own header), i.e. classifyDispatchAttempt's
+ * DISPATCH_REFUSED_NOT_PROVEN_PRE_DISPATCH branch -- not a clean, no-mutation refusal.
+ *
+ * NEITHER of these three capability clients ever calls __eoBridgeRead (confirmed by reading
+ * BRIDGE_TABLE_EXACT_HEIGHT_WRITE_CLIENT_SRC / BRIDGE_TABLE_GRID_SYNC_WRITE_CLIENT_SRC /
+ * BRIDGE_CHART_SERIES_MARKER_WRITE_CLIENT_SRC: each calls the bridge's own write entry directly), so
+ * BRIDGE_CLIENT_SRC was always dead weight here. The fix: these three functions no longer embed
+ * EITHER shared base block themselves -- they are "client-only" (the capability-specific source +
+ * the thin wrapper function), and the call site below prepends BRIDGE_WRITE_CLIENT_SRC EXACTLY
+ * ONCE, ahead of whichever of the three client blocks a command actually needs (never duplicated,
+ * even when two or three combine on one command). `b21BridgeReadPrelude()` is UNCHANGED and still
+ * fully self-contained: it IS called standalone, in isolation, by
+ * test/acceptance/docx-b21-bridge-read-cutover.test.cjs, and it never currently combines with
+ * these three on the same command (a different family/intent), so there is no live collision to
+ * fix there -- narrowing the fix to the three functions that actually caused the uncertain receipt
+ * keeps this change surgical.
+ */
+function gh450TableExactHeightWriteClientOnly() {
+  const W = BRIDGE_WRITES.TABLE_EXACT_HEIGHT_WRITE;
+  return `${BRIDGE_TABLE_EXACT_HEIGHT_WRITE_CLIENT_SRC}
+  const __eoGh450TableExactHeightWrite = (fields) => {
+    const g = __eoBridgeWriteGate(${JSON.stringify(W.id)}, ${W.version}, ${JSON.stringify(DOCX_GH450_TABLE_EXACT_HEIGHT_RUNTIME_ENTRIES)});
+    if (!g.ok) return { ok: false, stage: 'bridge-write-gate', reason: g.reason, mutation: 'NONE' };
+    const w = __eoBridgeTableExactHeightWrite(g.bridge, ${JSON.stringify(W.id)}, fields);
+    return w.ok ? { ok: true } : Object.assign({ stage: 'bridge-write' }, w);
+  };
+`;
+}
+/**
+ * GH #450 U2 (b) / U4: the in-editor table grid-sync write client -- CLIENT-ONLY, see
+ * gh450TableExactHeightWriteClientOnly()'s own header for why the shared base block moved to the
+ * call site.
+ *   __eoGh450TableGridSyncWrite(fields)   the Bridge WRITE gate on the word /11 entry, then ONE docx.table.grid.sync.write/v1 write() through __eoBridgeTableGridSyncWrite. Never retried.
+ */
+function gh450TableGridSyncWriteClientOnly() {
+  const W = BRIDGE_WRITES.GRID_SYNC_WRITE;
+  return `${BRIDGE_TABLE_GRID_SYNC_WRITE_CLIENT_SRC}
+  const __eoGh450TableGridSyncWrite = (fields) => {
+    const g = __eoBridgeWriteGate(${JSON.stringify(W.id)}, ${W.version}, ${JSON.stringify(DOCX_GH450_TABLE_GRID_SYNC_RUNTIME_ENTRIES)});
+    if (!g.ok) return { ok: false, stage: 'bridge-write-gate', reason: g.reason, mutation: 'NONE' };
+    const w = __eoBridgeTableGridSyncWrite(g.bridge, ${JSON.stringify(W.id)}, fields);
+    return w.ok ? { ok: true } : Object.assign({ stage: 'bridge-write' }, w);
+  };
+`;
+}
+/**
+ * GH #453 U2 / GH #450 U4: the in-editor chart series marker SYMBOL+SIZE write client --
+ * CLIENT-ONLY, see gh450TableExactHeightWriteClientOnly()'s own header. format_chart never
+ * combines this with the two table-dimensions flags above (different family/intent), so this
+ * capability was never part of that collision -- it moves to the same shape only so a
+ * FUTURE combination (e.g. a task batching a table-dimensions step with a format_chart step) stays
+ * safe by construction, not by re-discovering the same bug.
+ *   __eoGh453ChartSeriesMarkerWrite(fields)   the Bridge WRITE gate on the word /11 entry, then ONE docx.chart.series.marker.write/v1 write() through __eoBridgeChartSeriesMarkerWrite. Never retried.
+ */
+function gh453ChartSeriesMarkerWriteClientOnly() {
+  const W = BRIDGE_WRITES.CHART_SERIES_MARKER_WRITE;
+  return `${BRIDGE_CHART_SERIES_MARKER_WRITE_CLIENT_SRC}
+  const __eoGh453ChartSeriesMarkerWrite = (fields) => {
+    const g = __eoBridgeWriteGate(${JSON.stringify(W.id)}, ${W.version}, ${JSON.stringify(DOCX_GH453_U2_MARKER_SYMBOL_SIZE_WRITE_RUNTIME_ENTRIES)});
+    if (!g.ok) return { ok: false, stage: 'bridge-write-gate', reason: g.reason, mutation: 'NONE' };
+    const w = __eoBridgeChartSeriesMarkerWrite(g.bridge, ${JSON.stringify(W.id)}, fields);
+    return w.ok ? { ok: true } : Object.assign({ stage: 'bridge-write' }, w);
+  };
+`;
+}
+/**
+ * GH #443 U2: the in-editor shape line headEnd/tailEnd write client -- CLIENT-ONLY, see
+ * gh450TableExactHeightWriteClientOnly()'s own header for why this shape (the shared base block
+ * moves to the call site, never embedded here) matters: shape-edit.cjs's set_shape_line is a
+ * single-intent command (never combined with table-dimensions/format_chart in one callCommand),
+ * so this was never part of that duplicate-const collision -- it uses the SAME shape only so a
+ * FUTURE combination stays safe by construction.
+ *   __eoGh443U2LineEndsWrite(fields)   the Bridge WRITE gate on the word /12 entry, then ONE docx.shape.lineEnds.write/v1 write() through __eoBridgeLineEndsWrite. Never retried.
+ */
+function gh443U2LineEndsWriteClientOnly() {
+  const W = BRIDGE_WRITES.LINE_ENDS_WRITE;
+  return `${BRIDGE_LINE_ENDS_WRITE_CLIENT_SRC}
+  const __eoGh443U2LineEndsWrite = (fields) => {
+    const g = __eoBridgeWriteGate(${JSON.stringify(W.id)}, ${W.version}, ${JSON.stringify(DOCX_GH443_U2_LINE_ENDS_WRITE_RUNTIME_ENTRIES)});
+    if (!g.ok) return { ok: false, stage: 'bridge-write-gate', reason: g.reason, mutation: 'NONE' };
+    const w = __eoBridgeLineEndsWrite(g.bridge, ${JSON.stringify(W.id)}, fields);
+    return w.ok ? { ok: true } : Object.assign({ stage: 'bridge-write' }, w);
+  };
+`;
+}
+/**
+ * GH #453 "B": the in-editor line chart group marker switch write client -- CLIENT-ONLY, the SAME
+ * shape gh443U2LineEndsWriteClientOnly() above uses (chart-format.cjs's format_chart is a
+ * single-intent command never combined with another family in one callCommand, so this was never
+ * part of the duplicate-const collision gh450TableExactHeightWriteClientOnly()'s own header
+ * describes).
+ *   __eoGh453BLineChartShowMarkerWrite(fields)   the Bridge WRITE gate on the word /13 entry, then ONE docx.chart.lineChart.showMarker.write/v1 write() through __eoBridgeLineChartShowMarkerWrite. Never retried.
+ */
+function gh453BLineChartShowMarkerWriteClientOnly() {
+  const W = BRIDGE_WRITES.LINECHART_SHOWMARKER_WRITE;
+  return `${BRIDGE_LINECHART_SHOWMARKER_WRITE_CLIENT_SRC}
+  const __eoGh453BLineChartShowMarkerWrite = (fields) => {
+    const g = __eoBridgeWriteGate(${JSON.stringify(W.id)}, ${W.version}, ${JSON.stringify(DOCX_GH453_B_LINE_GROUPMARKER_WRITE_RUNTIME_ENTRIES)});
+    if (!g.ok) return { ok: false, stage: 'bridge-write-gate', reason: g.reason, mutation: 'NONE' };
+    const w = __eoBridgeLineChartShowMarkerWrite(g.bridge, ${JSON.stringify(W.id)}, fields);
+    return w.ok ? { ok: true } : Object.assign({ stage: 'bridge-write' }, w);
+  };
+`;
+}
+/**
+ * GH #453 C U2: the in-editor chart value-axis scale write client -- CLIENT-ONLY, the SAME shape gh453BLineChartShowMarkerWriteClientOnly() above uses.
+ *   __eoGh453CChartAxisScaleWrite(fields)   the Bridge WRITE gate on the word /16 entry, then ONE docx.chart.axisScale.write/v1 write() through __eoBridgeChartAxisScaleWrite. Never retried.
+ */
+function gh453CChartAxisScaleWriteClientOnly() {
+  const W = BRIDGE_WRITES.CHART_AXISSCALE_WRITE;
+  return `${BRIDGE_CHART_AXISSCALE_WRITE_CLIENT_SRC}
+  const __eoGh453CChartAxisScaleWrite = (fields) => {
+    const g = __eoBridgeWriteGate(${JSON.stringify(W.id)}, ${W.version}, ${JSON.stringify(DOCX_GH453_C_AXISSCALE_WRITE_RUNTIME_ENTRIES)});
+    if (!g.ok) return { ok: false, stage: 'bridge-write-gate', reason: g.reason, mutation: 'NONE' };
+    const w = __eoBridgeChartAxisScaleWrite(g.bridge, ${JSON.stringify(W.id)}, fields);
+    return w.ok ? { ok: true } : Object.assign({ stage: 'bridge-write' }, w);
+  };
+`;
+}
+/**
+ * GH #453 C U2: the in-editor clustered-column gapWidth / overlap write client -- CLIENT-ONLY, the SAME shape as the axis-scale client above.
+ *   __eoGh453CChartBarGapWrite(fields)   the Bridge WRITE gate on the word /16 entry, then ONE docx.chart.barGap.write/v1 write() through __eoBridgeChartBarGapWrite. Never retried.
+ */
+function gh453CChartBarGapWriteClientOnly() {
+  const W = BRIDGE_WRITES.CHART_BARGAP_WRITE;
+  return `${BRIDGE_CHART_BARGAP_WRITE_CLIENT_SRC}
+  const __eoGh453CChartBarGapWrite = (fields) => {
+    const g = __eoBridgeWriteGate(${JSON.stringify(W.id)}, ${W.version}, ${JSON.stringify(DOCX_GH453_C_BARGAP_WRITE_RUNTIME_ENTRIES)});
+    if (!g.ok) return { ok: false, stage: 'bridge-write-gate', reason: g.reason, mutation: 'NONE' };
+    const w = __eoBridgeChartBarGapWrite(g.bridge, ${JSON.stringify(W.id)}, fields);
+    return w.ok ? { ok: true } : Object.assign({ stage: 'bridge-write' }, w);
+  };
+`;
+}
+/**
+ * GH #453 D U2: the in-editor chart data write client -- CLIENT-ONLY, the SAME shape gh453CChartAxisScaleWriteClientOnly() above uses.
+ *   __eoGh453DChartDataWrite(fields)   the Bridge WRITE gate on the word /18 entry, then ONE docx.chart.data.write/v1 write() through __eoBridgeChartDataWrite. Never retried.
+ */
+function gh453DChartDataWriteClientOnly() {
+  const W = BRIDGE_WRITES.CHART_DATA_WRITE;
+  return `${BRIDGE_CHART_DATA_WRITE_CLIENT_SRC}
+  const __eoGh453DChartDataWrite = (fields) => {
+    const g = __eoBridgeWriteGate(${JSON.stringify(W.id)}, ${W.version}, ${JSON.stringify(DOCX_GH453_D_SERIESDATA_WRITE_RUNTIME_ENTRIES)});
+    if (!g.ok) return { ok: false, stage: 'bridge-write-gate', reason: g.reason, mutation: 'NONE' };
+    const w = __eoBridgeChartDataWrite(g.bridge, ${JSON.stringify(W.id)}, fields);
+    return w.ok ? { ok: true } : Object.assign({ stage: 'bridge-write' }, w);
+  };
+`;
+}
+/**
+ * GH #466 U1-G8: the in-editor table row cantSplit write client -- CLIENT-ONLY, the SAME shape gh450TableExactHeightWriteClientOnly() above uses (set_table_dimensions' single command body calls it per row flag, after its
+ * own preconditions held).
+ *   __eoGh466TableRowCantSplitWrite(fields)   the Bridge WRITE gate on the word /13 entry, then ONE docx.table.row.cantSplit.write/v1 write() through __eoBridgeTableRowCantSplitWrite. Never retried.
+ */
+function gh466TableRowCantSplitWriteClientOnly() {
+  const W = BRIDGE_WRITES.TABLE_ROW_CANTSPLIT_WRITE;
+  return `${BRIDGE_TABLE_ROW_CANTSPLIT_WRITE_CLIENT_SRC}
+  const __eoGh466TableRowCantSplitWrite = (fields) => {
+    const g = __eoBridgeWriteGate(${JSON.stringify(W.id)}, ${W.version}, ${JSON.stringify(DOCX_GH466_TABLE_ROW_CANTSPLIT_WRITE_RUNTIME_ENTRIES)});
+    if (!g.ok) return { ok: false, stage: 'bridge-write-gate', reason: g.reason, mutation: 'NONE' };
+    const w = __eoBridgeTableRowCantSplitWrite(g.bridge, ${JSON.stringify(W.id)}, fields);
+    return w.ok ? { ok: true } : Object.assign({ stage: 'bridge-write' }, w);
+  };
+`;
+}
+/**
+ * GH #466 U1-G12: the in-editor section columns clearStale write client -- CLIENT-ONLY, the SAME shape gh466TableRowCantSplitWriteClientOnly() above uses (set_page_setup's single command body calls it after SetEqualColumns, only when
+ * the family's resolve() proved the /13 runtime).
+ *   __eoGh466SectionColumnsClearStaleWrite(fields)   the Bridge WRITE gate on the word /13 entry, then ONE docx.section.columns.clearStale.write/v1 write() through __eoBridgeSectionColumnsClearStaleWrite. Never retried.
+ */
+function gh466SectionColumnsClearStaleWriteClientOnly() {
+  const W = BRIDGE_WRITES.SECTION_COLUMNS_CLEARSTALE_WRITE;
+  return `${BRIDGE_SECTION_COLUMNS_CLEARSTALE_WRITE_CLIENT_SRC}
+  const __eoGh466SectionColumnsClearStaleWrite = (fields) => {
+    const g = __eoBridgeWriteGate(${JSON.stringify(W.id)}, ${W.version}, ${JSON.stringify(DOCX_GH466_SECTION_COLUMNS_CLEARSTALE_WRITE_RUNTIME_ENTRIES)});
+    if (!g.ok) return { ok: false, stage: 'bridge-write-gate', reason: g.reason, mutation: 'NONE' };
+    const w = __eoBridgeSectionColumnsClearStaleWrite(g.bridge, ${JSON.stringify(W.id)}, fields);
+    return w.ok ? { ok: true, alreadyClear: w.alreadyClear === true } : Object.assign({ stage: 'bridge-write' }, w);
+  };
+`;
+}
+/**
+ * GH #424 WRITE: the in-editor section page-numbering write client -- CLIENT-ONLY, the SAME shape
+ * gh466SectionColumnsClearStaleWriteClientOnly() above uses (set_page_setup's single command body
+ * calls it, only when the family's resolve() proved the /14 runtime).
+ *   __eoGh424PageNumberingWrite(fields)   the Bridge WRITE gate on the word /14 entry, then ONE
+ *   docx.section.pageNumbering.write/v1 write() through __eoBridgePageNumberingWrite. Never retried.
+ */
+function gh424PageNumberingWriteClientOnly() {
+  const W = BRIDGE_WRITES.PAGENUMBERING_WRITE;
+  return `${BRIDGE_PAGENUMBERING_WRITE_CLIENT_SRC}
+  const __eoGh424PageNumberingWrite = (fields) => {
+    const g = __eoBridgeWriteGate(${JSON.stringify(W.id)}, ${W.version}, ${JSON.stringify(DOCX_GH424_PAGENUMBERING_WRITE_RUNTIME_ENTRIES)});
+    if (!g.ok) return { ok: false, stage: 'bridge-write-gate', reason: g.reason, mutation: 'NONE' };
+    const w = __eoBridgePageNumberingWrite(g.bridge, ${JSON.stringify(W.id)}, fields);
+    return w.ok ? { ok: true, applied: w.applied } : Object.assign({ stage: 'bridge-write' }, w);
+  };
+`;
+}
+/**
+ * GH #422 U7: the in-editor client for the paragraph field-spans READ, prepended ONLY to a text rewrite command whose meta carries bridgeFieldSpansRead (every other command stays byte-identical):
+ *   __eoGh422FieldSpans(paragraph)   ONE docx.paragraph.fieldSpans.read/v1 read() through __eoBridgeRead, gated on the word /15 entry; any gate / capability / shape failure ->
+ *   { ok: false, reason }, and the command refuses (named) BEFORE its first mutating call -- never a fallback to a direct internal call. The shape is checked HERE (an array of fields,
+ *   each resolved field with integer run indexes), so the body never indexes into an unvalidated object.
+ */
+function gh422FieldSpansReadPrelude() {
+  const CAP = BRIDGE_CAPABILITIES.DOCX_GH422_FIELDSPANS_READ;
+  return `${BRIDGE_CLIENT_SRC}
+  const __eoGh422FieldSpans = (paragraph) => {
+    const r = __eoBridgeRead(${JSON.stringify(CAP.id)}, ${CAP.version}, ${JSON.stringify(DOCX_GH422_U7_FIELDSPANS_READ_RUNTIME_ENTRIES)}, { paragraph }, ${JSON.stringify(CAP.valueType)});
+    if (!r.ok) return { ok: false, reason: r.reason };
+    const v = r.value;
+    const isIdx = x => Number.isInteger(x) && x >= 0;
+    const okField = f => f && typeof f === 'object' && Number.isInteger(f.index) && (typeof f.unresolved === 'string' || (isIdx(f.beginRun) && isIdx(f.separateRun) && isIdx(f.endRun) && Array.isArray(f.codeRuns) && Array.isArray(f.resultRuns) && f.codeRuns.every(isIdx) && f.resultRuns.every(isIdx) && (f.nestedIn === null || Number.isInteger(f.nestedIn))));
+    return v && typeof v === 'object' && v.paragraph === paragraph && isIdx(v.runCount) && Array.isArray(v.fields) && v.fields.every(okField) ? { ok: true, value: v } : { ok: false, reason: 'UNEXPECTED_SHAPE' };
+  };
+`;
+}
+/**
+ * GH #441 U-AF2: the in-editor text box autofit client -- the SAME
+ * client-only shape gh443U2LineEndsWriteClientOnly() above uses (its own commandBody re-resolves
+ * {afterParagraph, ordinal} itself, never trusting a passed reference, so this prelude carries no
+ * target-matching logic of its own).
+ *   __eoGh441Af2TextboxAutofitWrite(fields)   the Bridge WRITE gate on the word /16 entry, then
+ *   ONE docx.shape.textbox.autofit.write/v1 write() through __eoBridgeTextboxAutofitWrite. Never
+ *   retried.
+ */
+function gh441Af2TextboxAutofitWriteClientOnly() {
+  const W = BRIDGE_WRITES.TEXTBOX_AUTOFIT_WRITE;
+  return `${BRIDGE_TEXTBOX_AUTOFIT_WRITE_CLIENT_SRC}
+  const __eoGh441Af2TextboxAutofitWrite = (fields) => {
+    const g = __eoBridgeWriteGate(${JSON.stringify(W.id)}, ${W.version}, ${JSON.stringify(DOCX_GH441_U_AF2_TEXTBOX_AUTOFIT_WRITE_RUNTIME_ENTRIES)});
+    if (!g.ok) return { ok: false, stage: 'bridge-write-gate', reason: g.reason, mutation: 'NONE' };
+    const w = __eoBridgeTextboxAutofitWrite(g.bridge, ${JSON.stringify(W.id)}, fields);
+    return w.ok ? { ok: true, autofit: w.autofit } : Object.assign({ stage: 'bridge-write' }, w);
+  };
+`;
+}
+function gh485U3ReplaceBridgeWritePrelude() {
+  const W = BRIDGE_WRITES.GROUP_CHILD_IMAGE_REPLACE_WRITE;
+  return `${BRIDGE_CLIENT_SRC}${BRIDGE_WRITE_CLIENT_SRC}${BRIDGE_GROUP_CHILD_IMAGE_REPLACE_WRITE_CLIENT_SRC}
+  const __eoGh485U3ReplaceWrite = (fields) => {
+    const g = __eoBridgeWriteGate(${JSON.stringify(W.id)}, ${W.version}, ${JSON.stringify(DOCX_GH485_U3_GROUP_CHILD_IMAGE_REPLACE_RUNTIME_ENTRIES)});
+    if (!g.ok) return { ok: false, stage: 'bridge-write-gate', reason: g.reason, mutation: 'NONE' };
+    const w = __eoBridgeGroupChildImageReplace(g.bridge, ${JSON.stringify(W.id)}, fields);
+    return w.ok ? { ok: true } : Object.assign({ stage: 'bridge-write' }, w);
+  };
+`;
+}
+
+/**
+ * GH #474 review fix: this used to be inlined
+ * inside `dispatch()`, built AFTER the `publicReceipt` branch's own `return` -- any command that
+ * set BOTH `meta.publicReceipt` and `meta.sessionAuthor` (this card's own `insert_text_tracked`)
+ * would dispatch with no `__sessionAuthor` prelude at all, and its own commandBody script would
+ * throw a ReferenceError the first time it read `__sessionAuthor`. Extracted to a pure function so
+ * `dispatch()` can compute it ONCE, before EVERY meta-branch (including `publicReceipt`), and so
+ * it is unit-testable without a live DS session. `{ ok: false, outcome }` on a missing/unreliable
+ * identity (GH #376's own contract, unchanged); `{ ok: true, prelude }` otherwise. The outcome name
+ * is `session-author-identity-unavailable` -- GENERALIZED from GH #376's original
+ * `comment-author-identity-unavailable` (a review correction): the reason is not specific to
+ * comments, and a non-comment intent reaching this gate must not claim to be about one.
+ */
+function sessionAuthorPreludeOf(config) {
+  const author = sessionUserOf(config);
+  if (!author) return { ok: false, outcome: 'session-author-identity-unavailable' };
+  return { ok: true, prelude: `const __sessionAuthor = Object.freeze(${JSON.stringify(author)});\n` };
+}
+
+/**
+ * GH #453 B L1 (a LIVE finding: OPERATION_FAILED / DISPATCHED_OUTCOME_UNKNOWN
+ * on a `markers.show` write): the SAME named, scoped lift dispatch()'s generic path already uses
+ * for `rowStage` (table/row), mirroring the G12 clearStale trace -- the
+ * chart-format.cjs commandBody's RAW `showMarker` field (already primitives-only, per
+ * `__eoGh453BLineChartShowMarkerWrite`'s own contract: `{ok}` or `{ok:false, stage, reason,
+ * mutation}`) is read off `result` and re-shaped defensively (never a blanket pass-through: only
+ * the four NAMED, primitive-typed fields survive). Scoped to `family: 'chart-format'`,
+ * `action: 'format_chart'` ONLY -- no other family's `result` is read this way. Pure,
+ * unit-testable without a live DS session (the SAME reason `sessionAuthorPreludeOf` above and
+ * `liftNoWriteReason` are their own functions, not inlined into `dispatch()`).
+ */
+function showMarkerLiftOf(command, result) {
+  const isChartFormat = !!(command && command.meta && command.meta.family === 'chart-format' && command.meta.action === 'format_chart');
+  const raw = isChartFormat && result && typeof result === 'object' ? result.showMarker : null;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  return {
+    ok: raw.ok === true,
+    ...(typeof raw.stage === 'string' ? { stage: raw.stage } : {}),
+    ...(typeof raw.reason === 'string' ? { reason: raw.reason } : {}),
+    ...(typeof raw.mutation === 'string' ? { mutation: raw.mutation } : {}),
+  };
+}
+
+/**
+ * GH #453 C U2: the SAME named, scoped, primitives-only lift as showMarkerLiftOf above, for the two word /16 chart writes -- the chart-format.cjs commandBody's RAW `axisScale` / `barGap` Bridge-write results (`{ok}` or `{ok:false, stage, reason, mutation}`).
+ * Scoped to `family: 'chart-format'`, `action: 'format_chart'` ONLY. Returns { axisScale?, barGap? } (each re-shaped to the four NAMED fields), {} when none.
+ */
+function chartScaleGapLiftOf(command, result) {
+  const isChartFormat = !!(command && command.meta && ((command.meta.family === 'chart-format' && command.meta.action === 'format_chart') || (command.meta.family === 'chart-data' && command.meta.action === 'set_chart_data')));
+  const out = {};
+  if (!isChartFormat || !result || typeof result !== 'object') return out;
+  for (const key of ['axisScale', 'barGap', 'chartData']) {
+    const raw = result[key];
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
+    out[key] = { ok: raw.ok === true, ...(typeof raw.stage === 'string' ? { stage: raw.stage } : {}), ...(typeof raw.reason === 'string' ? { reason: raw.reason } : {}), ...(typeof raw.mutation === 'string' ? { mutation: raw.mutation } : {}) };
+  }
+  return out;
 }
 
 /**
@@ -145,9 +818,28 @@ ${BRIDGE_CLIENT_SRC}  const doc = Api.GetDocument();
   const out = {};
   for (const t of ${JSON.stringify(texts)}) {
     let hits = [];
-    try { hits = (doc.Search(t, { MatchCase: true }) || []).filter(r => String(r.GetText({ Numbering: false }) || '') === t); } catch (e) { out[t] = { unread: 'search-threw' }; continue; }
+    // GH #506 (LIVE on the production Document Server /18, 2026-11-26): doc.Search(t)
+    // finds every RANGE matching t, and the old filter kept a hit when THAT RANGE's own text equalled
+    // t -- but a range is a SUBSTRING match, so when t is a PREFIX of another paragraph's text (e.g.
+    // "GH506 custom decimal" / "GH506 custom decimalZero", or a real document's "Tetel 1" / "Tetel 10"),
+    // the longer paragraph ALSO produces a range whose text is exactly t, giving 2 hits for a target
+    // that is really unambiguous. The filter now matches the hit's OWN PARAGRAPH's FULL text (a
+    // trailing line break stripped) against t, and hits are deduplicated per paragraph (a paragraph
+    // whose text contains t more than once would otherwise still produce >1 hit for the SAME target).
+    try {
+      const raw = doc.Search(t, { MatchCase: true }) || [];
+      const seen = new Set(); const matched = [];
+      for (const r of raw) {
+        const p0 = typeof r.GetParagraph === 'function' ? r.GetParagraph(0) : null;
+        if (!p0 || typeof p0.GetText !== 'function') continue;
+        const paraText = String(p0.GetText({ Numbering: false }) || '').replace(/[\\r\\n]+$/, '');
+        if (paraText !== t || seen.has(p0)) continue;
+        seen.add(p0); matched.push(p0);
+      }
+      hits = matched;
+    } catch (e) { out[t] = { unread: 'search-threw' }; continue; }
     if (hits.length !== 1) { out[t] = { unread: hits.length ? 'target-ambiguous' : 'target-not-found' }; continue; }
-    const p = hits[0].GetParagraph(0);
+    const p = hits[0];
     const lv = p && typeof p.GetNumbering === 'function' ? p.GetNumbering() : null;
     if (!lv) { out[t] = { present: false }; continue; }
     const level = typeof lv.GetLevelIndex === 'function' ? lv.GetLevelIndex() : null;
@@ -167,11 +859,25 @@ function b18DispatchResult(r) {
   return { ok: false, dispatched: true, outcome: r && r.ok === true ? 'b18-bridge-write-failed' : (r && r.outcome) || 'b18-command-failed', evidence: res || null, error: (r && r.error) || null };
 }
 
-/** GH #296: the same receipt rule for a public-API command whose body returns { ok: true } only when its own guards and the engine call passed. */
+/**
+ * GH #296: the same receipt rule for a public-API command whose body returns { ok: true } only when its own guards and the engine call passed.
+ *
+ * GH #474 v6 review fix (the v2 review's own prod LIVE finding: insert_text_tracked's own named
+ * refusal reasons -- addtext-refused, track-on-threw, ... -- never reached the receipt, only the
+ * generic DISPATCH_REFUSED_NOT_PROVEN_PRE_DISPATCH): write-tools.cjs's `failureOf()` promotes a
+ * family's own named stage into the receipt's `dispatchStage` ONLY from a top-level `stage` field
+ * on the dispatch result (or a nested `.evidence.stage`+`.evidence.mutation` pair, the Bridge-
+ * write wrapper shape -- neither applied here). `plainDispatchResult()` (xlsx-driver.cjs) already
+ * does this promotion for the XLSX "plain" dispatch path (GH #433 U2 v3); this is the SAME fix,
+ * fixed at the SAME source layer, for every DOCX family that uses `meta.publicReceipt` (today:
+ * accept_all_changes, reject_all_changes, insert_text_tracked) -- additive and backward-
+ * compatible: a script result without its own `stage` field produces the BYTE-IDENTICAL object
+ * as before.
+ */
 function receiptDispatchResult(r) {
   const res = r && r.result;
   if (r && r.ok === true && res && res.ok === true) return { ok: true, dispatched: true, outcome: r.outcome, error: null };
-  return { ok: false, dispatched: true, outcome: r && r.ok === true ? 'public-receipt-refused' : (r && r.outcome) || 'public-receipt-command-failed', evidence: res || null, error: (r && r.error) || null };
+  return { ok: false, dispatched: true, outcome: r && r.ok === true ? 'public-receipt-refused' : (r && r.outcome) || 'public-receipt-command-failed', evidence: res || null, error: (r && r.error) || null, ...(res && typeof res === 'object' && typeof res.stage === 'string' ? { stage: res.stage } : {}) };
 }
 
 /**
@@ -201,6 +907,27 @@ function sectionVariantQuery(request, runtimeId) {
   return { sectionVariantState: wanted && verified, sectionVariantUnavailable: wanted ? 'runtime-not-verified' : 'not-requested' };
 }
 
+/** GH #428 B3 runtime gate for the property query, the SAME shape as sectionVariantQuery above: an
+ * opt-out (`includeDocumentProtection: false`) or an unverified runtime never runs the Bridge read at
+ * all -- the capability id does not even reach the generated script. The reason is reported in the
+ * flags, consumed by propertyQuery's own fallback (`UNOBSERVABLE:<reason>`, never a guessed "not
+ * protected"). */
+function documentProtectionQuery(request, runtimeId) {
+  const wanted = !(request && request.includeDocumentProtection === false);
+  const verified = internalGateOf(runtimeId).documentProtectionBridge;
+  return { documentProtectionState: wanted && verified, documentProtectionUnavailable: wanted ? 'runtime-not-verified' : 'not-requested' };
+}
+
+/** GH #481 U2b runtime gate for the property query, the SAME shape as documentProtectionQuery
+ * above: an opt-out (`includeNoteNumbering: false`) or an unverified runtime never runs the
+ * Bridge read at all. The reason is reported in the flags; note-numbering-write.cjs's own
+ * classify()/verifyPrimitive() read this field and refuse a NAMED unobservable rather than guess. */
+function noteNumberingQuery(request, runtimeId) {
+  const wanted = !(request && request.includeNoteNumbering === false);
+  const verified = internalGateOf(runtimeId).notesNumberingReadBridge;
+  return { noteNumberingState: wanted && verified, noteNumberingUnavailable: wanted ? 'runtime-not-verified' : 'not-requested' };
+}
+
 /** The dispatch-side refusal (second line): a B18 numbering-removal command off the word /2+/3 list, a B21 variant-read
  * command off word /3, or the internal dependencies a command names that its runtime is not verified for. */
 function internalWriteRefusal(command, runtime) {
@@ -210,22 +937,144 @@ function internalWriteRefusal(command, runtime) {
   if (command && command.meta && command.meta.bridgeStyleNextLink === true && !S4_BRIDGE_WRITE_RUNTIMES.includes(runtime)) {
     return { ok: false, dispatched: false, outcome: 'gh292s4-bridge-write-runtime-not-proven', runtime, proven: S4_BRIDGE_WRITE_RUNTIMES };
   }
+  // GH #507 U19: the SAME pre-dispatch, dispatched:false, NAMED refusal for the next/link CLEAR off the word /19 runtime.
+  if (command && command.meta && command.meta.bridgeStyleNextLinkClear === true && !S19_BRIDGE_WRITE_RUNTIMES.includes(runtime)) {
+    return { ok: false, dispatched: false, outcome: 'gh507u19-bridge-clear-runtime-not-proven', runtime, proven: S19_BRIDGE_WRITE_RUNTIMES };
+  }
   if (command && command.meta && command.meta.bridgeListDetach === true && !L7_BRIDGE_RUNTIMES.includes(runtime)) {
     return { ok: false, dispatched: false, outcome: 'gh293l7-bridge-write-runtime-not-proven', runtime, proven: L7_BRIDGE_RUNTIMES };
   }
+  if (command && command.meta && command.meta.bridgeHyperlinkRemove === true && !GH378_BRIDGE_RUNTIMES.includes(runtime)) {
+    return { ok: false, dispatched: false, outcome: 'gh378-bridge-write-runtime-not-proven', runtime, proven: GH378_BRIDGE_RUNTIMES };
+  }
   if (command && command.meta && command.meta.bridgeSectionVariantRead === true && !B21_BRIDGE_READ_RUNTIMES.includes(runtime)) {
     return { ok: false, dispatched: false, outcome: 'b21-bridge-read-runtime-not-proven', runtime, proven: B21_BRIDGE_READ_RUNTIMES };
+  }
+  // GH #485 U3 Unit C / G0 (review finding): the missing-capability outcome on an
+  // off-/10 runtime was previously DISPATCHED_OUTCOME_UNKNOWN -- the Bridge-write-gate script
+  // itself refuses correctly (ds-bridge.cjs's own __eoBridgeWriteGate, PATCH_VERSION_MISMATCH),
+  // but only AFTER `state.mutated = true` already ran, so the generation bump made the refusal
+  // look uncertain rather than a PROVEN non-write. The SAME shape as B18/S4/L7/GH378 above: a
+  // pre-dispatch, dispatched:false, NAMED refusal, checked here BEFORE `state.mutated` is ever
+  // touched for this command. NOT routed through primary.internalGate (the adapter-level pre-
+  // filter GH486 U2 uses) -- that whitelist (inventory.cjs's own internalGateOf()) was never
+  // widened for this key either; see the review finding above. This driver-level check does not depend
+  // on it at all.
+  if (command && command.meta && command.meta.bridgeGroupChildImageResize === true && !GH485_U3_GROUP_CHILD_IMAGE_RESIZE_RUNTIMES.includes(runtime)) {
+    return { ok: false, dispatched: false, outcome: 'gh485u3-group-child-image-resize-runtime-not-proven', runtime, proven: GH485_U3_GROUP_CHILD_IMAGE_RESIZE_RUNTIMES };
+  }
+  if (command && command.meta && command.meta.bridgeGroupChildImageReplace === true && !GH485_U3_GROUP_CHILD_IMAGE_REPLACE_RUNTIMES.includes(runtime)) {
+    return { ok: false, dispatched: false, outcome: 'gh485u3-group-child-image-replace-runtime-not-proven', runtime, proven: GH485_U3_GROUP_CHILD_IMAGE_REPLACE_RUNTIMES };
+  }
+  // GH #479 U11.2c-B: the SAME pre-dispatch, dispatched:false, NAMED refusal for the tracked hyperlink removal off the word /10 runtime (before `state.mutated` is touched).
+  if (command && command.meta && command.meta.bridgeHyperlinkRemoveTracked === true && !GH479_U11_2CB_HYPERLINK_REMOVE_TRACKED_RUNTIMES.includes(runtime)) {
+    return { ok: false, dispatched: false, outcome: 'gh479u112cb-hyperlink-remove-tracked-runtime-not-proven', runtime, proven: GH479_U11_2CB_HYPERLINK_REMOVE_TRACKED_RUNTIMES };
+  }
+  // GH #479 U11.2c-A: the SAME pre-dispatch, dispatched:false, NAMED refusal for the tracked hyperlink ADD off the word /10 runtime.
+  if (command && command.meta && command.meta.bridgeHyperlinkAddTracked === true && !GH479_U11_2CA_HYPERLINK_ADD_TRACKED_RUNTIMES.includes(runtime)) {
+    return { ok: false, dispatched: false, outcome: 'gh479u112ca-hyperlink-add-tracked-runtime-not-proven', runtime, proven: GH479_U11_2CA_HYPERLINK_ADD_TRACKED_RUNTIMES };
+  }
+  // GH #481 U2: the SAME pre-dispatch, dispatched:false, NAMED refusal for the footnote/endnote
+  // numbering write off the word /10 runtime -- empty today (no Bridge candidate built/deployed).
+  if (command && command.meta && command.meta.bridgeNotesNumberingWrite === true && !GH481_U2_NOTES_NUMBERING_WRITE_RUNTIMES.includes(runtime)) {
+    return { ok: false, dispatched: false, outcome: 'gh481-notes-numbering-write-runtime-not-proven', runtime, proven: GH481_U2_NOTES_NUMBERING_WRITE_RUNTIMES };
+  }
+  // GH #488 U2: the SAME pre-dispatch, dispatched:false, NAMED refusal for the image docPr
+  // alt/title write off the word /11 runtime -- empty today (no LIVE round on this family's own
+  // product-side dispatch yet).
+  if (command && command.meta && command.meta.bridgeImageAltTitleWrite === true && !GH488_U2_IMAGE_ALTTITLE_WRITE_RUNTIMES.includes(runtime)) {
+    return { ok: false, dispatched: false, outcome: 'gh488-image-alttitle-write-runtime-not-proven', runtime, proven: GH488_U2_IMAGE_ALTTITLE_WRITE_RUNTIMES };
+  }
+  // GH #450 U2 (a): the SAME pre-dispatch, dispatched:false, NAMED refusal for the table row
+  // exact-height write off the word /10 runtime.
+  if (command && command.meta && command.meta.bridgeTableExactHeightWrite === true && !GH450_TABLE_EXACT_HEIGHT_RUNTIMES.includes(runtime)) {
+    return { ok: false, dispatched: false, outcome: 'gh450-table-exact-height-write-runtime-not-proven', runtime, proven: GH450_TABLE_EXACT_HEIGHT_RUNTIMES };
+  }
+  // GH #450 U2 (b): the SAME pre-dispatch, dispatched:false, NAMED refusal for the table
+  // grid-sync write off the word /10 runtime.
+  if (command && command.meta && command.meta.bridgeTableGridSyncWrite === true && !GH450_TABLE_GRID_SYNC_RUNTIMES.includes(runtime)) {
+    return { ok: false, dispatched: false, outcome: 'gh450-table-grid-sync-write-runtime-not-proven', runtime, proven: GH450_TABLE_GRID_SYNC_RUNTIMES };
+  }
+  // GH #453 U2: the SAME pre-dispatch, dispatched:false, NAMED refusal for the chart series marker
+  // symbol/size write off the word /10 runtime.
+  if (command && command.meta && command.meta.bridgeChartSeriesMarkerWrite === true && !GH453_U2_MARKER_SYMBOL_SIZE_WRITE_RUNTIMES.includes(runtime)) {
+    return { ok: false, dispatched: false, outcome: 'gh453-chart-series-marker-write-runtime-not-proven', runtime, proven: GH453_U2_MARKER_SYMBOL_SIZE_WRITE_RUNTIMES };
+  }
+  // GH #443 U2: the SAME pre-dispatch, dispatched:false, NAMED refusal for the shape line
+  // headEnd/tailEnd write off the word /12 runtime.
+  if (command && command.meta && command.meta.bridgeLineEndsWrite === true && !GH443_U2_LINE_ENDS_WRITE_RUNTIMES.includes(runtime)) {
+    return { ok: false, dispatched: false, outcome: 'gh443-u2-line-ends-write-runtime-not-proven', runtime, proven: GH443_U2_LINE_ENDS_WRITE_RUNTIMES };
+  }
+  // GH #453 "B": the SAME pre-dispatch, dispatched:false, NAMED refusal for the line chart group
+  // marker switch write off the word /13 runtime.
+  if (command && command.meta && command.meta.bridgeLineChartShowMarkerWrite === true && !GH453_B_LINE_GROUPMARKER_WRITE_RUNTIMES.includes(runtime)) {
+    return { ok: false, dispatched: false, outcome: 'gh453-b-linechart-showmarker-write-runtime-not-proven', runtime, proven: GH453_B_LINE_GROUPMARKER_WRITE_RUNTIMES };
+  }
+  // GH #453 C U2: the SAME pre-dispatch, dispatched:false, NAMED refusals for the chart value-axis scale write and the clustered-column gap/overlap write off the word /16 runtime.
+  if (command && command.meta && command.meta.bridgeChartAxisScaleWrite === true && !GH453_C_AXISSCALE_WRITE_RUNTIMES.includes(runtime)) {
+    return { ok: false, dispatched: false, outcome: 'gh453-c-chart-axisscale-write-runtime-not-proven', runtime, proven: GH453_C_AXISSCALE_WRITE_RUNTIMES };
+  }
+  if (command && command.meta && command.meta.bridgeChartBarGapWrite === true && !GH453_C_BARGAP_WRITE_RUNTIMES.includes(runtime)) {
+    return { ok: false, dispatched: false, outcome: 'gh453-c-chart-bargap-write-runtime-not-proven', runtime, proven: GH453_C_BARGAP_WRITE_RUNTIMES };
+  }
+  // GH #466 U1-G8: the SAME pre-dispatch, dispatched:false, NAMED refusal for the table row cantSplit
+  // write off the word /13 runtime.
+  if (command && command.meta && command.meta.bridgeTableRowCantSplitWrite === true && !GH466_TABLE_ROW_CANTSPLIT_WRITE_RUNTIMES.includes(runtime)) {
+    return { ok: false, dispatched: false, outcome: 'gh466-table-row-cantsplit-write-runtime-not-proven', runtime, proven: GH466_TABLE_ROW_CANTSPLIT_WRITE_RUNTIMES };
+  }
+  // GH #466 U1-G12: defensive -- the family sets this flag ONLY when it proved the /13 runtime; a flag on any other runtime is refused, named, before dispatch.
+  if (command && command.meta && command.meta.bridgeSectionColumnsClearStaleWrite === true && !GH466_SECTION_COLUMNS_CLEARSTALE_WRITE_RUNTIMES.includes(runtime)) {
+    return { ok: false, dispatched: false, outcome: 'gh466-section-columns-clearstale-write-runtime-not-proven', runtime, proven: GH466_SECTION_COLUMNS_CLEARSTALE_WRITE_RUNTIMES };
+  }
+  // GH #424 WRITE: the SAME pre-dispatch, dispatched:false, NAMED refusal for the section
+  // page-numbering write off the word /14 runtime.
+  if (command && command.meta && command.meta.bridgePageNumberingWrite === true && !GH424_PAGENUMBERING_WRITE_RUNTIMES.includes(runtime)) {
+    return { ok: false, dispatched: false, outcome: 'gh424-pagenumbering-write-runtime-not-proven', runtime, proven: GH424_PAGENUMBERING_WRITE_RUNTIMES };
+  }
+  // GH #422 U7: defensive -- text.cjs sets this flag ONLY when it proved the /15 runtime; a flag on any other runtime is refused, named, before dispatch.
+  if (command && command.meta && command.meta.bridgeFieldSpansRead === true && !GH422_U7_FIELDSPANS_READ_RUNTIMES.includes(runtime)) {
+    return { ok: false, dispatched: false, outcome: 'gh422-fieldspans-read-runtime-not-proven', runtime, proven: GH422_U7_FIELDSPANS_READ_RUNTIMES };
+  }
+  // GH #441 U-AF2: the SAME pre-dispatch, dispatched:false, NAMED refusal
+  // for the text box autofit write off the word /16 runtime.
+  if (command && command.meta && command.meta.bridgeTextboxAutofitWrite === true && !GH441_U_AF2_TEXTBOX_AUTOFIT_WRITE_RUNTIMES.includes(runtime)) {
+    return { ok: false, dispatched: false, outcome: 'gh441-af2-textbox-autofit-write-runtime-not-proven', runtime, proven: GH441_U_AF2_TEXTBOX_AUTOFIT_WRITE_RUNTIMES };
+  }
+  // GH #453 D U2: the SAME pre-dispatch, dispatched:false, NAMED refusal for the chart data write off the word /18 runtime.
+  if (command && command.meta && command.meta.bridgeChartDataWrite === true && !GH453_D_CHARTDATA_WRITE_RUNTIMES.includes(runtime)) {
+    return { ok: false, dispatched: false, outcome: 'gh453-d-chart-data-write-runtime-not-proven', runtime, proven: GH453_D_CHARTDATA_WRITE_RUNTIMES };
   }
   const internal = command && command.meta && Array.isArray(command.meta.internal) ? command.meta.internal : [];
   const unverified = internal.filter(d => !(DOCX_INTERNAL_WRITE_RUNTIMES[d] || []).includes(runtime));
   return unverified.length ? { ok: false, dispatched: false, outcome: 'internal-docx-runtime-not-verified', runtime, dependencies: unverified } : null;
 }
 
-/** Closes the browser; a browser.close() failure is REPORTED (local to this driver; the XLSX driver has its own). */
-async function closeBrowser(browser) {
+/**
+ * Closes the browser; a browser.close() failure is REPORTED (local to this driver; the XLSX
+ * driver has its own). GH #474 v2: `browser.close()` is raced against `closeTimeoutMs` -- if it
+ * never settles (a wedged renderer), the underlying process is force-killed instead of leaving
+ * the Node event loop blocked on a promise that will never resolve. `browser.process()` is
+ * Playwright's own public accessor for the launched child process (null for some transports --
+ * handled, never assumed present).
+ */
+async function closeBrowser(browser, { closeTimeoutMs = BROWSER_CLOSE_TIMEOUT_MS } = {}) {
   if (!browser) return { ok: true, detail: 'no-browser' };
-  return browser.close().then(() => ({ ok: true, detail: 'torn-down' }),
+  const closeAttempt = browser.close().then(() => ({ ok: true, detail: 'torn-down' }),
     err => ({ ok: false, detail: `browser-close-failed: ${String(err && err.message || err).slice(0, 160)}` }));
+  let timedOut = false;
+  let timer = null;
+  const timeout = new Promise(resolve => { timer = setTimeout(() => { timedOut = true; resolve(null); }, closeTimeoutMs); });
+  const raced = await Promise.race([closeAttempt, timeout]);
+  // GH #474 v3 review fix: the timer handle was never captured/cleared on the common, successful
+  // path -- a clean close() still left this setTimeout pending for the full closeTimeoutMs,
+  // delaying the Node process's exit by up to that long on EVERY teardown, not only a wedged one.
+  clearTimeout(timer);
+  if (!timedOut) return raced;
+  try {
+    const proc = typeof browser.process === 'function' ? browser.process() : null;
+    if (proc && typeof proc.kill === 'function') { proc.kill('SIGKILL'); return { ok: false, detail: 'browser-close-timed-out-force-killed' }; }
+    return { ok: false, detail: 'browser-close-timed-out-no-process-handle' };
+  } catch (err) { return { ok: false, detail: `browser-close-timed-out-kill-failed: ${String(err && err.message || err).slice(0, 160)}` }; }
 }
 
 /**
@@ -259,17 +1108,171 @@ const paragraphTagsOf = html => (String(html).match(/<p[\s>]/gi) || []).length;
 /**
  * W-B1920-C1 (word-bridge cutover): the numbering/table reads go through __eoBridgeRead, gated on the
  * served Word bundle's stable manifest identity (core/runtime-identity.cjs RUNTIMES.docx; owner decision (B), card
- * 9580767b) -- not on the editor URL's cache key. `PROPERTY_QUERY` stays exported (the same string).
+ * -- not on the editor URL's cache key. `PROPERTY_QUERY` stays exported (the same string).
  */
 /**
  * `sectionVariantState` (default true): read the B21 section variant state (title-page / even-odd flags) through the
  * word /3 Bridge READ capability. When false the generated body does not contain the capability id at all and every
  * section reports `UNAVAILABLE:<sectionVariantUnavailable>` for both flags.
+ * `documentProtectionState` (default true, GH #428 B3): read the document's own write-protection state through the
+ * word /7 Bridge READ capability docx.document.protection.read/v1 -- document-scoped (read once, not per-section).
+ * When false, or on an unverified runtime, or on ANY gate/capability/shape failure, the WHOLE field collapses to the
+ * NAMED string `UNOBSERVABLE:<documentProtectionUnavailable>` (never a per-sub-field guess, and never a guessed
+ * "not protected" -- the same whole-field fallback trackChanges already uses, not variant's per-flag one, because the
+ * adapter-level gate this feeds must be able to tell "confirmed unprotected" apart from "could not confirm").
  */
-function propertyQuery({ sectionVariantState = true, sectionVariantUnavailable = 'not-requested', numberingFormat = false, includeComments = false, slice = null } = {}) {
+/**
+ * GH #450 U2: the OPT-IN per-table dimensions read (request.includeTableDimensions, set_table_dimensions classify / verify only): row heights, cell widths, the column grid (U2 (b)) and
+ * the layout, through the PUBLIC ToJSON() of the row / cell / table only -- no internal model object (no Table / Row / Cell property) is touched. It is OFF in every other read, so a
+ * document read that does not need the dimensions pays nothing. What is LIVE-measured (GH #451 U1b): cell.ToJSON() returns a JSON STRING whose ROOT is the cell property object { type
+ * 'tableCellPr', ... }. NOT measured: the JSON keys of a row height (row.ToJSON(): a { type 'tableRowPr', trHeight { hRule, val } } root is the CANDIDATE shape), of a cell width (tcW
+ * { type, w }), of the column grid (table.ToJSON().tblGrid, an array of millimetres -- the SAME key the word /11 Bridge grid-sync handler's own readback already trusts) and of the
+ * layout (table.ToJSON().tblPr.tblLayout). Every sub-read that cannot be taken, or whose root is not the recognised kind, is a NAMED UNOBSERVABLE (never a guessed value, never read as
+ * ABSENT); the walks are BOUNDED (a huge document reads its first rows / cells / tables and names the cap on the rest). The result leaves the page as a JSON STRING (dimensionsJson), see
+ * the table read.
+ */
+const TABLE_DIMENSIONS_READ_JS = `
+  let dimRowBudget = 400;
+  let dimCellBudget = 2000;
+  let dimTableBudget = 200;
+  let dimGridBudget = 200; // GH #450 U2 (b): a SEPARATE cap from dimTableBudget -- the SAME per-sub-read-kind budgeting rowHeights/cellWidths already use, so reading the grid never halves the layout read's own headroom.
+  function dimUnobs(e) { return 'UNOBSERVABLE:' + String((e && e.message) || e).slice(0, 80); }
+  function dimJson(obj, what) {
+    if (typeof obj.ToJSON !== 'function') return 'UNOBSERVABLE:no-such-getter';
+    const raw = obj.ToJSON();
+    const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    return parsed && typeof parsed === 'object' ? parsed : 'UNOBSERVABLE:no-' + what;
+  }
+  function dimCellWidthOf(cellObj) {
+    if (dimCellBudget <= 0) return 'UNOBSERVABLE:cell-width-cap';
+    dimCellBudget -= 1;
+    try {
+      const pr = dimJson(cellObj, 'cell-pr');
+      if (typeof pr === 'string') return pr;
+      if (pr.type !== 'tableCellPr') return 'UNOBSERVABLE:cell-pr-shape';
+      const w = pr.tcW;
+      if (w === undefined || w === null) return null;
+      if (typeof w !== 'object' || typeof w.type !== 'string' || typeof w.w !== 'number' || !Number.isFinite(w.w)) return 'UNOBSERVABLE:cell-width-shape';
+      return { type: w.type, w: w.w };
+    } catch (e) { return dimUnobs(e); }
+  }
+  function dimRowHeightOf(rowObj) {
+    if (dimRowBudget <= 0) return 'UNOBSERVABLE:row-height-cap';
+    dimRowBudget -= 1;
+    try {
+      const pr = dimJson(rowObj, 'row-pr');
+      if (typeof pr === 'string') return pr;
+      let box = null;
+      if (pr.type === 'tableRowPr') box = pr;
+      else if (pr.trPr && typeof pr.trPr === 'object') box = pr.trPr;
+      else if (pr.pr && typeof pr.pr === 'object' && pr.pr.type === 'tableRowPr') box = pr.pr;
+      if (!box) return 'UNOBSERVABLE:row-pr-shape';
+      const h = box.trHeight;
+      if (h === undefined || h === null) return null;
+      if (typeof h !== 'object') return 'UNOBSERVABLE:row-height-shape';
+      const val = h.val !== undefined ? h.val : h.value;
+      if (!Number.isInteger(val)) return 'UNOBSERVABLE:row-height-unit';
+      const rule = h.hRule !== undefined ? h.hRule : h.rule;
+      // an OMITTED hRule is the OOXML default, atLeast (ECMA-376 Part 1, trHeight; the public SetHeight('atLeast') stores exactly that, LIVE)
+      if (rule === undefined || rule === null || rule === 'atLeast') return { rule: 'atLeast', twips: val };
+      if (rule === 'exact' || rule === 'auto') return { rule, twips: val };
+      return 'UNOBSERVABLE:row-height-rule';
+    } catch (e) { return dimUnobs(e); }
+  }
+  function dimLayoutOf(t) {
+    if (dimTableBudget <= 0) return 'UNOBSERVABLE:layout-cap';
+    dimTableBudget -= 1;
+    try {
+      const obj = dimJson(t, 'table-json');
+      if (typeof obj === 'string') return obj;
+      const tp = obj.tblPr;
+      if (!tp || typeof tp !== 'object') return 'UNOBSERVABLE:no-tblPr';
+      const l = tp.tblLayout;
+      if (l === undefined || l === null) return null;
+      const v = typeof l === 'object' ? (l.type !== undefined ? l.type : l.val) : l;
+      return v === 'fixed' || v === 'autofit' ? v : 'UNOBSERVABLE:layout-value';
+    } catch (e) { return dimUnobs(e); }
+  }
+  // GH #450 U2 (b): the stored column grid, through the SAME PUBLIC table.ToJSON().tblGrid
+  // key the word /11 Bridge grid-sync handler re-reads after its own internal write (so the
+  // product-side verify trusts the identical public surface the Bridge candidate itself was
+  // measured against) -- each entry is millimetres on the wire, converted to twips here (+-1
+  // twip rounding, the SAME mm<->twips round-trip every other table-dimensions sub-read uses).
+  // GH488 U11 (zero LIVE finding): the word /11's own tblGrid entries failed THIS reader's
+  // strict typeof-number check (UNOBSERVABLE:grid-value on every columnWidths round, even when
+  // the write was correct) while the SAME public key's OWN Bridge grid-sync readback
+  // (eoTableMmToTw(Number(stored[si]))) passed -- the bridge coerces, this reader did not. Matched
+  // here, the SAME way: Number(mm) before the finite check, so a numeric STRING (the suspected
+  // live shape) converts exactly like a number always did; a genuinely non-numeric entry is still
+  // a named UNOBSERVABLE, now carrying the raw entry's own type + a short stringified form, so the
+  // next live window can confirm (or rule out) the suspected shape directly from the receipt.
+  // GH488 U12a (zero LIVE finding): U11's own diagnostic proved the live /11's tblGrid entries
+  // are OBJECTS, not numeric strings -- String({}) is always the useless literal "[object
+  // Object]", carrying nothing about the object's own shape. For an object entry the detail is
+  // now its OWN JSON.stringify (bounded) PLUS its own key list, entirely PUBLIC (table.ToJSON()
+  // only, no internal model -- the direct-internal-guard gate stays green). This is diagnosis
+  // only: no named field of the object is read or trusted here yet -- the next live window
+  // decides which key (if any) is the real width, and that read lands in a later unit.
+  function dimGridValueDetail(raw) {
+    if (raw !== null && typeof raw === 'object') {
+      let s; try { s = JSON.stringify(raw); } catch (e) { s = 'unstringifiable'; }
+      let k; try { k = JSON.stringify(Object.keys(raw)); } catch (e) { k = '[]'; }
+      return (typeof s === 'string' ? s.slice(0, 120) : 'unstringifiable') + ':keys=' + k;
+    }
+    return String(raw).slice(0, 40);
+  }
+  function dimGridOf(t) {
+    if (dimGridBudget <= 0) return 'UNOBSERVABLE:grid-cap';
+    dimGridBudget -= 1;
+    try {
+      const obj = dimJson(t, 'table-json');
+      if (typeof obj === 'string') return obj;
+      const g = obj.tblGrid;
+      if (g === undefined || g === null) return null;
+      if (!Array.isArray(g)) return 'UNOBSERVABLE:grid-shape';
+      const out = [];
+      for (let i = 0; i < g.length; i += 1) {
+        const raw = g[i];
+        // GH488 U13 (zero LIVE finding, two independent sources agreeing -- the bridge's own
+        // publicGridFirst and the product verify path): the live /11's table.ToJSON().tblGrid
+        // entry is { w, type: 'gridCol' }, and its own w is ALREADY twips on the wire, never
+        // millimetres -- the SAME mm<->twips conversion below would double-convert it. The
+        // plain-number shape (never measured on /11 to actually occur, only ever a FIXTURE/older
+        // runtime assumption) is UNCHANGED by this unit.
+        if (raw !== null && typeof raw === 'object' && raw.type === 'gridCol' && typeof raw.w === 'number' && Number.isFinite(raw.w)) {
+          out.push(raw.w);
+          continue;
+        }
+        // only number/string are coerced -- Number(null)===0 and Number([])===0 would otherwise
+        // read a genuinely wrong-shaped entry as a silent, finite zero.
+        const mm = (typeof raw === 'number' || typeof raw === 'string') ? Number(raw) : NaN;
+        if (!Number.isFinite(mm)) return 'UNOBSERVABLE:grid-value:' + typeof raw + ':' + dimGridValueDetail(raw);
+        out.push(Math.round(mm * 1440 / 25.4));
+      }
+      return out;
+    } catch (e) { return dimUnobs(e); }
+  }
+  function tblDimensionsOf(t) {
+    try {
+      const rows = [];
+      for (let r = 0; r < t.GetRowsCount(); r += 1) {
+        const row = t.GetRow(r);
+        const cells = [];
+        for (let c = 0; c < row.GetCellsCount(); c += 1) cells.push({ width: dimCellWidthOf(row.GetCell(c)) });
+        rows.push({ height: dimRowHeightOf(row), cells });
+      }
+      return { rows, layout: dimLayoutOf(t), grid: dimGridOf(t) };
+    } catch (e) { return dimUnobs(e); }
+  }
+`;
+
+function propertyQuery({ sectionVariantState = true, sectionVariantUnavailable = 'not-requested', documentProtectionState = true, documentProtectionUnavailable = 'not-requested', noteNumberingState = true, noteNumberingUnavailable = 'not-requested', numberingFormat = false, includeComments = false, includeCoreProperties = false, includeTableDimensions = false, slice = null } = {}) {
   const sl = sliceOf(slice);
   const unavailable = JSON.stringify(`UNAVAILABLE:${sectionVariantUnavailable}`);
   const variantFields = sectionVariantState ? '...variant(sec, index)' : `titlePage: ${unavailable}, evenAndOdd: ${unavailable}`;
+  const protectionUnavailable = JSON.stringify(`UNOBSERVABLE:${documentProtectionUnavailable}`);
+  const noteNumUnavailable = JSON.stringify(`UNAVAILABLE:${noteNumberingUnavailable}`);
+  const noteNumberingField = noteNumberingState ? 'noteNumbering: noteNumbering(sec, index)' : `noteNumbering: { footnote: ${noteNumUnavailable}, endnote: ${noteNumUnavailable} }`;
   return `
 try {
   const textOpts = { Numbering: false };
@@ -298,7 +1301,7 @@ ${sl ? SLICE_PRELUDE(sl) : ''}  // A call that may throw, NAMED: the field becom
   };
   // The DS Bridge client (fail-closed, no fallback): the two Word read capabilities this driver
   // now depends on for list-level format and table grid -- no internal fallback on any failure.
-${BRIDGE_CLIENT_SRC}  const rd = (cap, args) => { const r = __eoBridgeRead(cap.id, cap.version, ${JSON.stringify(ACCEPTED_RUNTIMES.docx)}, args, cap.valueType); return r.ok ? r.value : null; };
+${BRIDGE_CLIENT_SRC}  const rd = (cap, args, diag) => { const r = __eoBridgeRead(cap.id, cap.version, ${JSON.stringify(ACCEPTED_RUNTIMES.docx)}, args, cap.valueType); if (diag && r.ok !== true) diag.reason = r.reason; return r.ok ? r.value : null; };
   // The generic bridge client only checks typeof value === 'object' -- not the PER-CAPABILITY field
   // shape. A malformed/unexpected result (ok:true with the wrong shape) must still fail closed here.
   const validNumbering = v => {
@@ -325,13 +1328,191 @@ ${BRIDGE_CLIENT_SRC}  const rd = (cap, args) => { const r = __eoBridgeRead(cap.i
     }
     return undefined;
   };
+  // GH #416 U3c: every ApiTextPr getter RECOMPUTES in the settled editor state (LIVE U3b rounds 3-4: ~1.6 ms per call, 11 getters per run,
+  // against ~0.04 ms for ONE public ApiTextPr.ToJSON()). The run loop below reads ONE ToJSON() per run and takes each value from it through
+  // this TYPE-GUARDED map; a field the JSON does not give (absent, another type, an unparsable string, ToJSON missing or throwing) falls back
+  // to the CURRENT getter, call for call -- the output rf is the same. LIVE-measured on a formatting-rich fixture with inherited (paragraph /
+  // run style) formatting: 1608/1608 compared pairs equal, 0 differing. The colour is { auto, r, g, b }: it is shown to colorHex above through
+  // an object with the two methods colorHex asks for, so the normalisation stays the one place. No internal engine method is used.
+  const TJ_RUN_MAP = {
+    GetBold: ['boolean', ['b']], GetItalic: ['boolean', ['i']], GetUnderline: ['boolean', ['u']], GetStrikeout: ['boolean', ['strike']],
+    GetFontFamily: ['string', ['rFonts.ascii', 'fontFamily.name']], GetFontSize: ['number', ['sz']], GetLanguage: ['string', ['lang.val']],
+    GetHighlight: ['string', ['highlight']], GetVertAlign: ['string', ['vertAlign']], GetSpacing: ['number', ['spacing']],
+  };
+  const tjPick = (o, path) => { let x = o; for (const key of path.split('.')) { if (x === null || x === undefined || typeof x !== 'object') return undefined; x = x[key]; } return x; };
+  const tjByte = n => (Number.isInteger(n) && n >= 0 && n <= 255 ? n.toString(16).padStart(2, '0') : null);
+  const tjValue = (o, m) => {
+    if (m === 'GetColor') {
+      const c = o.color;
+      if (!c || typeof c !== 'object' || typeof c.auto !== 'boolean') return undefined;
+      const h = [tjByte(c.r), tjByte(c.g), tjByte(c.b)];
+      if (h.some(x => x === null)) return undefined;
+      const hex = '#' + h.join('');
+      return { IsAutoColor: () => c.auto === true, GetHex: () => hex };
+    }
+    const spec = TJ_RUN_MAP[m];
+    if (!spec) return undefined;
+    for (const path of spec[1]) { const v = tjPick(o, path); if (v !== undefined && v !== null && typeof v === spec[0]) return v; }
+    return undefined;
+  };
+  const runTextPrReader = rp => {
+    let o = null;
+    try { if (rp && typeof rp.ToJSON === 'function') { let j = rp.ToJSON(); if (typeof j === 'string') j = JSON.parse(j); if (j && typeof j === 'object') o = j; } } catch (_) { o = null; }
+    return m => {
+      if (o) { const v = tjValue(o, m); if (v !== undefined) return v; }
+      return rp && typeof rp[m] === 'function' ? rp[m]() : undefined;
+    };
+  };
   const out = [];
   const searchFailures = [];
+  // GH #289 (LIVE probes 2-3, docs/evidence/gh289-*-hidden-content-20261021.json): a PAGE field reads as a run with EMPTY
+  // text and an image's run carries no text either, so the run classes alone call a paragraph "plain" -- a full
+  // replacement (header/footer, table cell) dropped the field / the image silently. The paragraph's public ToJSON()
+  // names them (pgNum, paraDrawing, image ...): every content type outside the plain set, sorted; a throwing /
+  // unparsable read -> ['UNREAD'] (the caller refuses).
+  const PLAIN_PARAGRAPH_TYPES = ['paragraph', 'paraPr', 'endRun', 'run', 'textPr'];
+  // GH #422 v13 (the review decision's own LIVE ToJSON path measurement, a real section-break
+  // paragraph on prod): a paragraph's own pPr key carries its section properties at
+  // pPr.sectPr -- when that section has a header/footer, sectPr's own subtree embeds the
+  // HEADER'S/FOOTER'S full content (its own nested paragraphs, 'hdr'/'docContent' ToJSON types,
+  // depth enough to trip TOO_DEEP) -- none of that is THIS paragraph's own inline content, it is
+  // the content of a DIFFERENT part of the document that merely happens to be reachable through
+  // this paragraph's own sectPr. The fix walks every OTHER key as before, but for pPr adds AT
+  // MOST ONE marker (the sectPr's own type, if a sectPr is present) and never descends into it.
+  const NEVER_DESCEND_KEYS = new Set(['pPr']);
+  // A footnote/endnote REFERENCE is a marker in THIS paragraph; the content it points at belongs
+  // to the note's own paragraph, never this one's -- same reasoning as pPr above, but keyed on
+  // the node's own type (the reference node itself, not a fixed key name), since the ToJSON
+  // shape nests the reference under a run, not under a fixed key.
+  const REFERENCE_ONLY_TYPES = new Set(['footnoteRef', 'endnoteRef']);
+  // GH #422 v14 (the review decision's own LIVE path on a real footnote/endnote reference
+  // paragraph): a footnote/endnote's OWN CONTENT is reachable a second way, through the run's
+  // own 'footnotes'/'endnotes' key (sibling of the 'content' key that holds the footnoteRef/
+  // endnoteRef node above) -- NOT only through REFERENCE_ONLY_TYPES, which stops descent into
+  // the reference node itself but does not touch this sibling key. Unlike NEVER_DESCEND_KEYS
+  // (pPr), no marker is extracted here: the paragraph already carries 'footnoteRef'/'endnoteRef'
+  // from the reference node itself, so a second marker would be redundant, not informative. The
+  // measured path (content/[1]/footnotes/[0] :: endnote, with the note's own sectPr/hdr/
+  // docContent/footnoteNum nested arbitrarily deep inside) showed this leaking 'hdr', 'docContent',
+  // 'TOO_DEEP', 'footnoteNum', 'endnote' and the note's own section-break type into what should
+  // have been a plain reference paragraph's inline set.
+  const NOTE_CONTENT_KEYS = new Set(['footnotes', 'endnotes']);
+  // GH #422 v16 (the review's own LIVE finding, a large doc with a footnote-reference paragraph:
+  // the SAME paragraph shape reads ['footnoteRef'] on a normal doc and ['UNREAD'] on the large
+  // one -- size- or state-dependent, cause unknown). 'UNREAD' alone does not say WHICH of the
+  // three steps failed (the engine's own ToJSON call, JSON.parse of a string result, or this
+  // file's own walk) -- each gets its OWN catch now, so the next run names the stage. The
+  // returned ARRAY is byte-identical to before in every failure case (always exactly ['UNREAD']):
+  // four call sites read this return value (the table-cell Set-union chief among them), and
+  // widening the array itself would leak a diagnostic string into THEIR output too (the
+  // includes('UNREAD') gates in families/text.cjs would also silently stop matching a longer
+  // string). The optional diag out-param carries the stage/detail SIDE-CHANNEL instead, for the
+  // one call site (the main paragraph read, below) that surfaces it to the caller. NO backtick
+  // anywhere in this function or its comments: this whole region is itself embedded in an outer
+  // template literal (the generated script body), where a literal backtick ends it early.
+  function inlineTypesOf(e, diag) {
+    let raw;
+    try { raw = e.ToJSON(false, false); }
+    catch (err) { if (diag) { diag.stage = 'TOJSON'; diag.detail = String(err && err.message || err).slice(0, 80); } return ['UNREAD']; }
+    let o;
+    try { o = typeof raw === 'string' ? JSON.parse(raw) : raw; }
+    catch (err) { if (diag) { diag.stage = 'PARSE'; diag.detail = String(err && err.message || err).slice(0, 80); } return ['UNREAD']; }
+    if (!o || typeof o !== 'object') { if (diag) diag.stage = 'NOT_OBJECT'; return ['UNREAD']; }
+    try {
+      const seen = new Set();
+      const walk = (v, depth) => {
+        if (!v || typeof v !== 'object') return;
+        if (depth > 12) { seen.add('TOO_DEEP'); return; }
+        if (typeof v.type === 'string' && !PLAIN_PARAGRAPH_TYPES.includes(v.type)) seen.add(v.type);
+        if (typeof v.type === 'string' && REFERENCE_ONLY_TYPES.has(v.type)) return;
+        for (const k of Object.keys(v)) {
+          if (NOTE_CONTENT_KEYS.has(k)) continue;
+          if (NEVER_DESCEND_KEYS.has(k)) {
+            const sect = v[k] && typeof v[k] === 'object' ? v[k].sectPr : undefined;
+            if (sect && typeof sect === 'object' && typeof sect.type === 'string') seen.add(sect.type);
+            continue;
+          }
+          walk(v[k], depth + 1);
+        }
+      };
+      walk(o, 0);
+      return [...seen].sort();
+    } catch (err) { if (diag) { diag.stage = 'WALK'; diag.detail = String(err && err.message || err).slice(0, 80); } return ['UNREAD']; }
+  }
+  // GH #422 S1 v2 (CORRECTED, the card's own U3 review, point 1, a REAL prod node from a live
+  // run's own output): a SIMPLE field (<w:fldSimple>, GH #289's own 'pgNum' ToJSON class) carries
+  // NO 'fldSimple' GetClassType anywhere on its paragraph's own children (confirmed LIVE:
+  // GetClassType there is only ever 'run') and NO readable instruction text either -- kind:
+  // 'simple', instr: null, named rather than guessed; one entry per pgNum node (a paragraph can
+  // carry more than one page-number-shaped field). A COMPLEX field (<w:fldChar>+<w:instrText>)
+  // surfaces BOTH the 'fldChar' and 'instrText' ToJSON type keys; its instruction text is read
+  // from the instrText node's OWN 'instr' key -- v1's '.Value' guess ("the same key
+  // GetReviewReport().ToJSON() uses") was WRONG, confirmed against a real engine node
+  // ({"type":"instrText","instr":"DATE \\* MERGEFORMAT"}); '.Text'/'.text' stay as a defensive
+  // fallback below '.instr', 'null' if none match (never guessed). One entry PER instrText node,
+  // never concatenated across nodes -- v1's join('') silently merged TWO DIFFERENT fields in one
+  // paragraph (e.g. the TOC's own PAGEREF entry next to another field) into one string (the
+  // actual regression this caused: S3's rewrite-target-holds-field never fired on a field-holding
+  // paragraph, because instr was always '', so instrParts.length
+  // was always 0). The engine's own fldChar begin/separate/end boundary KEY has not been
+  // LIVE-confirmed from this agent's vantage point (no source-level access to the engine's own
+  // ToJSON serializer here) -- so a SINGLE complex field whose instruction text is split across
+  // MORE THAN ONE instrText run (a known OOXML possibility, not yet measured on this card) would
+  // still read as more than one entry here; a future LIVE round should confirm whether that
+  // pattern occurs and, if so, settle the exact charType key so entries can be grouped by field
+  // rather than by node. 'result' (the field's own cached/rendered value) remains NOT
+  // independently confirmed -- NEM-MERT, left null.
+  // GH #422 next version (the card's own LARGE-run LIVE finding -- the SAME paragraph shape
+  // whose ToJSON() throws on a null Id for inlineTypesOf's own call ALSO feeds this function's
+  // own, SEPARATE ToJSON() call on the SAME element -- this function's old single catch-all
+  // swallowed that into a silent empty array, indistinguishable from "this paragraph genuinely
+  // has no fields". Fixed to the SAME three-stage, named discipline inlineTypesOf already
+  // follows (TOJSON/PARSE/WALK), via the SAME optional diag out-param convention -- null
+  // (never an empty array) on any failure, so inventory.cjs's existing Array.isArray(h.fields)
+  // guard already treats it as unconfirmed, the same way a missing/malformed shape already is.
+  function fieldSummaryOf(e, diag) {
+    let raw;
+    try { raw = e.ToJSON(false, false); }
+    catch (err) { if (diag) { diag.stage = 'TOJSON'; diag.detail = String(err && err.message || err).slice(0, 80); } return null; }
+    let o;
+    try { o = typeof raw === 'string' ? JSON.parse(raw) : raw; }
+    catch (err) { if (diag) { diag.stage = 'PARSE'; diag.detail = String(err && err.message || err).slice(0, 80); } return null; }
+    if (!o || typeof o !== 'object') { if (diag) diag.stage = 'NOT_OBJECT'; return null; }
+    try {
+      const out = [];
+      const walk = (v, depth) => {
+        if (!v || typeof v !== 'object' || depth > 12) return;
+        if (v.type === 'pgNum') out.push({ kind: 'simple', instr: null, result: null });
+        if (v.type === 'instrText') {
+          const cand = typeof v.instr === 'string' ? v.instr : (typeof v.Value === 'string' ? v.Value : (typeof v.Text === 'string' ? v.Text : (typeof v.text === 'string' ? v.text : null)));
+          out.push({ kind: 'complex', instr: cand, result: null });
+        }
+        for (const k of Object.keys(v)) walk(v[k], depth + 1);
+      };
+      walk(o, 0);
+      return out;
+    } catch (err) { if (diag) { diag.stage = 'WALK'; diag.detail = String(err && err.message || err).slice(0, 80); } return null; }
+  }
   const n = doc.GetElementsCount();
 ${sl ? `  for (let i = ${sl.part === 'paragraphs' ? sl.from : 'n'}; i < n; i += 1) {\n    if (i > __slice.from && Date.now() - __t0 > __slice.budgetMs) { __next = i; break; }\n` : '  for (let i = 0; i < n; i += 1) {\n'}    const el = doc.GetElement(i);
     if (!el || typeof el.GetClassType !== 'function' || el.GetClassType() !== 'paragraph') continue;
     const text = String(el.GetText(textOpts) || '').replace(/[\\r\\n]+$/, '');
     if (!text.trim()) continue;
+    // GH #469 (Track Changes 2/10, parent #467): the paragraph's own engine-native internal id
+    // (ApiParagraph.GetInternalId()), measured LIVE stable across a reopen and a later edit
+    // (docx-gh469-identify-probe.live.cjs v2: the paragraph-internal ids stayed the same after
+    // both a reopen-without-edit round and a round with a NEW tracked change added by a
+    // different author) -- used by read_tracked_changes (read-tools.cjs) as the
+    // paragraph component of its derived stable identifier, since a content-based fingerprint
+    // (inventory.cjs's own locator.fingerprint) would shift as more tracked changes accumulate
+    // in the SAME paragraph, which this identifier must not do. Read the SAME defensive way every
+    // other possibly-absent getter in this file is (read1/readStr above): 'UNOBSERVABLE:no-such-
+    // getter' if the method does not exist, 'UNOBSERVABLE:<message>' on a throw -- never a guessed
+    // value. GetInternalId()'s public-API status is UNCONFIRMED (the probe only checked that it
+    // is a function before calling it), the same caution read_tracked_changes keeps by never
+    // trusting an UNOBSERVABLE string as a stable id component.
+    let engineInternalId;
+    try { engineInternalId = typeof el.GetInternalId === 'function' ? String(el.GetInternalId()) : 'UNOBSERVABLE:no-such-getter'; } catch (e) { engineInternalId = 'UNOBSERVABLE:' + String((e && e.message) || e).slice(0, 80); }
     // W1.1: the paragraph's runs, needle-free -- text, offset and the EFFECTIVE text properties of
     // each run's own range (a run is uniform by definition; measured live 2026-09-24, probe 2:
     // run.GetTextPr() is DIRECT only, run.GetRange().GetTextPr() resolves inheritance). Any non-run
@@ -348,17 +1529,41 @@ ${sl ? `  for (let i = ${sl.part === 'paragraphs' ? sl.from : 'n'}; i < n; i += 
       const t = String(child.GetText(textOpts) || '');
       const rr = child.GetRange();
       const rp = rr && typeof rr.GetTextPr === 'function' ? rr.GetTextPr() : null;
-      const rget = m => (rp && typeof rp[m] === 'function' ? rp[m]() : undefined);
+      const rget = runTextPrReader(rp);
       const rf = {};
       for (const [key, m] of [['bold', 'GetBold'], ['italic', 'GetItalic'], ['underline', 'GetUnderline'], ['strike', 'GetStrikeout']]) { const v = rget(m); if (typeof v === 'boolean') rf[key] = v; }
       const ff = rget('GetFontFamily'); if (ff) rf.fontFamily = String(ff);
       const fs = rget('GetFontSize'); if (fs !== undefined && fs !== null && Number.isFinite(Number(fs))) { const v = Number(fs); rf.fontSize = v / 2; }
       const lg = rget('GetLanguage'); if (lg) rf.language = String(lg);
+      // GH #427 (U2a): noProof has no CONFIRMED public setter (LIVE: SetNoProof/SetSpellCheckingLang
+      // both no-such-method on a real ApiTextPr instance) -- but GET and SET are not guaranteed
+      // symmetric, so a TARGETED getter probe is tried here regardless, named the SAME way every
+      // other possibly-absent getter in this file is (see engineInternalId above): a real boolean
+      // when the getter exists, the UNOBSERVABLE sentinel when it does not -- never a silently
+      // missing field.
+      let np;
+      try { np = rp && typeof rp.GetNoProof === 'function' ? !!rp.GetNoProof() : 'UNOBSERVABLE:no-public-getter'; } catch (e) { np = 'UNOBSERVABLE:' + String((e && e.message) || e).slice(0, 80); }
+      rf.noProof = np;
       // W-08 (internal tracker): highlight / vertAlign read back as plain strings; colour via the
       // shared colorHex normalizer (never a raw object crosses the frame boundary).
       const col = colorHex(rget('GetColor')); if (col) rf.color = col;
       const hl = rget('GetHighlight'); if (hl) rf.highlight = String(hl);
       const va = rget('GetVertAlign'); if (va) rf.vertAlign = String(va);
+      // GH #318: characterSpacing through the SAME rget (run.GetRange().GetTextPr(), the "resolves
+      // inheritance" accessor, see the W1.1 comment above) this loop already uses for every other
+      // TEXT_KEY -- previously missing here, which is why a range/matchText format_text write on
+      // characterSpacing was always FAIL_CLOSED (range-terminal-property-unobservable in families/
+      // formatting.cjs's rangeState()/charFormats(), the only consumer of this rf object).
+      // (LIVE-measured, zero, test/live/gh318-run-range-textpr-spacing-probe.live.cjs): on all 5 grid
+      // points (-2/0/1/3/6 pt) this accessor's GetSpacing() AGREES with the DIRECT run.GetTextPr()
+      // accessor gh315-318's own probe already proved -- both give v*20 twips. The /20 conversion is
+      // the SAME one the paragraph-level props reader above and formatting.cjs's write side already
+      // use (not reinvented). LIVE-measured on the GH #479 track-changes harness as well: a run whose
+      // characterSpacing was never explicitly written reads 0 through this accessor, and a
+      // range-targeted characterSpacing write on it is verified (track mode off and on). The same
+      // Number.isFinite guard as fontSize above: a non-numeric/absent getter leaves
+      // the key out of rf entirely, so an unobservable run still FAILS CLOSED, named, same as before.
+      const cs = rget('GetSpacing'); if (cs !== undefined && cs !== null && Number.isFinite(Number(cs))) { const v = Number(cs); rf.characterSpacing = v / 20; }
       runs.push({ text: t, start: offset, end: offset + t.length, format: rf });
       offset += t.length;
     }
@@ -368,8 +1573,21 @@ ${sl ? `  for (let i = ${sl.part === 'paragraphs' ? sl.from : 'n'}; i < n; i += 
     // read here directly -- this driver no longer touches the internal per-level format reader at
     // all, and a bridge failure (any of its five fail-closed gates, or the capability's own refusal) leaves
     // numbering unread (null), never a guessed default and never a direct-internal fallback.
-    const numReq = rd(${JSON.stringify(BRIDGE_CAPABILITIES.DOCX_LIST_LEVEL_FORMAT_READ)}, { paragraph: i });
+    // GH #422 next version (the LARGE run's own LIVE finding: 14
+    // list-intent failures named only "list-state-unreadable" -- families/list.cjs's own
+    // listState() sets that reason whenever numbering comes back null, with no visibility into
+    // WHICH of __eoBridgeRead's own named gates refused the read, or whether validNumbering()
+    // itself rejected a malformed value). rd()'s own diag out-param (additive, backward
+    // compatible with the other two call sites that pass none) now carries the bridge's own
+    // reason (BRIDGE_UNAVAILABLE/BRIDGE_VERSION_MISMATCH/RUNTIME_VERSION_MISMATCH/
+    // PATCH_VERSION_MISMATCH/CAPABILITY_MISSING/CAPABILITY_VERSION_MISMATCH/BRIDGE_THREW/
+    // UNEXPECTED_SHAPE/BRIDGE:<engine reason>) whenever the bridge call itself did not succeed --
+    // never present when the bridge succeeded but validNumbering() rejected the VALUE shape (a
+    // different failure mode, named separately below), and never a substitute for numbering.
+    const numberingDiag = {};
+    const numReq = rd(${JSON.stringify(BRIDGE_CAPABILITIES.DOCX_LIST_LEVEL_FORMAT_READ)}, { paragraph: i }, numberingDiag);
     const numbering = validNumbering(numReq) ? numReq : null;
+    const numberingUnreadable = numbering === null ? (numberingDiag.reason || (numReq !== null ? 'VALUE_SHAPE_INVALID' : null)) : null;
 ${numberingFormat ? `    // W-07 (M7 backlog, numbering pattern/start): the OWN level's fine-grained format, through
     // the PUBLIC ApiNumbering.ToJSON() -- no internal dependency (measured live, W07-1d/W07-3
     // probes: ToJSON is present on every CreateNumbering() instance). The level index comes from
@@ -447,8 +1665,35 @@ ${numberingFormat ? `    // W-07 (M7 backlog, numbering pattern/start): the OWN 
         const child = el.GetElement(j);
         const cls = child && typeof child.GetClassType === 'function' ? child.GetClassType() : null;
         if (cls === 'hyperlink') {
+          // GH #378 U2b-2: a footnote/endnote-reference run can sit INSIDE a hyperlink (nested, not
+          // a sibling) -- the SAME DIRECT-style classification below applies to the hyperlink's OWN
+          // children too, or a ref that survives a remove_link unwrap (the run moves back out as a
+          // sibling) reads as a false mismatch (0 while nested, 1 after unwrap) to every consumer
+          // that compares this count before/after (rich.cjs's add_link L3, families/hyperlink-remove.cjs).
+          // A throw here is caught by the SAME outer try below, naming this whole child j -- never a
+          // silent undercount (the per-element guard's own discipline, docx-rich-read-noterefs-named-vm).
+          // rev6d (GH #378): the SAME walk also decides THIS hyperlink's own
+          // containsNoteRef -- families/hyperlink-remove.cjs's classify() needs to attribute a
+          // nested note-reference to the SPECIFIC link that carries it (the paragraph-level
+          // noteRefs count alone cannot, when a paragraph holds more than one hyperlink).
+          let linkHasNoteRef = false;
+          if (typeof child.GetElementsCount === 'function' && typeof child.GetElement === 'function') {
+            const hk = child.GetElementsCount();
+            for (let hj = 0; hj < hk; hj += 1) {
+              const hchild = child.GetElement(hj);
+              const hcls = hchild && typeof hchild.GetClassType === 'function' ? hchild.GetClassType() : null;
+              if (hcls === 'run' && typeof hchild.GetTextPr === 'function') {
+                const hdp = hchild.GetTextPr();
+                const hst = hdp && typeof hdp.GetStyle === 'function' ? hdp.GetStyle() : null;
+                const hsn = hst && typeof hst.GetName === 'function' ? String(hst.GetName()) : '';
+                if (hsn === 'footnote reference') { noteRefs.footnote += 1; linkHasNoteRef = true; }
+                if (hsn === 'endnote reference') { noteRefs.endnote += 1; linkHasNoteRef = true; }
+              }
+            }
+          }
           hyperlinks.push({ url: named('GetLinkedText', () => String(child.GetLinkedText() || '')), tip: named('GetScreenTipText', () => String(child.GetScreenTipText() || '')), text: named('GetDisplayedText', () => String(child.GetDisplayedText() || '')),
-            style: named('GetRange/GetTextPr/GetStyle', () => { const hr = typeof child.GetRange === 'function' ? child.GetRange() : null; const hp = hr && typeof hr.GetTextPr === 'function' ? hr.GetTextPr() : null; const style = hp && typeof hp.GetStyle === 'function' ? hp.GetStyle() : null; return style && typeof style.GetName === 'function' ? String(style.GetName()) : null; }) });
+            style: named('GetRange/GetTextPr/GetStyle', () => { const hr = typeof child.GetRange === 'function' ? child.GetRange() : null; const hp = hr && typeof hr.GetTextPr === 'function' ? hr.GetTextPr() : null; const style = hp && typeof hp.GetStyle === 'function' ? hp.GetStyle() : null; return style && typeof style.GetName === 'function' ? String(style.GetName()) : null; }),
+            containsNoteRef: linkHasNoteRef });
         }
         if (cls === 'run' && typeof child.GetTextPr === 'function') {
           const dp = child.GetTextPr();
@@ -459,12 +1704,125 @@ ${numberingFormat ? `    // W-07 (M7 backlog, numbering pattern/start): the OWN 
         }
       } catch (e) { if (childFailure === null) childFailure = 'UNOBSERVABLE:child ' + j + ': ' + String((e && e.message) || e).slice(0, 80); }
     }
+    // GH #486 U2a (source-read from #486 U1-U1g's own LIVE engine probes -- NOT yet
+    // LIVE-confirmed through THIS driver read itself): a HYPERLINK-type field (w:fldSimple/
+    // w:fldChar) is never a 'hyperlink'-classed child at all -- the loop above structurally cannot
+    // see it, and hyperlink-remove.cjs's classify() needs one resolvable pre-dispatch, the SAME way
+    // the hyperlinks array above lets it resolve an ordinary <w:hyperlink>. Resolved by the field
+    // instruction's OWN content (ToString() starts with "HYPERLINK") -- never
+    // window.AscWord.fieldtype_HYPERLINK (measured NOT a number in a callCommand context) and
+    // never instanceof CFieldInstructionHYPERLINK (the SAME class of global-reachability gap).
+    // Paragraph.prototype.GetAllFields(false, arr) is the engine's OWN field enumeration (pushes
+    // BOTH a w:fldSimple's ParaField and a w:fldChar's CComplexField uniformly); each item's own
+    // .GetInstruction() gives the FieldInstructionBase this reads. kind:'simple' when the
+    // instruction carries no complex-field back-link (ParaField.prototype.GetInstruction() never
+    // calls SetComplexField on the instruction it synthesizes -- the engine's own RemoveHyperlink
+    // structurally cannot remove this shape, per #486 U1d's own LIVE-measured TypeError); kind:
+    // 'complex' when it does (CComplexField.prototype.private_UpdateInstruction links itself via
+    // SetComplexField when built) -- the write side needs this to route to the right removal
+    // mechanism. text is the field CONTAINER's own displayed content, read the SAME way as any
+    // other content item (ParaRun.prototype.GetText(oText) exists on the raw run objects the
+    // container's own GetElement(i) returns, source-confirmed; this concatenation itself is NOT
+    // the same call path any existing LIVE probe exercised, so a LIVE round must confirm it before
+    // this array is relied on for matchText-style disambiguation). el.Paragraph is the
+    // ApiParagraph's own public property to the raw internal Paragraph (its constructor:
+    // this.Paragraph=Paragraph) -- never obtained through GetElement/GetClassType.
+    const hyperlinkFields = [];
+    let hyperlinkFieldsFailure = null;
+    try {
+      const rawPara = el.Paragraph;
+      if (rawPara && typeof rawPara.GetAllFields === 'function') {
+        const fieldItems = [];
+        rawPara.GetAllFields(false, fieldItems);
+        for (let fi = 0; fi < fieldItems.length; fi += 1) {
+          const container = fieldItems[fi];
+          let instr = null;
+          try { instr = typeof container.GetInstruction === 'function' ? container.GetInstruction() : null; } catch (e) { instr = null; }
+          if (!instr) continue;
+          let code = null;
+          try { code = typeof instr.ToString === 'function' ? instr.ToString() : null; } catch (e) { code = null; }
+          if (typeof code !== 'string' || code.indexOf('HYPERLINK') !== 0) continue;
+          let complexField = null;
+          try { complexField = typeof instr.GetComplexField === 'function' ? instr.GetComplexField() : null; } catch (e) { complexField = null; }
+          let fieldHasNoteRef = false;
+          const fieldText = named('field-container-GetElement/GetText', () => {
+            let out = '';
+            const cnt = typeof container.GetElementsCount === 'function' ? container.GetElementsCount() : 0;
+            for (let ci = 0; ci < cnt; ci += 1) {
+              const el2 = container.GetElement(ci);
+              if (el2 && typeof el2.GetText === 'function') out += String(el2.GetText({ Text: '' }) || '');
+              // U2b: OOXML does not restrict a footnote/endnote
+              // reference run to sitting only inside <w:hyperlink> -- it is content like any other
+              // run, so it can equally sit inside a field's own content between fldChar
+              // separate/end (or inside fldSimple). The field container's own children walk the
+              // SAME DIRECT-style classification the ordinary-hyperlink loop above uses.
+              const fcls = el2 && typeof el2.GetClassType === 'function' ? el2.GetClassType() : null;
+              if (fcls === 'run' && typeof el2.GetTextPr === 'function') {
+                const fdp = el2.GetTextPr();
+                const fst = fdp && typeof fdp.GetStyle === 'function' ? fdp.GetStyle() : null;
+                const fsn = fst && typeof fst.GetName === 'function' ? String(fst.GetName()) : '';
+                if (fsn === 'footnote reference' || fsn === 'endnote reference') fieldHasNoteRef = true;
+              }
+            }
+            return out;
+          });
+          hyperlinkFields.push({ text: fieldText, kind: complexField ? 'complex' : 'simple', instructionCode: code, containsNoteRef: fieldHasNoteRef });
+        }
+      }
+    } catch (e) { hyperlinkFieldsFailure = 'UNOBSERVABLE:' + String((e && e.message) || e).slice(0, 80); }
     // GH #313 R2: this paragraph's own section index (value-based chain-walk, see sectionIndexOf
     // above) -- one call, el.GetSection(), its result used immediately, never stored and compared
     // against a separately-obtained section object.
     let sectionIndex;
     try { sectionIndex = typeof el.GetSection === 'function' ? sectionIndexOf(el.GetSection()) : 'UNOBSERVABLE:no-such-getter'; } catch (e) { sectionIndex = 'UNOBSERVABLE:' + String((e && e.message) || e).slice(0, 80); }
-    const runInfo = { runs, nonRunChildren, runsCoverText: runs.map(r => r.text).join('') === text, hyperlinks: childFailure !== null ? childFailure : hyperlinks, noteRefs: childFailure !== null ? childFailure : noteRefs, sectionIndex, ...(numbering ? { numbering${numberingFormat ? ': numbering.present === true ? { ...numbering, format: numFormat, abstractId: numAbstract } : numbering' : ''} } : {}) };
+    // GH #422 S1: the body-paragraph read gains the SAME inline type-tag array / field summary
+    // header/footer paragraphs already carry. PLAIN_PARAGRAPH_TYPES/inlineTypesOf/fieldSummaryOf
+    // are declared ABOVE the per-paragraph loop (own repro via vm, 2026-11-10, TWO distinct bugs
+    // on the way here): first a temporal-dead-zone ReferenceError (the consts were declared AFTER
+    // this call site, caught by inlineTypesOf's own try/catch into ['UNREAD']); then, after moving
+    // them earlier but still INSIDE the loop body, a scoping bug readCell's own pre-existing
+    // inlineTypesOf(e) call (table-cell read, below) exposed: a function declared inside a block
+    // relies on Annex-B legacy hoisting here (this script carries no 'use strict' of its own) --
+    // that binding is only created when the FunctionDeclaration statement itself EXECUTES, which
+    // never happens if the loop's very first paragraph-only-filter skips every iteration via continue
+    // (a document whose only top-level element is a TABLE, zero body paragraphs). The declarations
+    // now sit BEFORE the loop entirely, at the same top level readCell/tblFormatOf already use, so
+    // neither bug can recur. GH #397's own LIVE evidence showed inline: null here because this call
+    // was missing entirely, not because the engine itself lacks the data
+    // (docs/evidence/gh397-toc-fields-20261110, read via the product).
+    // GH #422 v16 (the review's own LIVE finding, a large doc with a footnote-reference
+    // paragraph: the SAME paragraph shape reads ['footnoteRef'] on a normal doc and ['UNREAD']
+    // on the large one -- size- or state-dependent, cause unknown). This is the ONE call site
+    // whose inline value read_text/read_formatting actually expose (attachTo()'s own h.inline,
+    // inventory.cjs) -- the diagnostic side-channel is surfaced ONLY here, not at inlineTypesOf's
+    // other call sites (readCell's table-cell paras, the table-cell Set-union, the drawing check),
+    // so none of THEIR output gains a field nothing downstream of them expects.
+    const inlineDiag = {};
+    let inline = inlineTypesOf(el, inlineDiag);
+    // GH #422 v17 (the review decision's own U-K3 finding + correction on a large-doc footnote-reference paragraph,
+    // the review's own LIVE measurement): the throw this large-doc shape produces happens INSIDE
+    // e.ToJSON(false, false) itself, atomically, for the WHOLE paragraph -- inlineTypesOf's own
+    // walk() never runs at all in that case (it only ever traverses an ALREADY-parsed JSON object
+    // and makes no further engine calls of its own, so there is no per-nested-element point inside
+    // walk() to harden against a null-Id throw; the engine's native serializer either returns a
+    // full JSON string or it does not). The ONLY independent, non-ToJSON signal this paragraph's
+    // own footnote/endnote reference is readable at all comes from the LIGHT path already computed
+    // above (noteRefs, from GetTextPr/GetStyle/GetName -- measured clean on this exact paragraph
+    // shape by the card's own U-K2 v2 probe, before AND after a rewrite elsewhere in the document).
+    // When the heavy path fails for this specific, well-understood reason, fall back to that light-
+    // path signal instead of reporting a bare ['UNREAD'] that reads, to a preservation comparator,
+    // as the paragraph's ENTIRE inline content having vanished -- inlineUnreadable (below) still
+    // names that the heavy path degraded, so no information is silently hidden, only recovered
+    // where a reliable independent source exists.
+    if (inlineDiag.stage === 'TOJSON' && (noteRefs.footnote > 0 || noteRefs.endnote > 0)) {
+      const fallback = [];
+      if (noteRefs.footnote > 0) fallback.push('footnoteRef');
+      if (noteRefs.endnote > 0) fallback.push('endnoteRef');
+      inline = fallback.sort();
+    }
+    const fieldsDiag = {};
+    const fields = fieldSummaryOf(el, fieldsDiag);
+    const runInfo = { runs, nonRunChildren, runsCoverText: runs.map(r => r.text).join('') === text, hyperlinks: childFailure !== null ? childFailure : hyperlinks, noteRefs: childFailure !== null ? childFailure : noteRefs, hyperlinkFields: hyperlinkFieldsFailure !== null ? hyperlinkFieldsFailure : hyperlinkFields, sectionIndex, engineInternalId, inline, ...(inlineDiag.stage ? { inlineUnreadable: inlineDiag.stage + ':' + inlineDiag.detail } : {}), fields, ...(fieldsDiag.stage ? { fieldsUnreadable: fieldsDiag.stage + ':' + fieldsDiag.detail } : {}), ...(numbering ? { numbering${numberingFormat ? ': numbering.present === true ? { ...numbering, format: numFormat, abstractId: numAbstract } : numbering' : ''} } : {}), ...(numberingUnreadable ? { numberingUnreadable } : {}) };
     // The lookup is its own failure domain (gbolv2/gbolv3 LIVE): doc.Search THROWS "this.Content[nPos].ConvertParaContentPosToRangePos is not a
     // function" while converting a hit INSIDE a paragraph whose hyperlink holds a bookmark (S3: bookmark inside the link text, S5: exactly on the
     // link range -- the stored file carries the link and the bookmark in both). It is a throw, not a non-unique hit. ONLY that paragraph is
@@ -497,12 +1855,31 @@ ${numberingFormat ? `    // W-07 (M7 backlog, numbering pattern/start): the OWN 
           }
           p = pr1 && typeof pr1.GetTextPr === 'function' ? pr1.GetTextPr() : null;
         } catch (_) { p = null; }
+        if (p) { propsVia = 'paragraph-text-range'; } else {
+          // GH #422 (LIVE-measured finding): a complex field's own marker characters
+          // (fldChar begin/instrText/separate/end) occupy coordinate positions
+          // the widening loop above counts against its d <= 2*n+2 budget, but they never show up
+          // in GetText() -- so on a complex-field paragraph the loop can spend its whole budget and
+          // still never find a window whose text equals the paragraph's own text. LAST RESORT ONLY,
+          // never a replacement for the loop above: RED CONTROL 2 (gh312-docx-substring-paragraph-
+          // props-read-vm.test.cjs) proves the WHOLE range (GetRange() with no arguments) also reads
+          // the paragraph MARK's own formatting, which can differ from the text's -- a real loss of
+          // precision this path accepts only because the loop above already gave up, and the
+          // alternative is props: null either way.
+          try {
+            const whole = typeof el.GetRange === 'function' ? el.GetRange() : null;
+            p = whole && typeof whole.GetTextPr === 'function' ? whole.GetTextPr() : null;
+          } catch (_) { p = null; }
+          if (p) propsVia = 'paragraph-whole-range-fallback';
+        }
         if (!p) { out.push({ text, props: null, ...runInfo }); continue; }
-        propsVia = 'paragraph-text-range';
       } else p = hits[0].GetTextPr();
       if (!p) { out.push({ text, props: null, ...runInfo }); continue; }
     }
-    const get = m => (typeof p[m] === 'function' ? p[m]() : undefined);
+    const get = ((hits && hits.length === 1) || propsVia === 'paragraph-text-range') ? runTextPrReader(p) : (m => (typeof p[m] === 'function' ? p[m]() : undefined));
+    // GH #416 U6b: the paragraph-level props read above takes the SAME one-ToJSON path as the run loop (runTextPrReader, GH #416 U3c) -- but ONLY on the two branches LIVE-proven equal (U6, 17469/17469 + 228/228 compared
+    // pairs, 0 differing, on a formatting-rich fixture with inherited formatting): the single Search hit's TextPr and the smallest GetRange(0, length + d) whose text is the paragraph text. The two other branches
+    // (the whole-paragraph-range fallback and the Search-threw paragraph range) were NOT walked by that measurement (0 visits): they STAY on the getters, unchanged.
     const props = { bold: get('GetBold'), italic: get('GetItalic'), underline: get('GetUnderline'),
       strike: get('GetStrikeout'), fontFamily: get('GetFontFamily'), fontSize: get('GetFontSize'), language: get('GetLanguage'),
       color: colorHex(get('GetColor')), highlight: get('GetHighlight'), vertAlign: get('GetVertAlign'),
@@ -648,6 +2025,216 @@ ${sl && sl.part === 'paragraphs' ? '  return { paragraphs: out, searchFailures, 
   // null) -- after a note write it is not, until the note command restores it (rich probes 2-3).
   // Each field is read on its own; an unreadable one is absent (unknown), never an empty list.
   const docInfo = {};
+  // GH #479 U2 v6 (a LIVE-measured finding + GO on the card's own comment thread): the SAME
+  // engine-native internal id (ApiParagraph.GetInternalId(), GH #469's own comment above) plus
+  // classType, captured for EVERY top-level element here, by POSITION ("index", a FRESH
+  // doc.GetElement(i) walk -- never reusing the per-paragraph loop above, which for a sliced
+  // 'paragraphs'-part read already returned early without reaching this point at all, and for a
+  // sliced 'document'-part read iterates ZERO times by construction (its own range starts at
+  // n), so it could never have produced the FULL list this field needs regardless). This is
+  // GH #271's own "merged sliced read equals the single-call read" invariant, honoured by never
+  // depending on the OTHER slice's own loop range -- this field is complete whenever it is
+  // present at all (non-sliced, or the 'document' part of a sliced read), absent only on a
+  // sliced 'paragraphs'-part read, which returns before this line. inventory.cjs's attachTo()
+  // attaches each HTML-projected block's own engineInternalId by a TEXT match against this
+  // file's per-paragraph array -- which can leave it null when a paragraph's own text does not
+  // match that array's text uniquely (measured case: a track-mode pending-deletion paragraph).
+  // This positional list lets locateChangeBlockByReviewedElement (inventory.cjs) fall back to
+  // POSITION instead, under its OWN, separately named guards (length/kind/classType) -- never
+  // assumed safe here; this is a read-only CAPTURE, nothing downstream of this file is changed
+  // by its mere presence. Read the SAME defensive, never-throwing way every other possibly-
+  // absent getter in this file already is: 'UNOBSERVABLE:no-such-getter' / null on absence,
+  // 'UNOBSERVABLE:<message>' on a throw -- never a guessed value.
+  const topLevelIds = [];
+  for (let ti = 0; ti < n; ti += 1) {
+    const tel = doc.GetElement(ti);
+    let tid;
+    try { tid = tel && typeof tel.GetInternalId === 'function' ? String(tel.GetInternalId()) : 'UNOBSERVABLE:no-such-getter'; } catch (e) { tid = 'UNOBSERVABLE:' + String((e && e.message) || e).slice(0, 80); }
+    let tcls;
+    try { tcls = tel && typeof tel.GetClassType === 'function' ? tel.GetClassType() : null; } catch (e) { tcls = null; }
+    topLevelIds.push({ index: ti, id: tid, classType: tcls });
+  }
+  docInfo.topLevelIds = topLevelIds;
+  // GH #479 U10 (a LIVE finding): a pending change inside a table cell names the CELL paragraph as its reviewed element, and a cell paragraph is not a
+  // top-level element, so topLevelIds can never place it. The ids of the paragraphs of every TOP-LEVEL table's cells are captured here, by table ordinal /
+  // row / column (the same ordinal the inventory's table blocks follow), so the locator can place such a change in its table by id. A nested table inside a
+  // cell is not walked (its changes stay unplaced, named). Read defensively: a failed walk leaves the field ABSENT (unread), never an empty list.
+  try {
+    const cellIds = [];
+    let tableOrdinal = 0;
+    let overflow = false;
+    for (let ti = 0; ti < n && !overflow; ti += 1) {
+      const tel = doc.GetElement(ti);
+      let tcls = null;
+      try { tcls = tel && typeof tel.GetClassType === 'function' ? tel.GetClassType() : null; } catch (e) { tcls = null; }
+      if (tcls !== 'table') continue;
+      const rowCount = tel.GetRowsCount();
+      for (let r = 0; r < rowCount && !overflow; r += 1) {
+        const row = tel.GetRow(r);
+        const cellCount = row.GetCellsCount();
+        for (let c = 0; c < cellCount && !overflow; c += 1) {
+          const content = row.GetCell(c).GetContent();
+          const k = content.GetElementsCount();
+          for (let j = 0; j < k; j += 1) {
+            const pel = content.GetElement(j);
+            let pid = null;
+            try { pid = pel && typeof pel.GetInternalId === 'function' ? String(pel.GetInternalId()) : null; } catch (e) { pid = null; }
+            if (pid !== null) cellIds.push({ tableIndex: tableOrdinal, row: r, col: c, id: pid });
+            if (cellIds.length > 5000) { overflow = true; break; }
+          }
+        }
+      }
+      tableOrdinal += 1;
+    }
+    if (!overflow) docInfo.tableCellIds = cellIds;
+  } catch (e) { /* unread: the field stays absent */ }
+  // GH #479 U10 v12: a pending change inside a DRAWING's text (a shape text box) names the shape's own paragraph as its reviewed element -- neither a top-level
+  // element nor a table cell. The ids of the paragraphs inside every top-level paragraph's SHAPE text are captured here, by the host paragraph's top-level
+  // index, so the locator can place such a change on its host paragraph by id. Only a 'shape' drawing carries text content: an image / chart is skipped (it
+  // has none), a shape whose content cannot be read leaves the whole field ABSENT (unread), never a partial list.
+  try {
+    const drawingIds = [];
+    let overflow = false;
+    for (let ti = 0; ti < n && !overflow; ti += 1) {
+      const hel = doc.GetElement(ti);
+      let hcls = null;
+      try { hcls = hel && typeof hel.GetClassType === 'function' ? hel.GetClassType() : null; } catch (e) { hcls = null; }
+      if (hcls !== 'paragraph' || typeof hel.GetAllDrawingObjects !== 'function') continue;
+      const objs = hel.GetAllDrawingObjects() || [];
+      for (let k = 0; k < objs.length && !overflow; k += 1) {
+        let dcls = null;
+        try { dcls = objs[k].GetClassType(); } catch (e) { dcls = null; }
+        if (dcls !== 'shape') continue;
+        // READ-REWRITES-STORED U7: GetDocContent() on a shape with NO text body CREATES the body and dirties the editor (LIVE, prod DS, 2026-11-23). The shape's own ToJSON (not dirtying) names it:
+        // only an explicit graphic.content === null skips the call (such a shape has no paragraph ids to list anyway); every other / unreadable value reads exactly as before.
+        let __noBody = false;
+        try { const __j = JSON.parse(objs[k].ToJSON(false, false)); const __g = __j && typeof __j === 'object' ? __j.graphic : null; __noBody = !!(__g && typeof __g === 'object' && Object.prototype.hasOwnProperty.call(__g, 'content') && __g.content === null); } catch (e) { __noBody = false; }
+        if (__noBody) continue;
+        const content = objs[k].GetDocContent();
+        const cn = content ? content.GetElementsCount() : 0;
+        for (let j = 0; j < cn; j += 1) {
+          const pel = content.GetElement(j);
+          let pid = null;
+          try { pid = pel && typeof pel.GetInternalId === 'function' ? String(pel.GetInternalId()) : null; } catch (e) { pid = null; }
+          if (pid !== null) drawingIds.push({ hostIndex: ti, id: pid });
+          if (drawingIds.length > 5000) { overflow = true; break; }
+        }
+      }
+    }
+    if (!overflow) docInfo.drawingContentIds = drawingIds;
+  } catch (e) { /* unread: the field stays absent */ }
+  // GH #479 U10.11: a pending change in a header / footer part or inside a BLOCK content control (a table of contents is one) names a paragraph that is neither a top-level
+  // element nor a table cell. The ids of every header / footer paragraph (by section / kind / variant) and of every block content control's paragraphs (by the control's
+  // top-level index) are captured so the locator can place such a change by id. Read defensively and separately: a failed walk leaves its OWN field ABSENT (unread).
+  try {
+    const partIds = [];
+    const secs = typeof doc.GetSections === 'function' ? (doc.GetSections() || []) : [];
+    for (let si = 0; si < secs.length && partIds.length <= 5000; si += 1) {
+      for (const kind of ['header', 'footer']) {
+        for (const v of ['default', 'even', 'title']) {
+          const part = kind === 'header' ? secs[si].GetHeader(v, false) : secs[si].GetFooter(v, false);
+          if (!part) continue;
+          const pn = part.GetElementsCount();
+          for (let j = 0; j < pn; j += 1) {
+            const pel = part.GetElement(j);
+            let pid = null;
+            try { pid = pel && typeof pel.GetInternalId === 'function' ? String(pel.GetInternalId()) : null; } catch (e) { pid = null; }
+            let pcls = null;
+            try { pcls = pel && typeof pel.GetClassType === 'function' ? String(pel.GetClassType()) : null; } catch (e) { pcls = null; }
+            if (pid !== null) partIds.push({ part: kind, section: si, variant: v, id: pid, cls: pcls });
+          }
+        }
+      }
+    }
+    if (partIds.length <= 5000) docInfo.partContentIds = partIds;
+  } catch (e) { /* unread: the field stays absent */ }
+  try {
+    const sdtIds = [];
+    for (let ti = 0; ti < n && sdtIds.length <= 5000; ti += 1) {
+      const sel = doc.GetElement(ti);
+      let scls = null;
+      try { scls = sel && typeof sel.GetClassType === 'function' ? sel.GetClassType() : null; } catch (e) { scls = null; }
+      if (scls !== 'blockLvlSdt' || typeof sel.GetContent !== 'function') continue;
+      const sc = sel.GetContent();
+      const sn = sc ? sc.GetElementsCount() : 0;
+      for (let j = 0; j < sn; j += 1) {
+        const pel = sc.GetElement(j);
+        let pid = null;
+        try { pid = pel && typeof pel.GetInternalId === 'function' ? String(pel.GetInternalId()) : null; } catch (e) { pid = null; }
+        if (pid !== null) sdtIds.push({ hostIndex: ti, id: pid });
+      }
+    }
+    if (sdtIds.length <= 5000) docInfo.sdtContentIds = sdtIds;
+  } catch (e) { /* unread: the field stays absent */ }
+  // GH #491 U2: the paragraphs INSIDE every BLOCK-level content control, with the control's own tag / alias / lock and the paragraph's own inline-type read (the SAME ToJSON-based inlineTypesOf the
+  // top-level paragraph read uses -- GH #491 U1 LIVE: the paragraph's ToJSON discriminates a field paragraph from a plain one inside a block control, the element classes do not). The top-level
+  // paragraph loop never enters a control's content, so these paragraphs had NO inline read and the rewrite refused them as field-state-unobservable. COMPLETE OR ABSENT: any throw, or more than
+  // 5000 entries, leaves the whole field absent (unread). A paragraph whose own ToJSON cannot be read carries ['UNREAD'] and its diag stage (named, never silently field-free).
+  try {
+    const sdtParas = [];
+    let sdtParasComplete = true;
+    for (let ti = 0; ti < n && sdtParasComplete; ti += 1) {
+      const sel = doc.GetElement(ti);
+      let scls = null;
+      try { scls = sel && typeof sel.GetClassType === 'function' ? sel.GetClassType() : null; } catch (e) { scls = null; }
+      if (scls !== 'blockLvlSdt' || typeof sel.GetContent !== 'function') continue;
+      const strOrNull = fn => { try { const v = typeof sel[fn] === 'function' ? sel[fn]() : null; return typeof v === 'string' ? v : null; } catch (e) { return null; } };
+      const meta = { tag: strOrNull('GetTag'), alias: strOrNull('GetAlias'), lock: strOrNull('GetLock') };
+      const sc = sel.GetContent();
+      const sn = sc ? sc.GetElementsCount() : 0;
+      for (let j = 0; j < sn; j += 1) {
+        const pel = sc.GetElement(j);
+        if (!pel || typeof pel.GetClassType !== 'function' || pel.GetClassType() !== 'paragraph') continue;
+        const pdiag = {};
+        const ptext = String(pel.GetText(textOpts) || '').replace(/[\\r\\n]+$/, '');
+        const pinline = inlineTypesOf(pel, pdiag);
+        // the property baseline the rewrite preserves the run formatting FROM (the SAME getters the top-level read uses): the text properties of the paragraph's own text range -- the SMALLEST
+        // GetRange(0, length + d) whose text IS the paragraph's text (the end is not assumed, the top-level fallback's own rule); none -> null (unread, named by the consumer)
+        let sprops = null;
+        try {
+          const n2 = typeof pel.GetElementsCount === 'function' ? pel.GetElementsCount() : 0;
+          let pr1 = null;
+          for (let dd = 0; dd <= 2 * n2 + 2 && !pr1 && typeof pel.GetRange === 'function'; dd += 1) {
+            try { const c2 = pel.GetRange(0, ptext.length + dd); if (c2 && String(c2.GetText(textOpts) || '') === ptext) pr1 = c2; } catch (e) { /* the next end */ }
+          }
+          const tp = pr1 && typeof pr1.GetTextPr === 'function' ? pr1.GetTextPr() : null;
+          if (tp) {
+            const g = function (m) { return typeof tp[m] === 'function' ? tp[m]() : undefined; };
+            sprops = { bold: g('GetBold'), italic: g('GetItalic'), underline: g('GetUnderline'), strike: g('GetStrikeout'), fontFamily: g('GetFontFamily'), fontSize: g('GetFontSize'), language: g('GetLanguage'), color: colorHex(g('GetColor')), highlight: g('GetHighlight'), vertAlign: g('GetVertAlign'), characterSpacing: g('GetSpacing') };
+          }
+        } catch (e) { sprops = null; }
+        sdtParas.push({ hostIndex: ti, index: j, tag: meta.tag, alias: meta.alias, lock: meta.lock, text: ptext, inline: pinline, props: sprops, inlineUnreadable: pdiag.stage ? pdiag.stage + (pdiag.detail ? ': ' + pdiag.detail : '') : null });
+        if (sdtParas.length > 5000) { sdtParasComplete = false; break; }
+      }
+    }
+    if (sdtParasComplete) docInfo.sdtParagraphs = sdtParas;
+  } catch (e) { /* unread: the field stays absent */ }
+  // GH #479 U10.10: a pending change inside a FOOTNOTE / ENDNOTE names one of the note's own paragraphs as its reviewed element. The id of every paragraph of every note (the first
+  // paragraph and its GetNext() chain), by kind and index in the note list, is captured so the locator can place such a change by id. COMPLETE OR ABSENT: a chain that cannot be
+  // walked to its end (a throwing GetNext, the guard bound) leaves the whole field ABSENT (unread) -- a partial id list would let an unread note paragraph look like "not in the note".
+  try {
+    const noteIds = [];
+    let complete = true;
+    for (const kind of ['footnote', 'endnote']) {
+      const firsts = (kind === 'footnote' ? doc.GetFootnotesFirstParagraphs() : doc.GetEndNotesFirstParagraphs()) || [];
+      for (let i = 0; i < firsts.length && complete; i += 1) {
+        let p = firsts[i];
+        let guard = 0;
+        while (p && complete) {
+          let pid = null;
+          try { pid = typeof p.GetInternalId === 'function' ? String(p.GetInternalId()) : null; } catch (e) { pid = null; }
+          if (pid === null) { complete = false; break; }
+          noteIds.push({ kind, index: i, id: pid });
+          if (noteIds.length > 5000 || guard >= 40) { complete = false; break; }
+          let next = null;
+          try { next = p.GetNext(); } catch (e) { complete = false; break; }
+          p = next;
+          guard += 1;
+        }
+      }
+    }
+    if (complete) docInfo.noteContentIds = noteIds;
+  } catch (e) { /* unread: the field stays absent */ }
   const noteText = p => String(p.GetText(textOpts) || '').replace(/^\\s+|[\\r\\n]+$/g, '');
   // per bookmark: ONE bookmark whose range cannot be read names ITS OWN call in ITS text, the other bookmarks stay readable (the whole list is absent only if the NAMES cannot be listed)
   try { docInfo.bookmarks = (doc.GetAllBookmarksNames() || []).map(name => { const r = named('GetBookmarkRange', () => doc.GetBookmarkRange(name)); return { name: String(name), text: typeof r === 'string' ? r : (r ? named('GetText', () => String(r.GetText(textOpts) || '')) : null) }; }); } catch (_) { /* unread */ }
@@ -698,6 +2285,32 @@ ${includeComments ? `  // GH #269b (opt-in: only a read_comments request pays fo
       return row;
     });
   } catch (_) { /* unread: GetAllComments is absent or threw -- the field stays absent (unknown), not an empty list */ }
+` : ''}${includeCoreProperties ? `  // GH #429 (opt-in: only set_core_properties/read_core_properties pay for it): docProps/core.xml
+  // through the PUBLIC doc.GetCore(), per field in its own guard (a failed/missing getter is NAMED
+  // 'UNOBSERVABLE:<reason>', never a guessed value). lastModifiedBy/modified are NEVER read through
+  // the getter here at all -- the U1 LIVE finding showed a fresh session's own GetLastModifiedBy/
+  // GetModified answer the FIXTURE's original metadata, not this document's actual saved state (the
+  // server stamps those two fields into the file at save/export time, and the editor's in-memory
+  // model never re-reads them on open) -- so both are hardcoded to a NAMED 'UNOBSERVABLE:stamped-by-
+  // server-at-save' marker, never the unreliable live value.
+  try {
+    const coreUnob = e => 'UNOBSERVABLE:' + String((e && e.message) || e).slice(0, 80);
+    const core = typeof doc.GetCore === 'function' ? doc.GetCore() : null;
+    if (core) {
+      const pickCore = (k, f) => { try { return f(); } catch (e) { return coreUnob(e); } };
+      docInfo.core = {
+        title: typeof core.GetTitle === 'function' ? pickCore('title', () => core.GetTitle()) : 'UNOBSERVABLE:no-GetTitle',
+        subject: typeof core.GetSubject === 'function' ? pickCore('subject', () => core.GetSubject()) : 'UNOBSERVABLE:no-GetSubject',
+        keywords: typeof core.GetKeywords === 'function' ? pickCore('keywords', () => core.GetKeywords()) : 'UNOBSERVABLE:no-GetKeywords',
+        creator: typeof core.GetCreator === 'function' ? pickCore('creator', () => core.GetCreator()) : 'UNOBSERVABLE:no-GetCreator',
+        created: typeof core.GetCreated === 'function' ? pickCore('created', () => core.GetCreated()) : 'UNOBSERVABLE:no-GetCreated',
+        lastModifiedBy: 'UNOBSERVABLE:stamped-by-server-at-save',
+        modified: 'UNOBSERVABLE:stamped-by-server-at-save',
+      };
+    } else {
+      docInfo.core = 'UNOBSERVABLE:no-GetCore';
+    }
+  } catch (_) { /* unread: the field stays absent (unknown) */ }
 ` : ''}  try { docInfo.inMainBody = doc.GetCurrentFootEndnote() === null; } catch (_) { /* unread */ }
   // Wave 4a (table family), needle-free, measured live 2026-09-24 (table probes 1-2): every table
   // through the public GetAllTables / GetRow / GetCell; per cell its content text (the editor ends
@@ -756,28 +2369,6 @@ ${includeComments ? `  // GH #269b (opt-in: only a read_comments request pays fo
       } catch (_) { /* format.tabsJson absent -- no ToJSON or an unparsable result, never a guessed value */ }
     }
     return format;
-  }
-  // GH #289 (LIVE probes 2-3, docs/evidence/gh289-*-hidden-content-20261021.json): a PAGE field reads as a run with EMPTY
-  // text and an image's run carries no text either, so the run classes alone call a paragraph "plain" -- a full
-  // replacement (header/footer, table cell) dropped the field / the image silently. The paragraph's public ToJSON()
-  // names them (pgNum, paraDrawing, image ...): every content type outside the plain set, sorted; a throwing /
-  // unparsable read -> ['UNREAD'] (the caller refuses).
-  const PLAIN_PARAGRAPH_TYPES = ['paragraph', 'paraPr', 'endRun', 'run', 'textPr'];
-  function inlineTypesOf(e) {
-    try {
-      const raw = e.ToJSON(false, false);
-      const o = typeof raw === 'string' ? JSON.parse(raw) : raw;
-      if (!o || typeof o !== 'object') return ['UNREAD'];
-      const seen = new Set();
-      const walk = (v, depth) => {
-        if (!v || typeof v !== 'object') return;
-        if (depth > 12) { seen.add('TOO_DEEP'); return; }
-        if (typeof v.type === 'string' && !PLAIN_PARAGRAPH_TYPES.includes(v.type)) seen.add(v.type);
-        for (const k of Object.keys(v)) walk(v[k], depth + 1);
-      };
-      walk(o, 0);
-      return [...seen].sort();
-    } catch (_) { return ['UNREAD']; }
   }
   // W04-6 (the LIVE catch): these three consts + tblFormatOf() MUST be declared BEFORE
   // the docInfo.tables = (...).map(...) call below -- that map runs SYNCHRONOUSLY and calls
@@ -844,6 +2435,66 @@ ${includeComments ? `  // GH #269b (opt-in: only a read_comments request pays fo
   // A throwing element is NAMED (tablesUnobservable) and the list stays absent -- never a silently narrowed list.
   // One table cell as the product reads it; depth 0 = a top-level table, a nested table is read one level deeper (at most NESTED_READ_DEPTH levels).
   const NESTED_READ_DEPTH = 3;
+  // GH #451 U2: the per-CELL formatting read. cell.ToJSON() (LIVE-measured on prod, GH #451 U1b) returns a JSON STRING whose ROOT is the cell property
+  // object { type:'tableCellPr', shd, tcBorders, tcMar } -- there is NO tcPr wrapper. tcBorders renames ONLY left/right to start/end (the SAME rename tblBorders
+  // has, BORDER_JSON_KEY above); tcMar keeps left/right. A missing sub-key is a successfully read ABSENT value (null); a missing/throwing/unparsable ToJSON
+  // is a NAMED UNOBSERVABLE for the whole cell, never a guessed empty format. The ToJSON walk is BOUNDED (CELL_FORMAT_BUDGET cells per read): a huge table
+  // reads its first cells and names the cap on the rest, never an unbounded walk.
+  // TRANSPORT (GH #451 U2, LIVE FAIL on prod /10): the cell format handed over as a NESTED OBJECT (borders -> edge -> color -> r/g/b, three-four levels under the cell) wipes the
+  // WHOLE surrounding callCommand result once a cell actually carries formatting (read_tables -> tables null) -- the SAME transport-escape class as nestedTablesJson and
+  // format.tabsJson above. It therefore leaves the page as a JSON STRING (cellFormatJson); inflateCellFormats (readLive -> richOutcome) turns it back into cell.cellFormat.
+  let cellFormatBudget = 400;
+  function cellFormatOf(cellObj) {
+    if (cellFormatBudget <= 0) return 'UNOBSERVABLE:cell-format-cap';
+    cellFormatBudget -= 1;
+    let pr;
+    try {
+      if (typeof cellObj.ToJSON !== 'function') return 'UNOBSERVABLE:no-such-getter';
+      const raw = cellObj.ToJSON();
+      pr = typeof raw === 'string' ? JSON.parse(raw) : raw;
+      if (!pr || typeof pr !== 'object') return 'UNOBSERVABLE:no-cell-pr';
+    } catch (e) { return 'UNOBSERVABLE:' + String((e && e.message) || e).slice(0, 80); }
+    const colorOf = c => (c && typeof c === 'object' ? { auto: c.auto, r: c.r, g: c.g, b: c.b } : null);
+    const borders = {};
+    for (const edge of BORDER_EDGES.slice(0, 4)) {
+      try { const b = pr.tcBorders && pr.tcBorders[BORDER_JSON_KEY[edge] || edge]; borders[edge] = b && typeof b === 'object' ? { value: b.value, sz: b.sz, color: colorOf(b.color) } : null; }
+      catch (e) { borders[edge] = 'UNOBSERVABLE:' + String((e && e.message) || e).slice(0, 80); }
+    }
+    let shading;
+    try { const s = pr.shd; shading = s && typeof s === 'object' ? { val: s.val, fill: colorOf(s.fill) } : null; } catch (e) { shading = 'UNOBSERVABLE:' + String((e && e.message) || e).slice(0, 80); }
+    const margins = {};
+    for (const edge of MARGIN_EDGES) {
+      try { const m = pr.tcMar && pr.tcMar[edge]; margins[edge] = m && typeof m === 'object' ? { type: m.type, w: m.w } : null; } catch (e) { margins[edge] = 'UNOBSERVABLE:' + String((e && e.message) || e).slice(0, 80); }
+    }
+    return { borders, shading, margins };
+  }
+  // GH #417 U4: the per-RUN character format of ONE table-cell paragraph -- the child runs through paragraph.GetElement(j) and each run's run.GetRange().GetTextPr() getters (the SAME getter
+  // path the body-run read above measured; probe: test/live/docx-gh417-u1-cell-text-format-technique-probe.live.cjs OBSERVE_BODY). Empty runs (the editor's leading empty run) carry no text and are
+  // skipped. Anything the read cannot see is NAMED, never guessed: a non-run child (hyperlink / field / bookmark ...) or more than 60 children -> an 'UNOBSERVABLE:<reason>' string instead of the list.
+  // Handed over as a JSON STRING (runsJson), the GH #317 / gnpq2 transport rule: an object ARRAY inside paraFormats can wipe the whole callCommand result; inflateParaRunsJson turns it back.
+  function paragraphRuns(p) {
+    try {
+      const n = p.GetElementsCount();
+      if (n > 60) return 'UNOBSERVABLE:too-many-children:' + n;
+      const runs = [];
+      for (let j = 0; j < n; j += 1) {
+        const ch = p.GetElement(j);
+        const cls = ch && typeof ch.GetClassType === 'function' ? ch.GetClassType() : null;
+        if (cls !== 'run') return 'UNOBSERVABLE:non-run-child:' + cls;
+        const text = String(ch.GetText(textOpts) || '');
+        if (text === '') continue;
+        const rp = ch.GetRange().GetTextPr();
+        const g = k => (rp && typeof rp[k] === 'function' ? rp[k]() : undefined);
+        const f = {};
+        for (const [key, gt] of [['bold', 'GetBold'], ['italic', 'GetItalic'], ['underline', 'GetUnderline'], ['strike', 'GetStrikeout']]) { const v = g(gt); if (typeof v === 'boolean') f[key] = v; }
+        const ff = g('GetFontFamily'); if (ff) f.fontFamily = String(ff);
+        const fs = g('GetFontSize'); if (fs !== undefined && fs !== null && Number.isFinite(Number(fs))) f.fontSize = Number(fs) / 2;
+        runs.push({ text, format: f });
+      }
+      return runs;
+    } catch (e) { return 'UNOBSERVABLE:run-read: ' + String((e && e.message) || e).slice(0, 80); }
+  }
+  ${includeTableDimensions ? TABLE_DIMENSIONS_READ_JS : ''}
   function readCell(cellObj, depth) {
       const content = cellObj.GetContent();
       const m = content.GetElementsCount();
@@ -858,11 +2509,11 @@ ${includeComments ? `  // GH #269b (opt-in: only a read_comments request pays fo
       // Wave 4d (merge/split probe 1): a merged cell keeps EACH source paragraph with its own runs
       // and alignment -- the per-paragraph text and format, read the same way as the first's
       const paraFormats = [];
-      for (let i = 0; i < m; i += 1) { const e = content.GetElement(i); if (e && e.GetClassType() === 'paragraph') paraFormats.push({ text: String(e.GetText(textOpts) || ''), format: paragraphFormat(e) }); }
+      for (let i = 0; i < m; i += 1) { const e = content.GetElement(i); if (e && e.GetClassType() === 'paragraph') { const pf = { text: String(e.GetText(textOpts) || ''), format: paragraphFormat(e) }; if (depth === 0) pf.runsJson = JSON.stringify(paragraphRuns(e)); paraFormats.push(pf); } }
       // GH #289: the non-plain content types of the cell's paragraphs (a field, an image ...), the union, sorted
       const inlineSet = new Set();
       for (let i = 0; i < m; i += 1) { const e = content.GetElement(i); if (e && e.GetClassType() === 'paragraph') for (const t of inlineTypesOf(e)) inlineSet.add(t); }
-      const info = { text: String(content.GetText(textOpts) || ''), paragraphs: m, simple, format, paraFormats, inline: [...inlineSet].sort() };
+      const info = { text: String(content.GetText(textOpts) || ''), paragraphs: m, simple, format, paraFormats, inline: [...inlineSet].sort(), cellFormatJson: JSON.stringify(cellFormatOf(cellObj)) };
       // nested tables of this cell (read_tables returns them bound to the holding cell); absent when the cell holds none. A throw here names itself on THIS cell only.
       try {
         const nested = [];
@@ -929,7 +2580,8 @@ ${includeComments ? `  // GH #269b (opt-in: only a read_comments request pays fo
       // before dispatch, exactly as it did for an unverified-build internal read.
       const gridRead = rd(${JSON.stringify(BRIDGE_CAPABILITIES.DOCX_TABLE_GRID_READ)}, { table: w.all });
       const gridCalc = gridRead && Array.isArray(gridRead.gridCalc) ? gridRead.gridCalc : null;
-      return { rows, gridCalc, format: tblFormatOf(t) };
+      // TRANSPORT (the cellFormatJson class): the dimensions are a deep object (rows -> cells -> width), so they leave the page as a JSON STRING; inflateTableDimensions (richOutcome) restores table.dimensions
+      return { rows, gridCalc, format: tblFormatOf(t)${includeTableDimensions ? ', dimensionsJson: JSON.stringify(tblDimensionsOf(t))' : ''} };
     });
   } catch (_) { /* unread */ }
 ${sl ? '  if (__next !== null) return { paragraphs: out, document: { tables: docInfo.tables }, searchFailures, next: __next, fp: __fp() };\n' : ''}  // W04-4 (MEASURED): the table-style NAME-to-id mapping a 'style' request needs BEFORE
@@ -951,6 +2603,8 @@ ${sl ? '  if (__next !== null) return { paragraphs: out, document: { tables: doc
   ${SHAPES_READ_CALL}
   // GH #323: the native charts -- the paragraph-level GetAllDrawingObjects() walk (class 'chart') + the chart's own ToJSON series projection (docx-charts-read.cjs).
   ${CHARTS_READ_CALL}
+  // GH #420: content controls (w:sdt) -- doc.GetAllContentControls() + the typed value-getter probes (docx-content-controls-read.cjs).
+  ${CONTENT_CONTROLS_READ_CALL}
   // Wave 5 (header/footer probes 1-2, 2026-09-25): the HTML projection shows NO header/footer text,
   // so every section is read through the public GetSections / GetHeader(v, false) /
   // GetFooter(v, false) -- false: a read never creates a part. Per section, per kind, per variant:
@@ -1033,6 +2687,57 @@ ${sl ? '  if (__next !== null) return { paragraphs: out, document: { tables: doc
       const v = rd(${JSON.stringify(BRIDGE_CAPABILITIES.DOCX_SECTION_VARIANT_STATE_READ)}, { section: index });
       return v && typeof v === 'object' && Object.keys(v).sort().join(',') === 'evenAndOdd,titlePage' && typeof v.titlePage === 'boolean' && typeof v.evenAndOdd === 'boolean' ? v : __eoB21Unavailable;
     };` : ''}
+    ${noteNumberingState ? `// GH #481 U2b: footnote/endnote numbering (numFmt/numStart/numRestart/pos, both kinds) has no
+    // public getter either (GH #412) -- read through the word /10 Bridge READ capability
+    // docx.notes.numbering.read/v1, PER SECTION (document-scope writes land as a per-section
+    // override on every section, GH #481 U1-U1d, so a per-section read proves a document-scope
+    // write's effect too). Any gate/capability/shape failure gives 'UNAVAILABLE:bridge-unavailable'
+    // for BOTH note kinds, never a guess; the family's own classify()/verifyPrimitive() refuse a
+    // named unobservable rather than claim a match.
+    // GH #481 U2c (LIVE finding, a disposable rev10c-candidate test instance): the per-
+    // section object literal below has NO try/catch of its own around this field -- every OTHER
+    // field in this same object (variant(), read1/readArr/readStr via pageSetupOf) already
+    // follows the file's own established convention (a call that may throw is caught AT ITS OWN
+    // call site, named, never left to abort the surrounding section/array read, see this file's
+    // header comment on 'named' above) -- this one call was the single exception. Wrapped now,
+    // defensively, for the SAME reason: whatever the live root cause of the observed absence
+    // turns out to be, a thrown exception from this ONE field can no longer propagate out of the
+    // section literal and silently discard sections -- it becomes a NAMED 'UNAVAILABLE:threw:...'
+    // instead, on both kinds, matching the gate/capability/shape-failure fallback's own shape.
+    const __eoGh481NoteNumUnavailable = { footnote: 'UNAVAILABLE:bridge-unavailable', endnote: 'UNAVAILABLE:bridge-unavailable' };
+    const noteNumbering = (sec, index) => {
+      try {
+        const v = rd(${JSON.stringify(BRIDGE_CAPABILITIES.DOCX_GH481_NOTES_NUMBERING_READ)}, { scope: 'section', sectionIndex: index });
+        return v && typeof v === 'object' && Object.keys(v).sort().join(',') === 'endnote,footnote' ? v : __eoGh481NoteNumUnavailable;
+      } catch (e) {
+        const msg = 'UNAVAILABLE:threw:' + String((e && e.message) || e).slice(0, 80);
+        return { footnote: msg, endnote: msg };
+      }
+    };` : ''}
+    ${documentProtectionState ? `// GH #428 B3: the document's own write-protection state has no public getter; it is read through the word /7
+    // Bridge READ capability docx.document.protection.read/v1, document-scoped (once, not per-section). ANY gate/
+    // capability/shape failure collapses the WHOLE field to a NAMED 'UNOBSERVABLE:<reason>' string, never a guessed
+    // "not protected" -- the adapter-level gate this feeds must tell "confirmed unprotected" apart from "could not
+    // confirm" (the SAME whole-field fallback trackChanges already uses below, not variant's per-flag one above).
+    docInfo.protection = (() => {
+      const r = __eoBridgeRead(${JSON.stringify(BRIDGE_CAPABILITIES.DOCUMENT_PROTECTION_READ.id)}, ${BRIDGE_CAPABILITIES.DOCUMENT_PROTECTION_READ.version}, ${JSON.stringify(DOCX_GH428_PROTECTION_BRIDGE_READ_RUNTIME_ENTRIES)}, {}, ${JSON.stringify(BRIDGE_CAPABILITIES.DOCUMENT_PROTECTION_READ.valueType)});
+      if (!r.ok) return 'UNOBSERVABLE:' + (r.reason || 'bridge-unavailable');
+      const v = r.value;
+      const editOk = v && (v.edit === null || ['comments', 'forms', 'readOnly', 'trackedChanges', 'unknown'].indexOf(v.edit) >= 0);
+      if (!v || typeof v !== 'object' || typeof v.present !== 'boolean' || !editOk
+        || !(v.enforcement === null || typeof v.enforcement === 'boolean') || !(v.rawEdit === null || typeof v.rawEdit === 'number')) return 'UNOBSERVABLE:shape-mismatch';
+      return { present: v.present, edit: v.edit, enforcement: v.enforcement, rawEdit: v.rawEdit };
+    })();` : `docInfo.protection = ${protectionUnavailable};`}
+    ${noteNumberingState ? `// GH #481 U2b: the document-level numbering sample (Get{Footnote,Endnote}Pr()), read ONCE --
+    // document-scoped, not per-section (the per-section read above already proves a document-scope
+    // write's effect on every section; this is the DIRECT document-level sample, for the cases
+    // STORED_CHECKS named NOT_APPLICABLE:no-document-sourced-section in the U1 evidence).
+    docInfo.noteNumberingDocument = (() => {
+      try {
+        const v = rd(${JSON.stringify(BRIDGE_CAPABILITIES.DOCX_GH481_NOTES_NUMBERING_READ)}, { scope: 'document' });
+        return v && typeof v === 'object' && Object.keys(v).sort().join(',') === 'endnote,footnote' ? v : 'UNAVAILABLE:bridge-unavailable';
+      } catch (e) { return 'UNAVAILABLE:threw:' + String((e && e.message) || e).slice(0, 80); }
+    })();` : `docInfo.noteNumberingDocument = ${noteNumUnavailable};`}
     // M5 gate 6: the document's DEFAULT text properties (public ApiDocument.GetDefaultTextPr) -- the run
     // properties a full replacement falls back to. Absent / throwing / non-scalar -> null (unread); the
     // header/footer family then refuses every EXISTING-part replacement before dispatch.
@@ -1042,6 +2747,129 @@ ${sl ? '  if (__next !== null) return { paragraphs: out, document: { tables: doc
       const fz = dt && typeof dt.GetFontSize === 'function' ? dt.GetFontSize() : undefined;
       docInfo.defaultText = typeof ff === 'string' && typeof fz === 'number' ? { fontFamily: ff, fontSize: fz } : null;
     } catch (_) { docInfo.defaultText = null; }
+    // GH #418: document-level tracked-changes state (public ApiDocument.IsTrackRevisions /
+    // GetReviewReport), read BEFORE any dispatch -- the text-selector write families refuse a
+    // write on a document carrying ANY tracked change (global track mode on, or an existing
+    // review-report entry of any Type/author) without ever reaching a mutating call.
+    // pendingRevisionCount counts EVERY entry, every Type (TextAdd/TextRem/TextPr/ParaPr/...),
+    // every author -- format-tracking counts too (U1 decision: the v1 gate is document-wide, not
+    // paragraph-scoped). textChanges carries only the TextAdd/TextRem entries (author + the
+    // exact Value string) -- the two types read_text's own revision-exclusion needs. A failure at
+    // any point leaves the WHOLE field 'UNOBSERVABLE:<reason>' (never a guessed zero or false): the
+    // write-side gate treats an unobservable state as a refusal too (fail-closed), never a pass.
+    try {
+      const trackModeOn = typeof doc.IsTrackRevisions === 'function' ? doc.IsTrackRevisions() : null;
+      if (typeof trackModeOn !== 'boolean') throw new Error('IsTrackRevisions did not return a boolean');
+      const raw = doc.GetReviewReport();
+      const json = raw && typeof raw.ToJSON === 'function' ? raw.ToJSON() : null;
+      const report = json ? JSON.parse(json) : null;
+      if (!report || typeof report !== 'object') throw new Error('GetReviewReport().ToJSON() did not return an object');
+      // GH #469 (Track Changes 2/10): every entry, every Type (TextAdd/TextRem/TextPr/ParaPr/...),
+      // never just the two text-bearing ones -- allChanges carries them ALL, with the two
+      // additional fields a LIVE run confirmed the sanitized GetReviewReport().ToJSON() entry
+      // exposes: Date and ReviewedElement. Each is already JSON-safe (it crossed the
+      // .ToJSON()/JSON.parse() boundary, never a live engine reference the way the RAW
+      // asc_GetTrackRevisionsReportByAuthors() path would be) -- safePrimitive is a defensive
+      // SECOND check anyway, same discipline as every other field in this file: never let an
+      // unexpected shape become a silently-wrong value. authorSeq is this entry's own 0-based
+      // position within ITS AUTHOR's report[author] array -- the ONLY ordering axis measured
+      // stable across a reopen and a later edit (the per-author order and set were unchanged);
+      // the CROSS-author order was never measured, so read-tools.cjs's derived-identifier
+      // sequence number is scoped to (author, paragraph), not to this array's own flat position.
+      const safePrimitive = v => (v === null || typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean' ? v : (v === undefined ? null : 'UNOBSERVABLE:non-primitive'));
+      let pendingRevisionCount = 0;
+      const textAdd = [];
+      const textRem = [];
+      const allChanges = [];
+      for (const author of Object.keys(report)) {
+        const changes = Array.isArray(report[author]) ? report[author] : [];
+        changes.forEach((ch, authorSeq) => {
+          pendingRevisionCount += 1;
+          // GH #418 fix (a LIVE finding off GH #479 U6): reviewedElement is
+          // additive here -- the SAME field allChanges below already carries for this exact
+          // ch, never re-derived. inventory.cjs's own revisionInfoOf() uses it to bind a
+          // deletion/insertion to the ONE paragraph it actually belongs to, instead of matching
+          // by text value alone across the whole document (see that function's own header
+          // comment for the read-side bug this closes).
+          if (ch && ch.Type === 'TextAdd') textAdd.push({ author: String(author), text: String(ch.Value || ''), reviewedElement: safePrimitive(ch.ReviewedElement) });
+          else if (ch && ch.Type === 'TextRem') textRem.push({ author: String(author), text: String(ch.Value || ''), reviewedElement: safePrimitive(ch.ReviewedElement) });
+          allChanges.push({
+            author: String(author),
+            type: ch && ch.Type !== undefined ? String(ch.Type) : 'UNOBSERVABLE:no-type',
+            value: ch ? String(ch.Value || '') : '',
+            date: ch ? safePrimitive(ch.Date) : null,
+            reviewedElement: ch ? safePrimitive(ch.ReviewedElement) : null,
+            authorSeq,
+          });
+        });
+      }
+      docInfo.trackChanges = { trackModeOn, pendingRevisionCount, textChanges: { TextAdd: textAdd, TextRem: textRem }, allChanges };
+    } catch (e) { docInfo.trackChanges = 'UNOBSERVABLE:trackChanges: ' + String((e && e.message) || e).slice(0, 80); }
+    // GH #422 S1 TOC detection (the card's own U3 instruction, points 1-2, from its own U2a LIVE
+    // round): the card's own measurement found the one block-level SDT's PUBLIC getter surface
+    // (GetTag/GetAlias) empty, with the docPartGallery marker only in the engine's internally
+    // stored sdtPr -- NOT reachable that way. The order here: (1) try each content control's own
+    // ToJSON() for a docPartObj/docPartGallery key anywhere in its tree; (2) if none expose it,
+    // docInfo.toc stays null (NEM-MERT: unconfirmed, never inferred from a 'PAGEREF _Toc...' text
+    // pattern -- the card's own explicit prohibition, since a hand-typed PAGEREF can carry a
+    // _Toc-named bookmark too). CONFIRMED (GH #422 v10, U4 LIVE PASS 6/6): ToJSON() DOES surface
+    // the marker for a real TOC's SDT -- a real refresh (R3) and a real toc-not-identifiable
+    // refusal on a TOC-less document (R4) both landed through this exact walk on a production DS.
+    docInfo.toc = (() => {
+      try {
+        const ccs = typeof doc.GetAllContentControls === 'function' ? (doc.GetAllContentControls() || []) : null;
+        if (!Array.isArray(ccs)) return null;
+        for (let i = 0; i < ccs.length; i += 1) {
+          const cc = ccs[i];
+          try {
+            if (typeof cc.ToJSON !== 'function') continue;
+            const raw = cc.ToJSON(false, false);
+            const o = typeof raw === 'string' ? JSON.parse(raw) : raw;
+            if (!o || typeof o !== 'object') continue;
+            // docPartGallery is typically NESTED inside docPartObj (the OOXML shape:
+            // <w:docPartObj><w:docPartGallery w:val="..."/></w:docPartObj>) -- the walk never stops
+            // early on finding docPartObj, so it keeps descending and can still pick up a
+            // docPartGallery value further down the SAME branch.
+            let gallery = null;
+            let foundGallery = false;
+            let foundObj = false;
+            const walk = (v, depth) => {
+              if (!v || typeof v !== 'object' || depth > 12) return;
+              if (!foundGallery && Object.prototype.hasOwnProperty.call(v, 'docPartGallery')) {
+                foundGallery = true;
+                gallery = typeof v.docPartGallery === 'string' ? v.docPartGallery : null;
+              }
+              if (Object.prototype.hasOwnProperty.call(v, 'docPartObj')) foundObj = true;
+              for (const k of Object.keys(v)) walk(v[k], depth + 1);
+            };
+            walk(o, 0);
+            if (foundGallery || foundObj) {
+              // GH #422 v6 (the card's own U4 LIVE review, point 3): the TOC's own rendered entry
+              // texts, read through the SAME GetContent() -> paragraph-element walk the card's
+              // own U2a LIVE probe already used -- this is what lets a write-verification compare
+              // whether the TOC now reflects the current headings without re-parsing stored XML.
+              // null (never an empty array) when GetContent()/the element walk itself is
+              // unavailable or throws -- unconfirmed, not confirmed empty.
+              let entryTexts = null;
+              try {
+                const content = typeof cc.GetContent === 'function' ? cc.GetContent() : null;
+                if (content && typeof content.GetElementsCount === 'function') {
+                  entryTexts = [];
+                  for (let k = 0; k < content.GetElementsCount(); k += 1) {
+                    const inner = content.GetElement(k);
+                    if (inner && typeof inner.GetClassType === 'function' && inner.GetClassType() === 'paragraph' && typeof inner.GetText === 'function') {
+                      entryTexts.push(String(inner.GetText({ Numbering: false }) || ''));
+                    }
+                  }
+                }
+              } catch (_) { entryTexts = null; }
+              return { present: true, index: i, gallery, entryTexts };
+            }
+          } catch (_) { /* this control's ToJSON unread -- try the next one */ }
+        }
+        return null;
+      } catch (_) { return null; }
+    })();
     // W11: page-setup, PUBLIC getters only, confirmed live (docx-w11-1a-section-
     // reflection-probe.live.cjs / docx-w11-1b-section-write-probe.live.cjs). EACH getter
     // in its own try, same pattern as flag() above: a missing or throwing getter sets ONLY that
@@ -1086,7 +2914,12 @@ ${sl ? '  if (__next !== null) return { paragraphs: out, document: { tables: doc
       },
       columnsCount: read1(sec, 'GetColumnsCount'),
       columnsSpaces: readArr(sec, 'GetColumnsSpaces'),
+      // GH #466 U1-G12 (LIVE, u466g12-probe-live.json): GetColumnsWidths reads the written widths of an UNEQUAL layout (it is DERIVED from size / margins for an equal one -- the stored <w:cols> is the verdict)
+      columnsWidths: readArr(sec, 'GetColumnsWidths'),
       startPageNumber: read1(sec, 'GetStartPageNumber'),
+      // GH #464 U1c-b: the header / footer distance (twips; LIVE-measured, GH #464 U1c-a: ApiSection.Get/SetHeaderDistance + Get/SetFooterDistance exist, the getter equals the stored w:pgMar)
+      headerDistance: read1(sec, 'GetHeaderDistance'),
+      footerDistance: read1(sec, 'GetFooterDistance'),
       type: readStr(sec, 'GetType'),
     });
     const sectionsArr = doc.GetSections() || [];
@@ -1102,7 +2935,7 @@ ${sl ? '  if (__next !== null) return { paragraphs: out, document: { tables: doc
     // (test/live/docx-gh313-section-identity-probe.live.cjs) before the walk (or any replacement)
     // is reinstated.
     docInfo.sections = sectionsArr.map((sec, index) => {
-      const one = { index, header: {}, footer: {}, ${variantFields}, ...pageSetupOf(sec) };
+      const one = { index, header: {}, footer: {}, ${variantFields}, ${noteNumberingField}, ...pageSetupOf(sec) };
       for (const v of ['default', 'even', 'title']) { one.header[v] = partOf(sec.GetHeader(v, false)); one.footer[v] = partOf(sec.GetFooter(v, false)); }
       return one;
     });
@@ -1166,7 +2999,7 @@ ${sl ? '  if (__next !== null) return { paragraphs: out, document: { tables: doc
       } catch (_) { tj = null; tjReadFailed = true; }
       if (tjReadFailed) {
         const u = 'UNOBSERVABLE:no-readable-ToJSON';
-        return { name, identity: null, text: { bold: u, size: u, color: u, italic: u, underline: u, strike: u, fontFamily: u, language: u }, paragraph: { align: u, indentLeft: u, spacingAfter: u, spacingBefore: u, indentRight: u, indentFirstLine: u, keepNext: u, keepLines: u, pageBreakBefore: u } };
+        return { name, identity: null, text: { bold: u, size: u, color: u, italic: u, underline: u, strike: u, fontFamily: u, language: u }, paragraph: { align: u, indentLeft: u, spacingAfter: u, spacingBefore: u, indentRight: u, indentFirstLine: u, keepNext: u, keepLines: u, pageBreakBefore: u, lineSpacing: u, lineSpacingRule: u, lineHeight: u } };
       }
       const identity = { name: typeof tj.name === 'string' ? tj.name : null,
         basedOn: tj.basedOn === undefined ? null : tj.basedOn,
@@ -1199,9 +3032,17 @@ ${sl ? '  if (__next !== null) return { paragraphs: out, document: { tables: doc
       // itself silently drops an unrecognized string (measured: no rPr.lang key at all), so
       // 'inherited' and 'never written' are indistinguishable here, exactly as intended.
       const language = !rPr ? 'inherited' : (!('lang' in rPr) ? 'inherited' : (rPr.lang && typeof rPr.lang === 'object' && typeof rPr.lang.val === 'string' ? rPr.lang.val : 'UNOBSERVABLE:non-string-lang-val'));
+      // GH #466 U1-G10 (LIVE, u466g10-probe-live.json): a style's ToJSON pPr.spacing carries { line, lineRule } (twentieths of a point; lineRule auto | exact | atLeast). The ParaPr getters THROW on a style, so this is the in-session
+      // observation only -- the verdict of a modify_style line spacing is the SAVED styles.xml. A multiple (auto) and a height (exact / atLeast) are exclusive; the other reads 'inherited'.
+      const lineOf = (o) => {
+        if (!o || !('line' in o)) return { lineSpacing: 'inherited', lineSpacingRule: 'inherited', lineHeight: 'inherited' };
+        if (typeof o.line !== 'number' || !Number.isFinite(o.line)) return { lineSpacing: 'UNOBSERVABLE:non-numeric-spacing-line', lineSpacingRule: 'UNOBSERVABLE:non-numeric-spacing-line', lineHeight: 'UNOBSERVABLE:non-numeric-spacing-line' };
+        const rule = typeof o.lineRule === 'string' ? o.lineRule : 'auto';
+        return rule === 'exact' || rule === 'atLeast' ? { lineSpacing: 'inherited', lineSpacingRule: rule, lineHeight: o.line / 20 } : { lineSpacing: o.line / 240, lineSpacingRule: rule, lineHeight: 'inherited' };
+      };
       const more = { text: { italic: flag(rPr, 'i'), underline: flag(rPr, 'u'), strike: flag(rPr, 'strike'), fontFamily, language },
         paragraph: { spacingBefore: twipsPt(spacing, 'before', 'non-numeric-spacing-before'), indentRight: twipsPt(ind, 'right', 'non-numeric-ind-right'),
-          indentFirstLine: twipsPt(ind, 'firstLine', 'non-numeric-ind-first-line'), keepNext: flag(pPr, 'keepNext'), keepLines: flag(pPr, 'keepLines'), pageBreakBefore: flag(pPr, 'pageBreakBefore') } };
+          indentFirstLine: twipsPt(ind, 'firstLine', 'non-numeric-ind-first-line'), keepNext: flag(pPr, 'keepNext'), keepLines: flag(pPr, 'keepLines'), pageBreakBefore: flag(pPr, 'pageBreakBefore'), ...lineOf(spacing) } };
       return {
         name, identity,
         text: { bold, size, color, ...more.text },
@@ -1306,10 +3147,67 @@ function inflateTabsJson(document) {
   return document;
 }
 
+/**
+ * inflateCellFormats(document) -> the same document with every cell's `cellFormatJson` string turned back into `cell.cellFormat` (the page hands it over as a string, see
+ * readCell), at every depth (top-level cells AND the cells of tables already inflated into cell.nestedTables); an unparseable string is NAMED, never dropped.
+ */
+function inflateCellFormats(document) {
+  const walkTables = tables => {
+    for (const t of (Array.isArray(tables) ? tables : [])) {
+      for (const row of (t && Array.isArray(t.rows) ? t.rows : [])) {
+        for (const c of (Array.isArray(row) ? row : [])) {
+          if (!c) continue;
+          if (typeof c.cellFormatJson === 'string') {
+            try { c.cellFormat = JSON.parse(c.cellFormatJson); } catch (e) { c.cellFormat = `UNOBSERVABLE:cell-format-json: ${String((e && e.message) || e).slice(0, 80)}`; }
+            delete c.cellFormatJson;
+          }
+          if (Array.isArray(c.nestedTables)) walkTables(c.nestedTables);
+        }
+      }
+    }
+  };
+  if (document && Array.isArray(document.tables)) walkTables(document.tables);
+  return document;
+}
+
+/**
+ * inflateParaRunsJson(document) -> the same document with every top-level table-cell paragraph's `runsJson` string (GH #417 U4: the per-run character format, handed over as a string for the
+ * transport reason named in readCell) turned back into `paraFormats[i].runs` ([{ text, format }] | an 'UNOBSERVABLE:<reason>' string); an unparseable string is NAMED, never dropped.
+ */
+function inflateParaRunsJson(document) {
+  if (!document || !Array.isArray(document.tables)) return document;
+  for (const t of document.tables) {
+    for (const row of (t && Array.isArray(t.rows) ? t.rows : [])) {
+      for (const c of (Array.isArray(row) ? row : [])) {
+        for (const pf of (c && Array.isArray(c.paraFormats) ? c.paraFormats : [])) {
+          if (!pf || typeof pf.runsJson !== 'string') continue;
+          try { pf.runs = JSON.parse(pf.runsJson); } catch (e) { pf.runs = `UNOBSERVABLE:runs-json: ${String((e && e.message) || e).slice(0, 80)}`; }
+          delete pf.runsJson;
+        }
+      }
+    }
+  }
+  return document;
+}
+
+/**
+ * inflateTableDimensions(document) -> the same document with every top-level table's `dimensionsJson` string turned back into `table.dimensions` (GH #450 U2; the page hands it over as
+ * a string, see the table read, for the same transport reason as cellFormatJson); an unparseable string is NAMED, never dropped.
+ */
+function inflateTableDimensions(document) {
+  for (const t of (document && Array.isArray(document.tables) ? document.tables : [])) {
+    if (t && typeof t.dimensionsJson === 'string') {
+      try { t.dimensions = JSON.parse(t.dimensionsJson); } catch (e) { t.dimensions = `UNOBSERVABLE:dimensions-json: ${String((e && e.message) || e).slice(0, 80)}`; }
+      delete t.dimensionsJson;
+    }
+  }
+  return document;
+}
+
 function richOutcome(props) {
   const r = props && props.ok ? props.result : null;
   const paragraphs = r && Array.isArray(r.paragraphs) ? r.paragraphs : null;
-  const document = r && r.document && typeof r.document === 'object' ? inflateTabsJson(inflateNestedTables(r.document)) : null;
+  const document = r && r.document && typeof r.document === 'object' ? inflateTableDimensions(inflateParaRunsJson(inflateTabsJson(inflateCellFormats(inflateNestedTables(r.document))))) : null;
   const clip = x => String(x).slice(0, 160);
   let richUnobservable;
   if (!props || !props.ok) richUnobservable = `UNOBSERVABLE:property-query-call: ${clip((props && (props.error || props.outcome)) || 'no result')}`;
@@ -1442,7 +3340,7 @@ try {
     } catch (_) { tj = null; tjReadFailed = true; }
     if (tjReadFailed) {
       const u = 'UNOBSERVABLE:no-readable-ToJSON';
-      return { name, identity: null, text: { bold: u, size: u, color: u, italic: u, underline: u, strike: u, fontFamily: u, language: u }, paragraph: { align: u, indentLeft: u, spacingAfter: u, spacingBefore: u, indentRight: u, indentFirstLine: u, keepNext: u, keepLines: u, pageBreakBefore: u } };
+      return { name, identity: null, text: { bold: u, size: u, color: u, italic: u, underline: u, strike: u, fontFamily: u, language: u }, paragraph: { align: u, indentLeft: u, spacingAfter: u, spacingBefore: u, indentRight: u, indentFirstLine: u, keepNext: u, keepLines: u, pageBreakBefore: u, lineSpacing: u, lineSpacingRule: u, lineHeight: u } };
     }
     const identity = { name: typeof tj.name === 'string' ? tj.name : null,
       basedOn: tj.basedOn === undefined ? null : tj.basedOn,
@@ -1470,9 +3368,16 @@ try {
     const fontFamily = !rPr ? 'inherited' : (!fonts || !('ascii' in fonts) ? 'inherited' : (typeof fonts.ascii === 'string' ? fonts.ascii : 'UNOBSERVABLE:non-string-font'));
     // GH #324: see PROPERTY_QUERY's styleOf -- the SAME rPr.lang.val read
     const language = !rPr ? 'inherited' : (!('lang' in rPr) ? 'inherited' : (rPr.lang && typeof rPr.lang === 'object' && typeof rPr.lang.val === 'string' ? rPr.lang.val : 'UNOBSERVABLE:non-string-lang-val'));
+    // GH #466 U1-G10: the SAME lineOf as PROPERTY_QUERY's styleOf (a style's ToJSON pPr.spacing { line, lineRule }; the ParaPr getters throw on a style)
+    const lineOf = (o) => {
+      if (!o || !('line' in o)) return { lineSpacing: 'inherited', lineSpacingRule: 'inherited', lineHeight: 'inherited' };
+      if (typeof o.line !== 'number' || !Number.isFinite(o.line)) return { lineSpacing: 'UNOBSERVABLE:non-numeric-spacing-line', lineSpacingRule: 'UNOBSERVABLE:non-numeric-spacing-line', lineHeight: 'UNOBSERVABLE:non-numeric-spacing-line' };
+      const rule = typeof o.lineRule === 'string' ? o.lineRule : 'auto';
+      return rule === 'exact' || rule === 'atLeast' ? { lineSpacing: 'inherited', lineSpacingRule: rule, lineHeight: o.line / 20 } : { lineSpacing: o.line / 240, lineSpacingRule: rule, lineHeight: 'inherited' };
+    };
     const more = { text: { italic: flag(rPr, 'i'), underline: flag(rPr, 'u'), strike: flag(rPr, 'strike'), fontFamily, language },
       paragraph: { spacingBefore: twipsPt(spacing, 'before', 'non-numeric-spacing-before'), indentRight: twipsPt(ind, 'right', 'non-numeric-ind-right'),
-        indentFirstLine: twipsPt(ind, 'firstLine', 'non-numeric-ind-first-line'), keepNext: flag(pPr, 'keepNext'), keepLines: flag(pPr, 'keepLines'), pageBreakBefore: flag(pPr, 'pageBreakBefore') } };
+        indentFirstLine: twipsPt(ind, 'firstLine', 'non-numeric-ind-first-line'), keepNext: flag(pPr, 'keepNext'), keepLines: flag(pPr, 'keepLines'), pageBreakBefore: flag(pPr, 'pageBreakBefore'), ...lineOf(spacing) } };
     return { name, identity, text: { bold, size, color, ...more.text }, paragraph: { align, indentLeft, spacingAfter, ...more.paragraph } };
   };
   const names = ${JSON.stringify(names)};
@@ -1506,12 +3411,44 @@ try {
  */
 const DOCX_SAVE_BOUNDS = Object.freeze({ forceSaveAckTimeoutMs: 120000, forceSaveConfirmTimeoutMs: 30000, closeAckTimeoutMs: 30000 });
 
+/**
+ * GH #474 v2 review fix (prod LIVE run): `browser.close()` has no
+ * bound of its own. A renderer wedged by an uncaught page-side exception during dispatch (the
+ * same LIVE run's own TypeError in `getUserColorById`) can leave `browser.close()`'s CDP
+ * handshake pending FOREVER -- node never exits even after `process.exitCode` is set (the live
+ * run: node + headless chrome still running 1h40m later, killed by hand). 30 s, matching this
+ * file's own `closeAckTimeoutMs` neighbour above.
+ */
+const BROWSER_CLOSE_TIMEOUT_MS = 30000;
+
 function createEuroOfficeDocxDriver({ url, user, pass, loadPlaywright, timeoutMs = 60000, pollMs = 100, commandTimeoutMs = 15000,
+  // GH #431 U3 (ported from xlsx-driver.cjs's own original fix, 700c4dc1 -- the review decision #3): the
+  // open() wait's FIRST attempt on the exact no-ds-event failure (config-host.cjs's own
+  // NO_DS_EVENT_PATTERN, via runOpenWithShortRetry) is bounded short rather than the full timeoutMs -- measured
+  // live on this card (a reopen 5s after a save fails with no-ds-event the whole 60s window; the SAME
+  // reopen at 15s is 10/10 clean), the close-transition race this guards against (a prior editor
+  // session's close racing a new product open) resolves well within that margin. The RETRY always gets the
+  // full timeoutMs (never shortened), so a genuinely slow large-document open is not newly broken. Safe to
+  // retry at all ONLY because nothing has been dispatched to the DS yet at this point in open() -- the same
+  // precondition xlsx-driver.cjs's own comment names.
+  shortOpenMs = 15000,
   closeAckTimeoutMs = DOCX_SAVE_BOUNDS.closeAckTimeoutMs, forceSaveAckTimeoutMs = DOCX_SAVE_BOUNDS.forceSaveAckTimeoutMs,
   forceSaveConfirmTimeoutMs = DOCX_SAVE_BOUNDS.forceSaveConfirmTimeoutMs,
   // M11.2: the editor-config source (config-source.cjs). The PRODUCT passes the broker source and NO user/pass;
   // absent = the legacy Basic-auth source built from url/user/pass (test/harness only)
-  configSource = null }) {
+  configSource = null,
+  // GH #431 U2: attaches the three new page-level listeners (console/pageerror/requestfailed) an open() call
+  // builds its OPEN_FAILED `diagnostics` from. Default ON; the LIVE A/B overhead measurement (the review
+  // decision #4) constructs a SECOND driver with this `false` on the SAME file, never a runtime env toggle inside open().
+  diagnosticsEnabled = true,
+  // GH #480 U4b kor2 (review point 4): the SAME broker package source
+  // read-tools.cjs's corePropertiesSource already uses (read_tracked_changes' own stableKey
+  // derivation, and docx-write-tools.cjs's countDocxPrewriteCensusWithPackage) -- never shared,
+  // just the SAME source, called a SECOND time for this own purpose. Absent = the legacy
+  // document.url fetch below (test/harness paths that never had a broker to begin with); readPackage()
+  // below prefers it the moment it is present, since the document.url path has never been LIVE-proven.
+  corePropertiesSource = null,
+  }) {
   const source = resolveConfigSource({ configSource, url, user, pass });
   const state = { browser: null, page: null, frame: null, host: null, config: null, runtimeId: null, cacheKey: null, runtimeRefusal: null, saveAck: null, mutated: false, forceSaveOp: null };
 
@@ -1526,12 +3463,44 @@ function createEuroOfficeDocxDriver({ url, user, pass, loadPlaywright, timeoutMs
 
   const inEditor = fn => state.frame.evaluate(fn);
 
+  /**
+   * GH #474 v3 review fix (the v2 review of the LIVE run): `callCommand`'s own callback only
+   * covers what happens SYNCHRONOUSLY inside the command function. The LIVE run's TypeError
+   * (`window.AscCommon.getUserColorById`, thrown from `Object.getColor`, app.js:1386) surfaced as
+   * a raw, uncaught page-side exception -- not as one of this body's own named `*-threw`
+   * outcomes -- which means it happened OUTSIDE that synchronous window. Two `window`-level
+   * listeners (the SAME public DOM API the page already runs in, no SDK-internal access) now
+   * cover that window too -- but they only COLLECT (`pageErrors`), never resolve on their own:
+   * `runInEditor` is shared by every DOCX family, and a v2 attempt that finished EARLY on any
+   * page-level error risked misreporting a write that actually completed as a failure, which the
+   * core would then retry (a double write) -- a worse failure mode than the one being diagnosed.
+   * The REAL outcome is still exactly one of `command-completed` / `command-callback-timeout` /
+   * `call-threw` / `callcommand-unavailable`, UNCHANGED for every existing family; `pageErrors`
+   * (non-empty only when at least one fired) is attached to whichever of those settles, each
+   * entry carrying `window.__eoCommandPhase` if a command body set it (optional; track-insert.cjs's
+   * commandBody does, see that file) -- the measurement the review asked for, correlated without
+   * guessing, and without changing what any existing family's successful or failed dispatch is
+   * reported as.
+   */
   async function runInEditor(body) {
     return state.frame.evaluate(({ body: src, limit }) => new Promise(resolve => {
       const e = window.editor || (window.Asc || {}).editor;
       if (!e || typeof e.callCommand !== 'function') { resolve({ ok: false, outcome: 'callcommand-unavailable' }); return; }
       let done = false;
-      const finish = v => { if (!done) { done = true; clearTimeout(timer); resolve(v); } };
+      const pageErrors = [];
+      const phaseOf = () => (typeof window.__eoCommandPhase === 'string' ? window.__eoCommandPhase : null);
+      const onPageError = ev => { pageErrors.push({ error: String((ev && ev.message) || (ev && ev.error && ev.error.message) || ev).slice(0, 500), phase: phaseOf() }); };
+      const onRejection = ev => { pageErrors.push({ error: String((ev && ev.reason && (ev.reason.message || ev.reason)) || ev).slice(0, 500), phase: phaseOf() }); };
+      window.addEventListener('error', onPageError);
+      window.addEventListener('unhandledrejection', onRejection);
+      const finish = v => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        window.removeEventListener('error', onPageError);
+        window.removeEventListener('unhandledrejection', onRejection);
+        resolve(pageErrors.length ? { ...v, pageErrors } : v);
+      };
       const timer = setTimeout(() => finish({ ok: false, outcome: 'command-callback-timeout' }), limit);
       try { e.callCommand(new Function(src), true, r => finish({ ok: true, outcome: 'command-completed', result: r === undefined ? null : r })); }
       catch (err) { finish({ ok: false, outcome: 'call-threw', error: String(err && (err.message || err)).slice(0, 500) }); }
@@ -1566,63 +3535,170 @@ function createEuroOfficeDocxDriver({ url, user, pass, loadPlaywright, timeoutMs
 
   const readCanSave = () => canSaveNow().then(r => (r && r.ok ? r.canSave : null), () => null);
 
+  /** READ-REWRITES-STORED U6b/U7: asc_undoAllChanges() on the editor -- the read safety net. Shared by the driver's own undoAllChanges() and the readLive guard below. */
+  async function undoAllNow() {
+    return inEditor(() => {
+      const e = window.editor || (window.Asc || {}).editor;
+      try {
+        if (!e || typeof e.asc_undoAllChanges !== 'function') return { ok: false, detail: 'asc_undoAllChanges not available' };
+        e.asc_undoAllChanges();
+        return { ok: true };
+      } catch (err) { return { ok: false, detail: String(err) }; }
+    });
+  }
+
+  // GH #478b U7: the docx-driver uses the SAME forceSave precondition path as xlsx-driver.cjs
+  // (confirmForceSave/save-ack.cjs), measured here too.
+  // baseEditorsApi.prototype._autoSave never sends on its own when the session is single-person
+  // (canUnlockDocument false) AND autoSaveGap is 0 (autosave OFF) -- these five scalars (no
+  // content, no names) name WHY a send never started, read defensively, field-by-field, the
+  // SAME discipline canSaveNow above already follows.
+  async function readEditorState() {
+    const pageState = await inEditor(() => {
+      const e = window.editor || (window.Asc || {}).editor;
+      const safe = v => (v === null || typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean' ? v : 'UNOBSERVABLE:non-primitive');
+      if (!e) return { ok: false, detail: 'no-editor-object' };
+      try {
+        // GH #478b U7: a "collaborative mode" read via the internal engine global would be a NEW
+        // direct internal-model dependency (test/static/direct-internal-guard.test.cjs's own
+        // owner-decision gate -- the grandfathered legacy set is frozen at EMPTY, so this is not
+        // a migration, it is a brand-new use) -- MEASURED by actually running that gate against
+        // this exact call before landing, not assumed. Reading `editorConfig.coEditing.
+        // mode` instead stays on the SAME public DS integration config object `customization.
+        // autosave` below already reads -- a documented integration parameter, never an internal
+        // engine getter. UNCONFIRMED whether this editor instance actually populates it; named
+        // 'not-set' rather than guessed if it does not.
+        const collaborative = e.editorConfig && e.editorConfig.coEditing && typeof e.editorConfig.coEditing.mode === 'string'
+          ? e.editorConfig.coEditing.mode : 'UNOBSERVABLE:not-set';
+        const customizationAutosave = e.editorConfig && e.editorConfig.customization && 'autosave' in e.editorConfig.customization
+          ? safe(e.editorConfig.customization.autosave) : 'UNOBSERVABLE:not-set';
+        // GH #478b U8: `editorConfig.mode` -- a DIFFERENT, already-documented integration parameter
+        // (EURO-OFFICE-PRODUCT-CREDENTIAL-CONTRACT.md / M12-REFERENCE-BROKER-CONTRACT.md: "Edit-
+        // capable = ... editorConfig.mode !== 'view'"), read the SAME defensive way, one level up
+        // from `editorConfig.coEditing.mode` above on the SAME `e.editorConfig` object this
+        // function already reads -- not a new internal-model dependency, the SAME public
+        // integration object. `isViewMode` is the editor's OWN runtime reflection of this (and of
+        // whatever ELSE made it decide view-mode); `mode` is what the config at open TIME asked
+        // for -- the two can disagree, and U8's own diagnostic purpose is to let a caller see both.
+        const mode = e.editorConfig && typeof e.editorConfig.mode === 'string' ? e.editorConfig.mode : 'UNOBSERVABLE:not-set';
+        return { ok: true, autoSaveGap: safe(e.autoSaveGap), canUnlockDocument: safe(e.canUnlockDocument), isViewMode: safe(e.isViewMode), collaborative, customizationAutosave, mode };
+      } catch (err) { return { ok: false, detail: String(err).slice(0, 200) }; }
+    });
+    // GH #478b U8 v2 (a LIVE run's own finding): the page's own
+    // `window.editor.editorConfig` did NOT carry `mode` live (measured 'UNOBSERVABLE:not-set') --
+    // but the DRIVER already holds the NC-issued DS editor config this session was OPENED with
+    // (`state.config`, set by `fetchConfig()` above; `state.config.document.key`/`.url` are
+    // already read from the SAME object, confirmed by re-reading this file, not guessed). Its own
+    // documented keys (EURO-OFFICE-PRODUCT-CREDENTIAL-CONTRACT.md / M12-REFERENCE-BROKER-
+    // CONTRACT.md): `editorConfig.mode` ('edit'|'view') and `document.permissions.edit` (bool).
+    // Read on the NODE side (never inside `inEditor`'s page context, since `state` is this
+    // closure's own variable, not the browser's) -- merged in regardless of whether the PAGE read
+    // above succeeded, since this source is independent of it. Lets a caller tell APART whether
+    // NC opened the session in view mode to begin with (configMode/configPermissionsEdit) from
+    // whether the editor switched to it afterward (isViewMode).
+    const cfg = state.config;
+    const configMode = cfg && cfg.editorConfig && typeof cfg.editorConfig.mode === 'string' ? cfg.editorConfig.mode : 'UNOBSERVABLE:not-set';
+    const configPermissionsEdit = cfg && cfg.document && cfg.document.permissions && typeof cfg.document.permissions.edit === 'boolean' ? cfg.document.permissions.edit : 'UNOBSERVABLE:not-set';
+    return { ...pageState, configMode, configPermissionsEdit };
+  }
+
   // GH #220 1b: the GH #100 U1/U3 warm-session surface -- the SAME helper xlsx-driver.cjs's own aliveNow uses
   // (a cheap inEditor evaluate, false on any failure, never throws); docx-driver.cjs had no such helper yet.
   const aliveNow = () => (state.page && state.frame ? inEditor(() => true).then(() => true, () => false) : Promise.resolve(false));
 
   return {
+    readEditorState,
     async open({ fileId, operation = null }) {
       const loaded = loadPlaywright();
       if (!loaded.ok) return { ok: false, detail: loaded.detail || 'playwright unavailable' };
-      try {
-        state.config = await fetchConfig(fileId, operation);
-        state.host = await startHost(state.config);
-        state.browser = await loaded.pw.chromium.launch();
-        state.page = await state.browser.newPage({ viewport: { width: 1400, height: 900 } });
-        // the editor <-> DS socket of THIS session: the config's DS host and document key (the socket's shardkey)
-        state.mutated = false;
-        state.forceSaveOp = null;
-        state.saveAck = observePage(state.page, dsIdentity(state.config));
-        await state.page.goto(state.host.url, { waitUntil: 'domcontentloaded', timeout: timeoutMs });
+      const attemptOpen = async effectiveTimeoutMs => {
+        // GH #431 U2: the open-call clock origin, shared by the page-level listeners (console/pageerror/
+        // requestfailed) and the three phase timings below -- NOT the page's own window.__t0 (a separate clock,
+        // read back via readDsOpenState's `events`), close enough in practice since both start at page creation.
+        // GH #431 U3: one per attemptOpen() CALL (a retry gets its own fresh origin and its own diag), matching
+        // xlsx-driver.cjs's own attemptOpen.
+        const openT0 = Date.now();
+        const phases = {};
+        let diag = null;
         try {
-          await state.page.waitForFunction(() => window.__ready === true || window.__error, null, { timeout: timeoutMs, polling: pollMs });
-        } catch {
-          // GitHub #77: this is reachable only when NEITHER __ready NOR __error ever became truthy in the
-          // whole window (onError sets __error, so it resolves the wait above, not this catch) -- read back
-          // onWarning/onInfo, or confirm literally nothing arrived
-          const e = new Error(openWaitFailureDetail(await readDsOpenState(state.page)));
-          e.name = 'EditorWaitTimeout';
-          throw e;
-        }
-        // Condition-based: the editor is open once its live model answers a non-empty projection.
-        const deadline = Date.now() + timeoutMs;
-        while (Date.now() < deadline) {
-          state.frame = state.page.frames().find(f => /documenteditor/.test(f.url())) || null;
-          if (state.frame) {
-            const live = await inEditor(() => { const e = window.editor || (window.Asc || {}).editor; return !!(e && e.pluginMethod_GetFileHTML && String(e.pluginMethod_GetFileHTML() || '').trim()); }).catch(() => false);
-            if (live) { await establishRuntime(); return { ok: true, id: `eo-${fileId}-${Date.now()}` }; }
+          state.config = await fetchConfig(fileId, operation);
+          state.host = await startHost(state.config);
+          state.browser = await loaded.pw.chromium.launch();
+          state.page = await state.browser.newPage({ viewport: { width: 1400, height: 900 } });
+          // the editor <-> DS socket of THIS session: the config's DS host and document key (the socket's shardkey)
+          state.mutated = false;
+          state.forceSaveOp = null;
+          state.saveAck = observePage(state.page, dsIdentity(state.config));
+          if (diagnosticsEnabled) diag = attachOpenDiagnostics(state.page, openT0);
+          const tNav = Date.now();
+          await state.page.goto(state.host.url, { waitUntil: 'domcontentloaded', timeout: effectiveTimeoutMs });
+          phases.navigateMs = Date.now() - tNav;
+          const tReady = Date.now();
+          try {
+            await state.page.waitForFunction(() => window.__ready === true || window.__error, null, { timeout: effectiveTimeoutMs, polling: pollMs });
+            phases.waitReadyMs = Date.now() - tReady;
+          } catch {
+            phases.waitReadyMs = Date.now() - tReady;
+            // GitHub #77: this is reachable only when NEITHER __ready NOR __error ever became truthy in the
+            // whole window (onError sets __error, so it resolves the wait above, not this catch) -- read back
+            // onWarning/onInfo, or confirm literally nothing arrived
+            const dsState = await readDsOpenState(state.page);
+            const e = new Error(openWaitFailureDetail(dsState));
+            e.name = 'EditorWaitTimeout';
+            // GH #431 U2: the OPEN_FAILED diagnostics (the review decision #1) -- built HERE, where dsState/phases
+            // are freshest, and carried on the thrown Error so the outer catch does not need to re-derive them.
+            e.diagnostics = buildOpenDiagnostics({ dsState, phases, diag, wsEvidence: state.saveAck ? state.saveAck.evidence() : null });
+            throw e;
           }
-          await state.page.waitForTimeout(pollMs);
+          // Condition-based: the editor is open once its live model answers a non-empty projection.
+          const tLive = Date.now();
+          const deadline = Date.now() + effectiveTimeoutMs;
+          while (Date.now() < deadline) {
+            state.frame = state.page.frames().find(f => /documenteditor/.test(f.url())) || null;
+            if (state.frame) {
+              const live = await inEditor(() => { const e = window.editor || (window.Asc || {}).editor; return !!(e && e.pluginMethod_GetFileHTML && String(e.pluginMethod_GetFileHTML() || '').trim()); }).catch(() => false);
+              // GH #431 U2: diagnostics are an OPEN-call concern, never a document-lifetime one -- detach the
+              // listeners on a successful open so they do not keep redacting console/request traffic for the
+              // rest of the session (the success receipt shape itself is unchanged, per the review decision #1).
+              if (live) { if (diag) diag.detach(); await establishRuntime(); return { ok: true, id: `eo-${fileId}-${Date.now()}` }; }
+            }
+            await state.page.waitForTimeout(pollMs);
+          }
+          phases.waitLiveModelMs = Date.now() - tLive;
+          // GitHub #77: the ready/error wait above resolves as soon as DS reports EITHER __ready or __error --
+          // an onError does NOT fail-fast (whether onDocumentReady still arrives afterward is NEM-MERT, so a
+          // successful open must not be cut short), which means a real onError lands HERE, not in the catch
+          // below. Read back whatever DS reported before the generic message swallows it.
+          const dsState = await readDsOpenState(state.page);
+          // the DS description is page-reported text -- redacted like every other detail that leaves open()
+          const dsDetail = (state.host ? state.host.redact : (x => x))(openWaitFailureDetail(dsState));
+          const diagnostics = buildOpenDiagnostics({ dsState, phases, diag, wsEvidence: state.saveAck ? state.saveAck.evidence() : null });
+          await teardown();
+          return { ok: false, detail: `live editor model not ready (${dsDetail})`, diagnostics };
+        } catch (err) {
+          // M11.3b.1: a navigation error carries the host URL -- the session token is redacted before anything leaves
+          const redact = state.host ? state.host.redact : (x => x);
+          // GH #431 U2: a navigation/throw path that never reached the EditorWaitTimeout catch above carries no
+          // diagnostics yet -- best-effort build it here if the page still exists (a ConfigSourceError, thrown
+          // before any page exists, never does; its own branch below returns before this matters).
+          let diagnostics = err && err.diagnostics ? err.diagnostics : null;
+          if (!diagnostics && state.page) {
+            const dsState = await readDsOpenState(state.page).catch(() => null);
+            diagnostics = buildOpenDiagnostics({ dsState, phases, diag, wsEvidence: state.saveAck ? state.saveAck.evidence() : null });
+          }
+          await teardown();
+          // a controlled config-source refusal (M11.2) keeps its product error class; the editor was never started
+          if (err && err.name === 'ConfigSourceError') return { ok: false, code: err.code, detail: err.detail || err.code };
+          // GitHub #77: the ready/error wait timed out -- err.message already names the DS's own code/description,
+          // what onWarning/onInfo recorded, or 'no-ds-event' (config-host.cjs openWaitFailureDetail)
+          if (err && err.name === 'EditorWaitTimeout') return { ok: false, detail: redact(err.message), diagnostics };
+          return { ok: false, detail: redact(String(err && err.message || err)), diagnostics };
         }
-        // GitHub #77: the ready/error wait above resolves as soon as DS reports EITHER __ready or __error --
-        // an onError does NOT fail-fast (whether onDocumentReady still arrives afterward is NEM-MERT, so a
-        // successful open must not be cut short), which means a real onError lands HERE, not in the catch
-        // below. Read back whatever DS reported before the generic message swallows it.
-        // the DS description is page-reported text -- redacted like every other detail that leaves open()
-        const dsDetail = (state.host ? state.host.redact : (x => x))(openWaitFailureDetail(await readDsOpenState(state.page)));
-        await teardown();
-        return { ok: false, detail: `live editor model not ready (${dsDetail})` };
-      } catch (err) {
-        // M11.3b.1: a navigation error carries the host URL -- the session token is redacted before anything leaves
-        const redact = state.host ? state.host.redact : (x => x);
-        await teardown();
-        // a controlled config-source refusal (M11.2) keeps its product error class; the editor was never started
-        if (err && err.name === 'ConfigSourceError') return { ok: false, code: err.code, detail: err.detail || err.code };
-        // GitHub #77: the ready/error wait timed out -- err.message already names the DS's own code/description,
-        // what onWarning/onInfo recorded, or 'no-ds-event' (config-host.cjs openWaitFailureDetail)
-        if (err && err.name === 'EditorWaitTimeout') return { ok: false, detail: redact(err.message) };
-        return { ok: false, detail: redact(String(err && err.message || err)) };
-      }
+      };
+      // GH #431 U3 (the review decision #3): the SAME short-first-attempt, retry-once-on-exact-
+      // no-ds-event wrapper xlsx-driver.cjs already has, shared via config-host.cjs's runOpenWithShortRetry --
+      // safe to retry at all ONLY because an attempt that fails this way never dispatched anything to the DS.
+      return runOpenWithShortRetry(attemptOpen, { shortOpenMs, timeoutMs });
     },
 
     async close() {
@@ -1701,7 +3777,37 @@ function createEuroOfficeDocxDriver({ url, user, pass, loadPlaywright, timeoutMs
     },
 
     async forceSave() {
-      const r = await confirmForceSave(state.page && state.saveAck, { readCanSave, mutated: state.mutated, pollMs, wait: defaultWait,
+      // GH #478b U7: readEditorState is OPTIONAL to confirmForceSave/awaitSaveAck (omitted = no
+      // `editor` field on the precondition, same as before this unit).
+      //
+      // GH #478b U7 point 3 (owner GO, 2026-11-11 -- see direct-internal-rules.cjs's own
+      // EDITOR_SESSION entry for the citation). The SAME nudge as xlsx-driver.cjs's own forceSave()
+      // (that doc comment has the full story) -- a single-person session (canUnlockDocument
+      // false) with autosave off (autoSaveGap 0) never calls asc_Save() on its own, so before
+      // entering the precondition wait, if canSave is true, no save cycle has started yet
+      // (saveLock.requested 0), and BOTH conditions hold (autoSaveGap 0 AND canUnlockDocument
+      // false -- v3 fix: a v2 draft of this condition used OR, which fires on every
+      // single-person write regardless of autoSaveGap, since canUnlockDocument is always false
+      // in a solo session), nudge the editor's own internal asc_Save(true, true) once via a
+      // direct frame.evaluate (never callCommand). Never writes the user/instance's own
+      // autoSaveGap -- only reads it to decide.
+      const canSaveBeforeNudge = await readCanSave();
+      const saveLockBeforeNudge = state.saveAck ? state.saveAck.evidence().saveLock.requested : null;
+      const editorBeforeNudge = await readEditorState().catch(() => null);
+      let saveTriggered = false;
+      let saveTriggerReason = null;
+      if (canSaveBeforeNudge === true && saveLockBeforeNudge === 0 && editorBeforeNudge && editorBeforeNudge.ok
+          && editorBeforeNudge.autoSaveGap === 0 && editorBeforeNudge.canUnlockDocument === false) {
+        const nudge = await inEditor(() => {
+          const e = window.editor || (window.Asc || {}).editor;
+          if (!e || typeof e.asc_Save !== 'function') return { called: false, detail: 'asc_Save-not-a-function' };
+          e.asc_Save(true, true);
+          return { called: true };
+        }).catch(err => ({ called: false, detail: String(err && err.message || err).slice(0, 120) }));
+        saveTriggered = nudge.called === true;
+        if (saveTriggered) saveTriggerReason = 'autosave-off-single-session';
+      }
+      const r = await confirmForceSave(state.page && state.saveAck, { readCanSave, readEditorState, mutated: state.mutated, pollMs, wait: defaultWait,
         ackTimeoutMs: forceSaveAckTimeoutMs, confirmTimeoutMs: forceSaveConfirmTimeoutMs,
         requestForceSave: () => inEditor(() => {
           const e = window.editor || (window.Asc || {}).editor;
@@ -1709,43 +3815,80 @@ function createEuroOfficeDocxDriver({ url, user, pass, loadPlaywright, timeoutMs
           return { ok: true, sent: e.forceSave() === true };
         }) });
       if (r.forceSave && r.forceSave.op) state.forceSaveOp = r.forceSave.op; // re-evaluated at close
-      return r;
+      return { ...r, saveTriggered, saveTriggerReason };
     },
 
     async canSave() {
       return canSaveNow();
     },
 
+    /** READ-REWRITES-STORED U6: asc_undoAllChanges() on the editor (shared helper above). Only called by the read tool, only when the editor was clean BEFORE the read. */
+    async undoAllChanges() {
+      return undoAllNow();
+    },
+
     /** request.includeSectionVariantState (default true): false = the B21 internal getters are not called at all. */
     /** request.numberingFormat (default false): true = also read each listed paragraph's own-level format through the
      * PUBLIC ApiNumbering.ToJSON() (W-07 set_numbering); off by default, so every other read stays Bridge-only. */
     /** request.includeComments (default false, GH #269b): true = also read the main document's comments through the PUBLIC doc.GetAllComments() (read_comments only). */
+    /** request.includeCoreProperties (default false, GH #429): true = also read docProps/core.xml through the PUBLIC doc.GetCore() (set_core_properties classify/verify + read_core_properties only). */
+    /** request.includeTableDimensions (default false, GH #450 U2): true = also read every table's row heights / cell widths / grid / layout (set_table_dimensions classify/verify only; touches the internal table surface, so it is opt-in). */
     /** request.styleNames (W-10): names for the additional, name-targeted style read (buildTargetedStyleQuery). */
     async readLive(_handle, request = {}) {
+      // GH #416 U2: Node-side wall-clock timing around each EXISTING await, additive on the
+      // returned payload only (payload.readLiveTiming) -- no DS script changes, no change to what
+      // is requested or returned semantically. normalizeInventory() (adapters/docx/inventory.cjs)
+      // reads payload.html/.document/.paragraphs by name and ignores unknown keys, so this rides
+      // along unread by every existing caller.
+      // READ-REWRITES-STORED U7: LIVE the undo run AFTER readOnce's whole run (GetFileHTML + script + package read) came too late -- the autosave had already sent the change. With request.guardDirty the
+      // guard runs HERE, in the same session, DIRECTLY after the property script: canSave BEFORE (clean?), canSave after the script, and ONLY a clean-before + dirty-after read is undone and re-measured. The result rides on the payload
+      // as `readGuard` (a NAMED record, never a guess; absent unless requested).
+      const guard = request.guardDirty === true ? { before: await readCanSave() } : null;
+      const tHtml0 = Date.now();
       const html = await inEditor(() => { const e = window.editor || (window.Asc || {}).editor; return String(e.pluginMethod_GetFileHTML() || ''); });
+      const htmlMs = Date.now() - tHtml0;
       if (!html.trim()) return { ok: false, detail: 'empty live projection' };
-      const queryOpts = { ...sectionVariantQuery(request, state.runtimeId), numberingFormat: request.numberingFormat === true, includeComments: request.includeComments === true };
-      const props = paragraphTagsOf(html) >= PROPERTY_SLICE_MIN_PARAGRAPH_TAGS ? await slicedPropertyRead(runInEditor, queryOpts) : await runInEditor(propertyQuery(queryOpts));
+      const queryOpts = { ...sectionVariantQuery(request, state.runtimeId), ...documentProtectionQuery(request, state.runtimeId), ...noteNumberingQuery(request, state.runtimeId), numberingFormat: request.numberingFormat === true, includeComments: request.includeComments === true, includeCoreProperties: request.includeCoreProperties === true, includeTableDimensions: request.includeTableDimensions === true };
+      const sliced = paragraphTagsOf(html) >= PROPERTY_SLICE_MIN_PARAGRAPH_TAGS;
+      const tProps0 = Date.now();
+      const props = sliced ? await slicedPropertyRead(runInEditor, queryOpts) : await runInEditor(propertyQuery(queryOpts));
+      const propertyQueryMs = Date.now() - tProps0;
+      if (guard) {
+        guard.afterScript = await readCanSave();
+        if (guard.before === false && guard.afterScript === true) { guard.undo = await undoAllNow().catch(e => ({ ok: false, detail: String(e) })); guard.afterUndo = guard.undo && guard.undo.ok === true ? await readCanSave() : null; }
+      }
+      const tRich0 = Date.now();
       const { paragraphs, document, richUnobservable } = richOutcome(props);
+      const richOutcomeMs = Date.now() - tRich0;
+      const readLiveTiming = { htmlMs, propertyQueryMs, sliced, ...(sliced && typeof props.slices === 'number' ? { sliceCount: props.slices } : {}), richOutcomeMs };
+      // GH #376: the SAME Node-side read XLSX's comment family uses (config-source.cjs's sessionUserOf,
+      // the signed editorConfig.user) -- never a browser-side call, so it is free to attach here, gated
+      // by the SAME includeComments flag every other comment field uses. 'UNOBSERVABLE:no-session-user'
+      // (never a silent absence) when the config carries no reliable identity.
+      if (request.includeComments === true && document) document.sessionUser = sessionUserOf(state.config) || 'UNOBSERVABLE:no-session-user';
       // W-10: doc.GetAllStyles() cannot see a freshly created style -- a SEPARATE,
       // name-targeted read (buildTargetedStyleQuery) covers exactly the names THIS call's
       // caller asked about, merged in by name (a targeted hit wins -- doc.GetStyle(name) is the
       // measured-reliable identity, GetAllStyles() is not). No-op if no names were requested.
       const styleNames = Array.isArray(request.styleNames) ? request.styleNames.filter(n => typeof n === 'string' && n) : [];
       if (styleNames.length && document) {
+        const tStyle0 = Date.now();
         const targeted = await runInEditor(buildTargetedStyleQuery(styleNames));
+        readLiveTiming.styleQueryMs = Date.now() - tStyle0;
         const byName = targeted.ok && targeted.result && typeof targeted.result === 'object' && !targeted.result.error ? targeted.result : {};
         document.styles = { ...(document.styles || {}), ...byName };
       }
       // GH #293 L7: the whole affected set of each requested list item, through the word /5 Bridge (unread off /5)
       const memberTexts = Array.isArray(request.numberingMembers) ? [...new Set(request.numberingMembers.filter(t => typeof t === 'string' && t))] : [];
       if (memberTexts.length && document) {
+        const tMembers0 = Date.now();
         const m = await runInEditor(buildListMembersQuery(memberTexts));
+        readLiveTiming.numberingMembersQueryMs = Date.now() - tMembers0;
         const got = m.ok && m.result && typeof m.result === 'object' && !m.result.error ? m.result : null;
         document.numberingMembers = Object.fromEntries(memberTexts.map(t => [t, got && got[t] && typeof got[t] === 'object' ? got[t] : { unread: got ? 'not-returned' : `query-failed:${(m && m.outcome) || 'unknown'}` }]));
       }
       const gate = internalGateOf(state.runtimeId);
-      return { ok: true, authority: 'LIVE_READ', payload: { html, paragraphs, document, ...(richUnobservable ? { richUnobservable } : {}), runtime: { internalGate: gate, identity: state.runtimeId, cacheKey: state.cacheKey } } };
+      return { ok: true, authority: 'LIVE_READ', payload: { html, paragraphs, document, ...(richUnobservable ? { richUnobservable } : {}), ...(guard ? { readGuard: guard } : {}), readLiveTiming, runtime: { internalGate: gate, identity: state.runtimeId, cacheKey: state.cacheKey } } };
     },
 
     async dispatch(_handle, command) {
@@ -1757,41 +3900,156 @@ function createEuroOfficeDocxDriver({ url, user, pass, loadPlaywright, timeoutMs
         state.mutated = true; // any write attempt: from here a close needs an observed, acked save
         return { ok: false, dispatched: false, detail: 'unsupported command kind' };
       }
+      // GH #474 review fix: computed ONCE, BEFORE every meta-branch below --
+      // including `publicReceipt` (see sessionAuthorPreludeOf's own header comment for why this
+      // moved here). GH #376 (the SAME mechanism xlsx-driver.cjs's dispatch uses for GH #300 K2):
+      // edit_comment/delete_comment (and now insert_text_tracked) get their author from the
+      // SESSION (the signed editor config), never from the command; no reliable identity -> the
+      // write is not dispatched, for ANY meta-branch that asked for it.
+      let authorPrelude = '';
+      if (command.meta && command.meta.sessionAuthor === true) {
+        const authored = sessionAuthorPreludeOf(state.config);
+        if (!authored.ok) return { ok: false, dispatched: false, outcome: authored.outcome };
+        authorPrelude = authored.prelude;
+      }
       if (command.meta && command.meta.bridgeNumberingRemove === true) { state.mutated = true; return b18DispatchResult(await runInEditor(b18BridgeWritePrelude() + command.body)); }
-      // GH #292 S4: the same receipt rule as B18 -- ok ONLY when the body returned { ok: true }
-      if (command.meta && command.meta.bridgeStyleNextLink === true) { state.mutated = true; return b18DispatchResult(await runInEditor(s4BridgeWritePrelude() + command.body)); }
+      // GH #292 S4 / GH #507 U19: the same receipt rule as B18 -- ok ONLY when the body returned { ok: true }.
+      // A single modify_style command can SET one field (next/link) while CLEARING the other -- the combined
+      // prelude includes the shared boilerplate exactly once (s4AndS19BridgeWritePrelude's own header comment).
+      if (command.meta && (command.meta.bridgeStyleNextLink === true || command.meta.bridgeStyleNextLinkClear === true)) {
+        state.mutated = true;
+        const bothS4S19 = command.meta.bridgeStyleNextLink === true && command.meta.bridgeStyleNextLinkClear === true;
+        const s4s19Prelude = bothS4S19 ? s4AndS19BridgeWritePrelude() : (command.meta.bridgeStyleNextLinkClear === true ? s19BridgeWritePrelude() : s4BridgeWritePrelude());
+        return b18DispatchResult(await runInEditor(s4s19Prelude + command.body));
+      }
       // GH #293 L7: the same receipt rule -- ok ONLY when the body returned { ok: true } (the detach receipt AND the level write)
       if (command.meta && command.meta.bridgeListDetach === true) { state.mutated = true; return b18DispatchResult(await runInEditor(l7BridgeWritePrelude() + command.body)); }
-      // GH #296: a public-API command that RETURNS a receipt (image delete / replace) -- ok ONLY when the body returned { ok: true }
-      if (command.meta && command.meta.publicReceipt === true) { state.mutated = true; return receiptDispatchResult(await runInEditor(command.body)); }
-      const prelude = command.meta && command.meta.bridgeSectionVariantRead === true ? b21BridgeReadPrelude() : '';
+      // GH #378 U2b-2: the same receipt rule as B18/S4/L7 -- ok ONLY when the body returned { ok: true }
+      if (command.meta && command.meta.bridgeHyperlinkRemove === true) { state.mutated = true; return b18DispatchResult(await runInEditor(gh378BridgeWritePrelude() + command.body)); }
+      // GH #470: the same receipt rule -- ok ONLY when the body returned { ok: true }
+      if (command.meta && command.meta.bridgeRevisionSingleWrite === true) { state.mutated = true; return b18DispatchResult(await runInEditor(gh470BridgeWritePrelude() + command.body)); }
+      // GH #485 U3 Unit C: the same receipt rule -- ok ONLY when the body returned { ok: true }
+      if (command.meta && command.meta.bridgeGroupChildImageResize === true) { state.mutated = true; return b18DispatchResult(await runInEditor(gh485U3ResizeBridgeWritePrelude() + command.body)); }
+      // GH #485 U3 Unit C follow-up: the same receipt rule -- ok ONLY when the body returned { ok: true }
+      if (command.meta && command.meta.bridgeGroupChildImageReplace === true) { state.mutated = true; return b18DispatchResult(await runInEditor(gh485U3ReplaceBridgeWritePrelude() + command.body)); }
+      // GH #479 U11.2c-B: the tracked hyperlink removal -- the revision author identity (authorPrelude) is prepended like every tracked write; the same receipt rule -- ok ONLY when the body returned { ok: true }
+      if (command.meta && command.meta.bridgeHyperlinkRemoveTracked === true) { state.mutated = true; return b18DispatchResult(await runInEditor(authorPrelude + gh479U112cbRemoveTrackedPrelude() + command.body)); }
+      // GH #479 U11.2c-A: the tracked hyperlink ADD -- the same author prelude and receipt rule
+      if (command.meta && command.meta.bridgeHyperlinkAddTracked === true) { state.mutated = true; return b18DispatchResult(await runInEditor(authorPrelude + gh479U112caAddTrackedPrelude() + command.body)); }
+      // GH #481 U2: footnote/endnote numbering write -- a plain property mutation, not tracked content; no authorPrelude (the same shape group-child image resize/replace use, not the tracked-hyperlink pair's).
+      if (command.meta && command.meta.bridgeNotesNumberingWrite === true) { state.mutated = true; return b18DispatchResult(await runInEditor(gh481NotesNumberingWritePrelude() + command.body)); }
+      if (command.meta && command.meta.bridgeImageAltTitleWrite === true) { state.mutated = true; return b18DispatchResult(await runInEditor(gh488U2ImageAltTitleWritePrelude() + command.body)); }
+      // GH #296: a public-API command that RETURNS a receipt (image delete / replace) -- ok ONLY
+      // when the body returned { ok: true }. GH #474: authorPrelude is prepended here too now
+      // (empty string when meta.sessionAuthor was not requested, so accept_all_changes/
+      // reject_all_changes -- publicReceipt without sessionAuthor -- are byte-identical to before).
+      if (command.meta && command.meta.publicReceipt === true) { state.mutated = true; return receiptDispatchResult(await runInEditor(authorPrelude + command.body)); }
+      // GH #450 U2 (a)/(b) / GH #453 U2 / GH #443 U2: exact-height rows, grid-sync widths, chart
+      // marker symbol/size AND shape line headEnd/tailEnd all go through the GENERIC path (never a
+      // receipt branch) -- table-dimensions.cjs, chart-format.cjs and shape-edit.cjs each stay
+      // "fire-and-forget, verify separately" for every call; only the Bridge-client PRELUDE(s) need
+      // to be present so the body's own calls to __eoGh450TableExactHeightWrite /
+      // __eoGh450TableGridSyncWrite / __eoGh453ChartSeriesMarkerWrite / __eoGh443U2LineEndsWrite /
+      // __eoGh453BLineChartShowMarkerWrite are defined.
+      // GH #450 U4: BRIDGE_WRITE_CLIENT_SRC is prepended EXACTLY ONCE here, ahead of
+      // whichever of the three "client-only" blocks below a command actually needs -- never once
+      // per flag, which is what produced the duplicate `const __eoBridgeWriteGate` SyntaxError when
+      // a set_table_dimensions step set BOTH bridgeTableExactHeightWrite and bridgeTableGridSyncWrite
+      // (see gh450TableExactHeightWriteClientOnly()'s own header for the full mechanism).
+      const needsBridgeWriteClient = !!(command.meta && (command.meta.bridgeTableExactHeightWrite === true || command.meta.bridgeTableGridSyncWrite === true || command.meta.bridgeChartSeriesMarkerWrite === true || command.meta.bridgeLineEndsWrite === true || command.meta.bridgeLineChartShowMarkerWrite === true || command.meta.bridgeChartAxisScaleWrite === true || command.meta.bridgeChartBarGapWrite === true || command.meta.bridgeTableRowCantSplitWrite === true || command.meta.bridgeSectionColumnsClearStaleWrite === true || command.meta.bridgePageNumberingWrite === true || command.meta.bridgeTextboxAutofitWrite === true || command.meta.bridgeChartDataWrite === true));
+      const prelude = (command.meta && command.meta.bridgeSectionVariantRead === true ? b21BridgeReadPrelude() : '')
+        + (needsBridgeWriteClient ? BRIDGE_WRITE_CLIENT_SRC : '')
+        + (command.meta && command.meta.bridgeTableExactHeightWrite === true ? gh450TableExactHeightWriteClientOnly() : '')
+        + (command.meta && command.meta.bridgeTableGridSyncWrite === true ? gh450TableGridSyncWriteClientOnly() : '')
+        + (command.meta && command.meta.bridgeChartSeriesMarkerWrite === true ? gh453ChartSeriesMarkerWriteClientOnly() : '')
+        + (command.meta && command.meta.bridgeLineEndsWrite === true ? gh443U2LineEndsWriteClientOnly() : '')
+        + (command.meta && command.meta.bridgeLineChartShowMarkerWrite === true ? gh453BLineChartShowMarkerWriteClientOnly() : '')
+        + (command.meta && command.meta.bridgeChartAxisScaleWrite === true ? gh453CChartAxisScaleWriteClientOnly() : '')
+        + (command.meta && command.meta.bridgeChartBarGapWrite === true ? gh453CChartBarGapWriteClientOnly() : '')
+        + (command.meta && command.meta.bridgeTableRowCantSplitWrite === true ? gh466TableRowCantSplitWriteClientOnly() : '')
+        + (command.meta && command.meta.bridgeSectionColumnsClearStaleWrite === true ? gh466SectionColumnsClearStaleWriteClientOnly() : '')
+        + (command.meta && command.meta.bridgePageNumberingWrite === true ? gh424PageNumberingWriteClientOnly() : '')
+        + (command.meta && command.meta.bridgeFieldSpansRead === true ? gh422FieldSpansReadPrelude() : '')
+        + (command.meta && command.meta.bridgeTextboxAutofitWrite === true ? gh441Af2TextboxAutofitWriteClientOnly() : '')
+        + (command.meta && command.meta.bridgeChartDataWrite === true ? gh453DChartDataWriteClientOnly() : '')
+        + authorPrelude;
       const r = await runInEditor(prelude + command.body);
-      // GH #359 (1) 1/2: families/text.cjs's rewrite_paragraph commandBody now names every guard that
-      // fires BEFORE its first mutating engine call (REWRITE_NO_WRITE_REASONS) -- a dispatch that
-      // never wrote does not need a save-ack at close. Every other command on this generic path (a
-      // different family/action, or a rewrite that got past the named no-write guards -- including
-      // the post-AddText rollback branches, which already mutated the live paragraph before failing)
-      // keeps the unconditional mutated=true this driver always set for every dispatch attempt.
-      const isRewrite = command.meta && command.meta.family === 'text' && command.meta.action === 'rewrite';
-      const rewroteNothing = isRewrite && r.ok === true && REWRITE_NO_WRITE_REASONS.includes(r.result);
+      // GH #359 (1) 1/2, generalized (core mutationCertainty): a family/action in
+      // NO_WRITE_REASON_FAMILIES names every guard that fires BEFORE its first mutating engine
+      // call -- a dispatch that never wrote does not need a save-ack at close. Every other
+      // command on this generic path (an unlisted family/action, or a write that got past the
+      // named no-write guards -- including a post-AddText rollback branch, which already
+      // mutated the live document before failing) keeps the unconditional mutated=true this
+      // driver always set for every dispatch attempt.
+      const noWriteReasonsForThisCommand = command.meta ? NO_WRITE_REASON_FAMILIES.get(`${command.meta.family}:${command.meta.action}`) : null;
+      const lifted = liftNoWriteReason(noWriteReasonsForThisCommand, r.result);
+      const rewroteNothing = !!noWriteReasonsForThisCommand && r.ok === true && lifted.listed;
       if (!rewroteNothing) state.mutated = true;
-      // GH #359 (1) 1/2 review feedback (point 1): the named reason must reach dispatchEvidence, or a
-      // LIVE run cannot tell which guard fired. Scoped to the rewrite branch -- other families' own
-      // `r.result` values are not a public reason vocabulary and are not exposed here.
-      const reason = isRewrite && typeof r.result === 'string' ? r.result : null;
-      return { ok: r.ok === true, dispatched: true, outcome: r.outcome, error: r.error || null, reason };
+      // GH #359 (1) 1/2 review feedback (point 1), generalized: the named reason must reach
+      // dispatchEvidence, or a LIVE run cannot tell which guard fired. Scoped to the SAME
+      // listed family/actions above -- an unlisted family's own `r.result` is not a public
+      // reason vocabulary and is not exposed here.
+      const reason = lifted.reason;
+      // GH #434 v4 (the review's own LIVE finding), same mechanism as GH #433 U2 v3's
+      // xlsx-driver.cjs plainDispatchResult() fix: families/table-row.cjs's commandBody names
+      // every exit with its own `stage` ({ ok: false, stage, ... }, its documented, stable
+      // contract), but nothing on this generic path lifted that name to this object's OWN top
+      // level before -- and write-tools.cjs's failureOf() reads uncertainty.dispatchEvidence.stage
+      // directly, at the top, not one level down. Additive and scoped the same way `reason` above
+      // is scoped: only the one family whose shape this is, never a blanket pass-through of every
+      // family's own `r.result`.
+      // GH #466 U1-G12: the clearStale Bridge call's own TRACE (called / applied | alreadyClear | a named refusal), lifted from the command's return value -- scoped to the ONE flagged pageSetup command, sanitised to primitives, never a pass-through of a family's result
+      const cs = command.meta && command.meta.bridgeSectionColumnsClearStaleWrite === true && r.result && typeof r.result === 'object' && r.result.clearStale && typeof r.result.clearStale === 'object' ? r.result.clearStale : null;
+      const clearStaleTrace = cs ? { ok: cs.ok === true, ...(cs.alreadyClear === true ? { alreadyClear: true } : {}), ...(typeof cs.stage === 'string' ? { stage: cs.stage.slice(0, 40) } : {}), ...(typeof cs.reason === 'string' ? { reason: cs.reason.slice(0, 120) } : {}), ...(typeof cs.mutation === 'string' ? { mutation: cs.mutation.slice(0, 20) } : {}) } : null;
+      // GH #424 WRITE: the pageNumbering Bridge call's own TRACE (applied | a named refusal), lifted from the command's return value the SAME way GH #466 U1-G12's clearStale trace above does -- scoped to the ONE flagged pageSetup command, sanitised to primitives, never a pass-through of a family's result
+      const pn = command.meta && command.meta.bridgePageNumberingWrite === true && r.result && typeof r.result === 'object' && r.result.pageNumbering && typeof r.result.pageNumbering === 'object' ? r.result.pageNumbering : null;
+      const pageNumberingTrace = pn ? { ok: pn.ok === true, ...(Array.isArray(pn.applied) ? { applied: pn.applied.filter(x => typeof x === 'string').slice(0, 8) } : {}), ...(typeof pn.stage === 'string' ? { stage: pn.stage.slice(0, 40) } : {}), ...(typeof pn.reason === 'string' ? { reason: pn.reason.slice(0, 120) } : {}), ...(typeof pn.mutation === 'string' ? { mutation: pn.mutation.slice(0, 20) } : {}) } : null;
+      const isTableRow = command.meta && command.meta.family === 'table' && command.meta.action === 'row';
+      const rowStage = isTableRow && r.result && typeof r.result === 'object' && r.result.ok === false && typeof r.result.stage === 'string' && r.result.stage !== '' ? r.result.stage : null;
+      const showMarker = showMarkerLiftOf(command, r.result);
+      const scaleGap = chartScaleGapLiftOf(command, r.result);
+      return { ok: r.ok === true, dispatched: true, outcome: r.outcome, error: r.error || null, reason, ...(lifted.detail ? { reasonDetail: lifted.detail } : {}), ...(rowStage ? { stage: rowStage } : {}), ...(clearStaleTrace ? { clearStale: clearStaleTrace } : {}), ...(pageNumberingTrace ? { pageNumbering: pageNumberingTrace } : {}), ...(showMarker ? { showMarker } : {}), ...scaleGap };
     },
 
-    async readPackage() {
+    // GH #480 U4b kor4 (LIVE finding): `handle` -- not this
+    // driver's own `state` -- is the source of the CURRENT task's fileId. core/session/handle.cjs's
+    // `readPackage(handle, request)` already hands it in; `state.fileId` (kor2/kor3's own attempt,
+    // set only inside open()) was WRONG on the warm-reuse path (core/session/open.cjs's
+    // reuseSession() never calls open() again on a kept driver -- it builds a FRESH SessionHandle
+    // with the new task's fileId, but the DRIVER's own open()-time state is never touched), which is
+    // exactly the LIVE failure zero measured: enrichmentState FAILED, detail "package HTTP 403"
+    // (the document.url fallback ran because the broker branch's fileId check saw null).
+    async readPackage(handle) {
+      // GH #480 U4b kor2/kor3 (review point 4): prefer the SAME broker
+      // transport the read side (read-tools.cjs corePropertiesSource) and the write-tool's own
+      // prewrite census (docx-write-tools.cjs countDocxPrewriteCensusWithPackage) already use --
+      // the document.url fetch below has never been LIVE-proven on this write-session path. It
+      // stays as the legacy fallback for test/harness driver construction that never had a broker
+      // source, and is unreachable on any product path (server-tools.cjs always supplies one).
+      const fileId = handle && handle.fileId != null ? handle.fileId : null;
+      if (corePropertiesSource && fileId != null) {
+        try {
+          const pkg = await corePropertiesSource.readPackage(fileId);
+          if (pkg && pkg.ok === true && pkg.bytes) return pkg;
+          return { ok: false, detail: `broker: package read failed (${(pkg && pkg.detail) || 'unknown'})` };
+        } catch (err) {
+          return { ok: false, detail: `broker: readPackage threw (${err.message})` };
+        }
+      }
+      // GH #480 U4b kor4 (review point 6): name WHICH transport ran and WHY, so a LIVE run (or
+      // this unit's own receipt) can tell a missing-broker config apart from a missing-fileId bug
+      // without re-deriving it from this file's own source.
+      const fallbackReason = !corePropertiesSource ? 'no corePropertiesSource' : 'no fileId on the handle';
       const docUrl = state.config && state.config.document && state.config.document.url;
-      if (!docUrl) return { ok: false, detail: 'no document url in the editor config' };
+      if (!docUrl) return { ok: false, detail: `document.url-fallback (${fallbackReason}): no document url in the editor config` };
       const r = await fetch(docUrl);
-      if (!r.ok) return { ok: false, detail: `package HTTP ${r.status}` };
+      if (!r.ok) return { ok: false, detail: `document.url-fallback (${fallbackReason}): package HTTP ${r.status}` };
       return { ok: true, bytes: Buffer.from(await r.arrayBuffer()) };
     },
   };
 }
 
-module.exports = { createEuroOfficeDocxDriver, PROPERTY_QUERY, propertyQuery, slicedPropertyRead, paragraphTagsOf, PROPERTY_SLICE_BUDGET_MS, PROPERTY_SLICE_MIN_PARAGRAPH_TAGS, richOutcome, inflateNestedTables, inflateTabsJson, buildTargetedStyleQuery, DOCX_SAVE_BOUNDS, internalGateOf, internalWriteRefusal,
-  B18_BRIDGE_WRITE_RUNTIMES, B21_BRIDGE_READ_RUNTIMES, S4_BRIDGE_WRITE_RUNTIMES, L7_BRIDGE_RUNTIMES, b18BridgeWritePrelude, b18DispatchResult, b21BridgeReadPrelude, s4BridgeWritePrelude, receiptDispatchResult,
-  l7BridgeWritePrelude, buildListMembersQuery };
+module.exports = { liftNoWriteReason, createEuroOfficeDocxDriver, inflateCellFormats, inflateTableDimensions, PROPERTY_QUERY, propertyQuery, slicedPropertyRead, paragraphTagsOf, PROPERTY_SLICE_BUDGET_MS, PROPERTY_SLICE_MIN_PARAGRAPH_TAGS, richOutcome, inflateNestedTables, inflateTabsJson, inflateParaRunsJson, buildTargetedStyleQuery, DOCX_SAVE_BOUNDS, internalGateOf, internalWriteRefusal, gh422FieldSpansReadPrelude,
+  B18_BRIDGE_WRITE_RUNTIMES, B21_BRIDGE_READ_RUNTIMES, S4_BRIDGE_WRITE_RUNTIMES, L7_BRIDGE_RUNTIMES, GH378_BRIDGE_RUNTIMES, GH486_U2B_NOTE_SAFE_REMOVE_RUNTIMES, GH486_U2A_FIELD_REMOVE_RUNTIMES, DOCUMENT_PROTECTION_BRIDGE_RUNTIMES, GH485_U3_GROUP_CHILD_IMAGE_RESIZE_RUNTIMES, GH485_U3_GROUP_CHILD_IMAGE_REPLACE_RUNTIMES, b18BridgeWritePrelude, b18DispatchResult, b21BridgeReadPrelude, s4BridgeWritePrelude, s19BridgeWritePrelude, s4AndS19BridgeWritePrelude, S19_BRIDGE_WRITE_RUNTIMES, receiptDispatchResult,
+  l7BridgeWritePrelude, gh378BridgeWritePrelude, gh470BridgeWritePrelude, gh485U3ResizeBridgeWritePrelude, gh485U3ReplaceBridgeWritePrelude, gh479U112cbRemoveTrackedPrelude, gh479U112caAddTrackedPrelude, buildListMembersQuery, sessionUserOf, sessionAuthorPreludeOf, closeBrowser,
+  gh450TableExactHeightWriteClientOnly, gh450TableGridSyncWriteClientOnly, gh453ChartSeriesMarkerWriteClientOnly, gh443U2LineEndsWriteClientOnly, gh466TableRowCantSplitWriteClientOnly, gh466SectionColumnsClearStaleWriteClientOnly, gh424PageNumberingWriteClientOnly, showMarkerLiftOf, gh453CChartAxisScaleWriteClientOnly, gh453CChartBarGapWriteClientOnly, chartScaleGapLiftOf, GH453_C_AXISSCALE_WRITE_RUNTIMES, GH453_C_BARGAP_WRITE_RUNTIMES, gh441Af2TextboxAutofitWriteClientOnly, gh453DChartDataWriteClientOnly, GH453_D_CHARTDATA_WRITE_RUNTIMES };

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE pdf2xml SYSTEM "pdf2xml.dtd">
+
+<pdf2xml producer="poppler" version="26.01.0">
+<page number="1" position="absolute" top="0" left="0" height="792" width="612">
+	<fontspec id="0" size="11" family="BAAAAA+Carlito" color="#000000"/>
+	<fontspec id="1" size="11" family="CAAAAA+Liberation Mono" color="#000000"/>
+<text top="71" left="72" width="91" height="16" font="0">TS1 latin words then</text>
+<text top="71" left="166" width="7" height="16" font="1">Á</text>
+<text top="71" left="173" width="9" height="16" font="0">rv</text>
+<text top="71" left="181" width="7" height="16" font="1">í</text>
+<text top="71" left="188" width="8" height="16" font="0">zt</text>
+<text top="71" left="196" width="7" height="16" font="1">ű</text>
+<text top="71" left="203" width="4" height="16" font="0">r</text>
+<text top="71" left="206" width="7" height="16" font="1">ő</text>
+<text top="71" left="216" width="4" height="16" font="0">t</text>
+<text top="71" left="219" width="7" height="16" font="1">ü</text>
+<text top="71" left="226" width="5" height="16" font="0">k</text>
+<text top="71" left="231" width="7" height="16" font="1">ö</text>
+<text top="71" left="237" width="7" height="16" font="0">rf</text>
+<text top="71" left="245" width="7" height="16" font="1">ú</text>
+<text top="71" left="251" width="4" height="16" font="0">r</text>
+<text top="71" left="255" width="7" height="16" font="1">ó</text>
+<text top="71" left="262" width="5" height="16" font="0">g</text>
+<text top="71" left="267" width="7" height="16" font="1">é</text>
+<text top="71" left="273" width="82" height="16" font="0">p and back to latin</text>
+<text top="85" left="72" width="121" height="16" font="0">TS2 latin words then Greek</text>
+<text top="85" left="195" width="55" height="16" font="1">αβγδ εζηθ</text>
+<text top="85" left="253" width="49" height="16" font="0">and Cyrillic</text>
+<text top="85" left="304" width="62" height="16" font="1">привет мир</text>
+<text top="98" left="72" width="277" height="16" font="0">TS3 latin words then Greek αβγδ εζηθ and Cyrillic привет мир</text>
+</page>
+</pdf2xml>

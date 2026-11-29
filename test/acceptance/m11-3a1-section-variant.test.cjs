@@ -149,13 +149,52 @@ async function liveRead(apiOpts, request) {
   return { r, spy: ed.spy, inv: r.ok ? normalizeInventory(r.payload) : null };
 }
 
-test('the handshake precondition: the fake serves manifests the handshake can parse; B21 is proven on word /3 ONLY', () => {
+test('the handshake precondition: the fake serves manifests the handshake can parse; B21 is proven on word /5, /6, /7 and /8', () => {
   assert.equal(run(wordApi({ reads: 0 }), HANDSHAKE_BODY) !== undefined, true);
-  // DS9346: the historical word /3 (9.3.4.60) chain this list used to carry is retired -- the single accepted
-  // entry is now 9.3.5.0/5 (GH #292 S4 D-state), byte-identical handler proven by docx-b21-read-handler-identity.test.cjs
+  // DS9346: the historical word /3 (9.3.4.60) chain this list used to carry is retired -- the accepted
+  // entries are 9.3.5.0/5 (GH #292 S4 D-state) and, byte-identical, 9.3.5.0/6 (GH #378 U2b-2 review fix
+  // #ref: the four pre-existing capability lists widen on the SAME byte-identity warrant GH #378's
+  // own capability used), proven by docx-b21-read-handler-identity.test.cjs + docx-gh378-bridge-runtime-widen.test.cjs
   // GH #292 S4 COMPAT: word /4 = /3 + the next / link WRITE, every /3 handler byte-identical (docx-b21-read-handler-identity.test.cjs)
-  // GH #292 S4 D-state: /5 is the single accepted entry (/3 and /4 retired with their DS rollback points)
-  assert.deepEqual([...docx.B21_BRIDGE_READ_RUNTIMES], [`9.3.5|${VERIFIED_PATCH_ACCEPTED}`]);
+  // GH #292 S4 D-state: /5 and /6 are the accepted entries (/3 and /4 retired with their DS rollback points)
+  // GH #428 B6: /7 widens the SAME five pre-existing lists onto a third entry (compatibility-only
+  // release), byte-identity proven by docx-gh378-bridge-runtime-widen.test.cjs's own widening
+  // warrant + (GH #428 B7) docx-gh428-protection-bridge-handler.test.cjs + docx-gh428-bridge-runtime-widen.test.cjs
+  // GH #470 (card comment #ref): /8 widens the SAME six pre-existing lists onto a fourth entry
+  // (the rev8-candidate adds exactly one NEW capability, every earlier handler byte-identical by
+  // build-rev8.py's own additive-substitution construction), proven by
+  // docx-gh470-runtime8-capability-widening.test.cjs.
+  // GH #486 U2a: /9 widens the SAME six pre-existing lists onto a fifth
+  // entry (build-rev9.py extends docx.hyperlink.remove.write/v1's own handler only; a difflib
+  // opcode diff against the rev8 input confirms every other handler is byte-identical), proven by
+  // docx-gh428-bridge-runtime-widen.test.cjs's updated widening assertions.
+  // GH #485 U3 Unit C (owner GO for development): /10 widens the SAME six pre-existing lists
+  // onto a sixth entry (build-rev10.py adds exactly one NEW capability, every earlier handler
+  // byte-identical by construction), proven by docx-gh378-bridge-runtime-widen.test.cjs /
+  // docx-gh428-bridge-runtime-widen.test.cjs's updated widening assertions.
+  // GH #488: /11 widens the SAME six pre-existing lists onto a seventh entry (build-rev11.py adds
+  // FOUR new capabilities, every earlier handler byte-identical by its own additive-substitution
+  // construction against a SHA-pinned /10 input), proven by docx-gh470-runtime8-capability-
+  // widening.test.cjs's generic export scan.
+  // GH #443 U2: /12 widens the SAME six pre-existing lists onto an eighth entry (build-rev12.py
+  // adds exactly ONE new capability, docx.shape.lineEnds.write/v1, every earlier handler
+  // byte-identical by its own additive-substitution construction against a SHA-pinned /11 input),
+  // proven by docx-gh470-runtime8-capability-widening.test.cjs's generic export scan.
+  // GH #424 WRITE: /14 widens onto this list too -- build-rev14.py adds exactly ONE new
+  // capability, docx.section.pageNumbering.write/v1, every earlier handler byte-identical
+  // against a SHA-pinned /13 input, the SAME warrant every prior widening used.
+  // GH #441 U-AF2: /17 widens the SAME pre-existing lists onto a further entry (build-rev17.py
+  // adds exactly ONE new capability, docx.shape.textbox.autofit.write/v1, every earlier handler
+  // byte-identical by its own additive-substitution construction against a SHA-pinned /16 input),
+  // proven by docx-gh470-runtime8-capability-widening.test.cjs's generic export scan.
+  // GH #453 D U2: /18 widens the SAME pre-existing lists onto a further entry (build-rev18.py adds
+  // exactly ONE new capability, docx.chart.data.write/v1, every earlier handler byte-identical),
+  // proven by the SAME generic export scan.
+  // GH #507 U19: /19 widens the SAME pre-existing lists onto a further entry (build-rev19.py adds
+  // docx.style.nextLink.clear/v1 and fixes two unrelated numbering handlers -- GH #508 -- every
+  // OTHER handler, including this one, byte-identical by its own additive-substitution
+  // construction against a SHA-pinned /18 input), proven by the SAME generic export scan.
+  assert.deepEqual([...docx.B21_BRIDGE_READ_RUNTIMES], [`9.3.5|${VERIFIED_PATCH_ACCEPTED}`, '9.3.5|euro-office-bridge-word-v1/9.3.5.0/6', '9.3.5|euro-office-bridge-word-v1/9.3.5.0/7', '9.3.5|euro-office-bridge-word-v1/9.3.5.0/8', '9.3.5|euro-office-bridge-word-v1/9.3.5.0/9', '9.3.5|euro-office-bridge-word-v1/9.3.5.0/10', '9.3.5|euro-office-bridge-word-v1/9.3.5.0/11', '9.3.5|euro-office-bridge-word-v1/9.3.5.0/12', '9.3.5|euro-office-bridge-word-v1/9.3.5.0/13', '9.3.5|euro-office-bridge-word-v1/9.3.5.0/14', '9.3.5|euro-office-bridge-word-v1/9.3.5.0/15', '9.3.5|euro-office-bridge-word-v1/9.3.5.0/16', '9.3.5|euro-office-bridge-word-v1/9.3.5.0/17', '9.3.5|euro-office-bridge-word-v1/9.3.5.0/18', '9.3.5|euro-office-bridge-word-v1/9.3.5.0/19']);
   assert.ok(Object.isFrozen(docx.B21_BRIDGE_READ_RUNTIMES));
 });
 

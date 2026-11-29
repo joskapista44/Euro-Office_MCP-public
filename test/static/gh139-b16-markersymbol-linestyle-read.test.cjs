@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * GH #139 B /16 (card an internal branch, kiosztó zero; design
+ * GH #139 B /16 (card an internal branch, internal assignment; design
  * docs/GH139-B16-CHART-STYLE-READ-DESIGN.md; LIVE MEASURED by a maintainer, card comment #ref --
  * write+session+reopen round trip, S1==S2 on every chart, 10/10 symbol + 11/11 dash token
  * bijective) -- the two new Bridge READ capabilities:

@@ -146,12 +146,21 @@ function xlsxEditor() {
 // the four generated property-query bodies (B21: default | not requested | runtime not verified;
 // GH #225: not requested + numberingFormat -- read_numbering's own extra ToJSON() call, requested
 // ONLY for that operation, read-tools.cjs FORMATS.docx.read)
-const PROPERTY_QUERIES = Object.freeze({ [docx.propertyQuery()]: 'default',
-  [docx.propertyQuery({ sectionVariantState: false, sectionVariantUnavailable: 'not-requested' })]: 'opt-out',
-  [docx.propertyQuery({ sectionVariantState: false, sectionVariantUnavailable: 'runtime-not-verified' })]: 'gated',
-  [docx.propertyQuery({ sectionVariantState: false, sectionVariantUnavailable: 'not-requested', numberingFormat: true })]: 'opt-out-numbering',
+// GH #428 B3: this fixture's own served runtime (its handshake predates the /7 widening) is
+// documentProtection-UNVERIFIED on every one of these keys -- the SAME fixed addition
+// (`documentProtectionState: false, documentProtectionUnavailable: 'runtime-not-verified'`) on all
+// five, independent of whichever sectionVariant scenario each key is otherwise probing.
+// GH #481 U2b joins the SAME "currently unverified on this runtime" bag -- its own Bridge READ
+// candidate is not built/deployed on any runtime either, same reason as GH #428's own entry.
+const GH428_UNVERIFIED = { documentProtectionState: false, documentProtectionUnavailable: 'runtime-not-verified', noteNumberingState: false, noteNumberingUnavailable: 'runtime-not-verified' };
+const PROPERTY_QUERIES = Object.freeze({ [docx.propertyQuery({ ...GH428_UNVERIFIED })]: 'default',
+  [docx.propertyQuery({ sectionVariantState: false, sectionVariantUnavailable: 'not-requested', ...GH428_UNVERIFIED })]: 'opt-out',
+  [docx.propertyQuery({ sectionVariantState: false, sectionVariantUnavailable: 'runtime-not-verified', ...GH428_UNVERIFIED })]: 'gated',
+  [docx.propertyQuery({ sectionVariantState: false, sectionVariantUnavailable: 'not-requested', numberingFormat: true, ...GH428_UNVERIFIED })]: 'opt-out-numbering',
   // GH #269b: read_comments' own extra read (includeComments), requested ONLY for read_comments
-  [docx.propertyQuery({ sectionVariantState: false, sectionVariantUnavailable: 'not-requested', includeComments: true })]: 'opt-out-comments' });
+  [docx.propertyQuery({ sectionVariantState: false, sectionVariantUnavailable: 'not-requested', includeComments: true, ...GH428_UNVERIFIED })]: 'opt-out-comments',
+  // GH #429: read_core_properties' own extra read (includeCoreProperties), requested ONLY for read_core_properties
+  [docx.propertyQuery({ sectionVariantState: false, sectionVariantUnavailable: 'not-requested', includeCoreProperties: true, ...GH428_UNVERIFIED })]: 'opt-out-core-properties' });
 
 // ---- the DOCX fake editor: answers the driver's real property query ------------------------------------------------
 
@@ -169,6 +178,12 @@ const PROPERTY_RESULT = {
 // GH #269b: the rows the driver's page-side GetAllComments() read returns (the driver's own field names: solved, not resolved)
 const COMMENT_ROWS = [{ id: 'c1', text: 'a note', author: 'Ann', userId: 'u1', timeUtc: 1792420516000, quote: 'Hello', solved: false, replies: [{ text: 'a reply', author: 'Bob', userId: 'u2' }] }];
 
+// GH #429: the driver's own docInfo.core shape -- title/subject/keywords/creator readable; lastModifiedBy/
+// modified ALWAYS the driver's own hardcoded 'UNOBSERVABLE:stamped-by-server-at-save' (docx-driver.cjs never
+// calls their getter at all); created null (the engine never writes it, every measured round).
+const CORE_ROW = { title: 'Budget', subject: 'Q4 plan', keywords: 'budget, q4', creator: 'Ann',
+  lastModifiedBy: 'UNOBSERVABLE:stamped-by-server-at-save', created: null, modified: 'UNOBSERVABLE:stamped-by-server-at-save' };
+
 function docxEditor() {
   const log = [];
   const ctl = { wsHandler: null, ws: null };
@@ -176,7 +191,14 @@ function docxEditor() {
     url: () => 'https://ds.example/9.3.4-x/web-apps/apps/documenteditor/main/index.html',
     evaluate: async (fn, arg) => {
       if (arg && arg.body === HANDSHAKE_BODY) { log.push('handshake'); return { ok: true, outcome: 'command-completed', result: null }; }
-      if (arg && PROPERTY_QUERIES[arg.body]) { log.push('read-query'); log.push(`read-query:${PROPERTY_QUERIES[arg.body]}`); return { ok: true, outcome: 'command-completed', result: PROPERTY_QUERIES[arg.body] === 'opt-out-comments' ? { ...PROPERTY_RESULT, document: { ...PROPERTY_RESULT.document, comments: COMMENT_ROWS } } : PROPERTY_RESULT }; }
+      if (arg && PROPERTY_QUERIES[arg.body]) {
+        log.push('read-query'); log.push(`read-query:${PROPERTY_QUERIES[arg.body]}`);
+        const label = PROPERTY_QUERIES[arg.body];
+        let result = PROPERTY_RESULT;
+        if (label === 'opt-out-comments') result = { ...PROPERTY_RESULT, document: { ...PROPERTY_RESULT.document, comments: COMMENT_ROWS } };
+        else if (label === 'opt-out-core-properties') result = { ...PROPERTY_RESULT, document: { ...PROPERTY_RESULT.document, core: CORE_ROW } };
+        return { ok: true, outcome: 'command-completed', result };
+      }
       if (arg && arg.body) { log.push('command'); return { ok: true, outcome: 'command-completed', result: null }; }
       const src = String(fn);
       if (src.includes('asc_isDocumentCanSave')) { log.push('canSave'); return { ok: true, canSave: false }; }

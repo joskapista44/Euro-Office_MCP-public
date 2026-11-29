@@ -16,7 +16,9 @@ const drawings = require('../drawings.cjs');
  *     level POINT, all false already (the pie's own default, the untouched pie control) -- so the set is per point
  *   - the chart-level GetDataLabels() reads all false before and after (the point write does not touch it)
  * The four flags are all required (the setter takes them positionally -- a partial request would have to guess the
- * others). showPercent true only on a chart that reads type 'pie' (the only measured one; refused named elsewhere).
+ * others). showPercent true only on a chart that reads type 'pie' or 'doughnut' (GH #500: the percent flag on a doughnut
+ * point is the same SetShowPointDataLabel call; the stored <c:dLbl> and the same-session read are the LIVE referee, see
+ * test/live/xlsx-gh500-doughnut-percent-label-product.live.cjs; every other type is refused named).
  * SATISFIED: the point already shows exactly these four flags (the EFFECTIVE state, whatever level it comes from).
  * Refused before the write (named): the chart read incomplete, no chart of the name, its effectiveLabels not observable
  * (over the point cap, an unknown point count, the bridge capability missing), no such series/point.
@@ -28,7 +30,7 @@ const INTENTS = Object.freeze(['set_chart_point_data_label']);
 const NAME = /^[A-Za-z_][A-Za-z0-9_. -]{0,99}$/;
 const FIELDS = Object.freeze(['intent', 'id', 'sheet', 'name', 'series', 'point', 'labels']);
 const LABEL_KEYS = Object.freeze(['showSerName', 'showCatName', 'showVal', 'showPercent']);
-const PERCENT_TYPES = Object.freeze(['pie']);
+const PERCENT_TYPES = Object.freeze(['pie', 'doughnut']);
 
 const keyOf = op => `${op.series}:${op.point}`;
 const flagsOf = e => (e !== null && typeof e === 'object' && LABEL_KEYS.every(k => typeof e[k] === 'boolean') ? Object.fromEntries(LABEL_KEYS.map(k => [k, e[k]])) : null);

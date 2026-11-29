@@ -1,0 +1,53 @@
+{
+ "pages": [
+  {
+   "page": 1,
+   "frame": {
+    "widthPt": 612,
+    "heightPt": 792
+   },
+   "wordCount": 5
+  }
+ ],
+ "pageIndex": [
+  {
+   "page": 1,
+   "elements": [
+    0
+   ],
+   "pictures": [
+    {
+     "element": 1,
+     "docPr": 1
+    }
+   ],
+   "drawings": []
+  }
+ ],
+ "pictures": [
+  {
+   "element": 1,
+   "docPr": 1,
+   "placement": "inline",
+   "status": "PAIRED",
+   "flags": [],
+   "page": 1,
+   "bboxPt": [
+    72,
+    83.5,
+    360,
+    169.9
+   ],
+   "docxSizePt": [
+    288,
+    86.4
+   ],
+   "renderSizePt": [
+    288,
+    86.4
+   ]
+  }
+ ],
+ "drawings": [],
+ "unpairedRenderImages": []
+}

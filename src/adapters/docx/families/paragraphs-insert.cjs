@@ -1,10 +1,12 @@
 'use strict';
 
 const { norm, blockText } = require('../inventory.cjs');
-const { resolveStableTarget } = require('../resolver.cjs');
+const { isExemptInsert, withPendingRevisionPreservation } = require('./doc-level-revision-exemption.cjs');
 const { canonicalBlock } = require('./table-insert.cjs');
+const { resolveAfterParagraphAnchor } = require('./paragraph-list-anchor.cjs');
 const { normalizeWanted, compare } = require('./formatting.cjs');
-const { EXACT_PARAGRAPH_LOOKUP } = require('./paragraph-lookup.cjs');
+const { EXACT_PARAGRAPH_LOOKUP, trackChangesRefusal } = require('./paragraph-lookup.cjs');
+const { isTrackModeOn, trackedBracketBody, newRevisionsBoundToTargets } = require('./track-on-bracket.cjs');
 
 /**
  * DOCX `paragraphs-insert` family (GH #322, NEW_CAPABILITY): insert_paragraphs.
@@ -59,7 +61,6 @@ const { EXACT_PARAGRAPH_LOOKUP } = require('./paragraph-lookup.cjs');
  * as their own intents), no MAX_STEPS change, no main-merge.
  */
 
-const TARGET_KINDS = Object.freeze(['paragraph', 'heading']);
 const MIN_PARAGRAPHS = 1;
 const MAX_PARAGRAPHS = 200;
 const PARAGRAPHS_FORMAT_KEYS = Object.freeze(['bold', 'italic', 'underline', 'strike', 'fontFamily', 'fontSize', 'color', 'alignment', 'spaceBefore', 'spaceAfter']);
@@ -118,14 +119,8 @@ function plan(step, index) {
 
 const blocksOf = primary => (primary && primary.blocks) || [];
 
-function resolveAnchor(primary, text) {
-  const r = resolveStableTarget(primary, { text });
-  if (!r.ok) return r;
-  if (!TARGET_KINDS.includes(r.target.kind)) {
-    return { ok: false, target: null, selector: r.selector, ambiguity: 'UNSUPPORTED_TARGET_KIND', kind: r.target.kind };
-  }
-  return r;
-}
+/** GH #389: paragraph/heading anchors unchanged, plus the LAST item of a list; GH #489 U2a: plus a MIDDLE item (the list continues after the new paragraphs) -- see paragraph-list-anchor.cjs. */
+const resolveAnchor = (primary, text) => resolveAfterParagraphAnchor(primary, text, { allowMidList: true });
 
 /** wantedOf(item) -- the merged compare() input: item.format plus item.style folded in under the SAME key `compare()` reads from a block's own `.format.style` (a NAME_KEY). */
 const wantedOf = item => ({ ...(item.format || {}), ...(item.style !== undefined ? { style: item.style } : {}) });
@@ -148,24 +143,55 @@ function sequenceMatches(blocks, anchorIndex, paragraphs) {
 
 // ---- classify / resolve ----------------------------------------------------------------------------
 
+/**
+ * GH #418 v2: a pre-existing, MORE SPECIFIC FAIL_CLOSED reason from this family's own
+ * classifyInner() (e.g. a feature-specific unreadable-list refusal) always wins -- the
+ * document-wide tracked-changes check only overrides a result that was about to let a
+ * write through (APPLY/SATISFIED). This still refuses EVERY dispatch on a document whose
+ * track-changes state is unobservable or carries a pending revision (paragraph-lookup.cjs's
+ * own header comment has the full reasoning), it just never masks a MORE specific existing
+ * refusal with the generic one.
+ */
 function classify(primary, op) {
+  const result = classifyInner(primary, op);
+  if (result.state !== 'FAIL_CLOSED') {
+    const trackGate = trackChangesRefusal(primary);
+    // GH #479 U10.4: this family's own copy of the document-wide gate honors the same exemption as the adapter-level one -- `document-has-pending-revisions` ONLY.
+    if (trackGate && trackGate.evidence && trackGate.evidence.reason === 'document-has-pending-revisions' && isExemptInsert(op)) return result;
+    // GH #479 U11.3a (track mode ON): U11.1b measured this write REVERSIBLE (reject_all == the state before, accept_all == the track-OFF write), so a track-mode-ON document no longer
+    // refuses here -- the write goes through the tracked bracket (lower()) and is re-proved by verify. `document-track-changes-on-unsupported` is the ONLY reason stepped aside: an
+    // unreadable revision state (`revision-state-unobservable`) still refuses, and pre-existing revisions are protected by the verify layer (lostRevisions === 0), not by this gate.
+    if (trackGate && trackGate.evidence && trackGate.evidence.reason === 'document-track-changes-on-unsupported' && isTrackModeOn(primary)) return result;
+    if (trackGate) return trackGate;
+  }
+  return result;
+}
+function classifyInner(primary, op) {
+
   const anchor = resolveAnchor(primary, op.selector.afterParagraph);
   if (!anchor.ok) {
     return { state: 'FAIL_CLOSED', evidence: { reason: `insert-paragraphs-anchor-${String(anchor.ambiguity).toLowerCase().replace(/_/g, '-')}` } };
   }
   const blocks = blocksOf(primary);
   const anchorIndex = blocks.indexOf(anchor.target);
-  if (sequenceMatches(blocks, anchorIndex, op.paragraphs)) {
-    return { state: 'SATISFIED', evidence: { anchor: anchor.target.text, count: op.paragraphs.length, proof: 'fresh-live-sequence-already-present' } };
+  if (anchor.midList) {
+    // a MIDDLE item: once the paragraphs are in, the anchor IS the last item of the list part before them, so an already-applied state resolves through the branch below and a middle
+    // anchor is by construction not applied yet. Track mode is not part of this unit: the tracked bracket's revision binding was measured for a block-level anchor only.
+    if (isTrackModeOn(primary)) return { state: 'FAIL_CLOSED', evidence: { reason: 'insert-paragraphs-mid-list-track-mode-unsupported' } };
+    return { state: 'APPLY', evidence: { anchor: anchor.anchorText, count: op.paragraphs.length, midList: true, listItemIndex: anchor.listItemIndex } };
   }
-  return { state: 'APPLY', evidence: { anchor: anchor.target.text, count: op.paragraphs.length } };
+  if (sequenceMatches(blocks, anchorIndex, op.paragraphs)) {
+    return { state: 'SATISFIED', evidence: { anchor: anchor.anchorText, count: op.paragraphs.length, proof: 'fresh-live-sequence-already-present' } };
+  }
+  return { state: 'APPLY', evidence: { anchor: anchor.anchorText, count: op.paragraphs.length } };
 }
 
 function resolve(primary, selector) {
   const sel = selector || {};
   const anchor = resolveAnchor(primary, sel.afterParagraph);
   if (!anchor.ok) return { ok: false, target: null, selector, ambiguity: anchor.ambiguity };
-  return { ok: true, target: { kind: 'insert_paragraphs_anchor', anchorText: norm(anchor.target.text) }, selector, ambiguity: null };
+  // GH #479 U11.3a: tag the target so lower() (which has no `primary` of its own) picks the tracked write -- the SAME isTrackModeOn() read classify() relies on.
+  return { ok: true, target: { kind: 'insert_paragraphs_anchor', anchorText: norm(anchor.anchorText), ...(anchor.midList ? { midList: true } : {}), ...(isTrackModeOn(primary) ? { __trackedWrite: true } : {}) }, selector, ambiguity: null };
 }
 
 function preDispatchCheck(op, target) {
@@ -178,6 +204,11 @@ function preDispatchCheck(op, target) {
 
 function lower(op, target) {
   const meta = Object.freeze({ family: 'paragraphs-insert', action: 'insert', anchorText: target.anchorText, paragraphs: op.paragraphs });
+  // GH #479 U11.3a: under track mode ON the family's OWN, unchanged command body runs inside the document-global track bracket (track-on-bracket.cjs); the meta (and so the
+  // stored-side identity the driver checks) is the same plus the `tracked` mark and the session-identity gate every tracked write carries.
+  if (target.__trackedWrite === true) {
+    return { kind: 'callCommand', body: trackedBracketBody(commandBody(meta), { receiptOnUndefined: true, writeFailureReason: 'insert-paragraphs-tracked-write-threw' }), meta: Object.freeze({ ...meta, tracked: true, sessionAuthor: true }) };
+  }
   return { kind: 'callCommand', body: commandBody(meta), meta };
 }
 
@@ -261,7 +292,13 @@ function verifyPrimitive(op, before, after) {
   const blocks = blocksOf(after.primary);
   const anchorIndex = blocks.indexOf(anchorAfter.target);
   const ok = sequenceMatches(blocks, anchorIndex, op.paragraphs);
-  return { ok, evidence: { anchor: anchorAfter.target.text, count: op.paragraphs.length, anchorIndex } };
+  // GH #479 U11.3a: the before-state's OWN track-mode flag decides (re-read here, never a flag the dispatch side set). Tracked: the sequence landed AND new revisions exist, every one bound
+  // to the write's own paragraphs (or the anchor they hang off), AND none of the before-state's revisions is gone.
+  if (isTrackModeOn(before && before.primary)) {
+    const bound = newRevisionsBoundToTargets(before, after, op.paragraphs.map(p => p.text), { allowBlocks: [anchorIndex], level: 'INSERT_PARAGRAPHS_TRACKED' });
+    return { ok: ok && bound.ok, evidence: { anchor: anchorAfter.anchorText, count: op.paragraphs.length, anchorIndex, tracked: true, sequenceOk: ok, ...bound.evidence } };
+  }
+  return { ok, evidence: { anchor: anchorAfter.anchorText, count: op.paragraphs.length, anchorIndex } };
 }
 
 /**
@@ -273,11 +310,35 @@ function verifyPrimitive(op, before, after) {
  * unchanged, in the SAME sequence (canonicalBlock, reused from table-insert.cjs); the total block
  * count grows by exactly N.
  */
-function verifyPreservation(op, before, after) {
+/**
+ * GH #489 U2a: the anchor was a MIDDLE list item. The observation then splits the list in two: before = [..., LIST(items 0..n-1), ...rest], after = [..., LIST(items 0..k),
+ * the N new blocks, LIST(items k+1..n-1), ...rest] -- the head and the tail are the SAME item texts in the SAME order and kind (ordered / bullet), the prefix before the list and
+ * the rest after it are unchanged, and the block count grows by N + 1 (the N paragraphs and the split).
+ */
+function verifyMidListPreservation(op, anchorBefore, beforeBlocks, afterBlocks) {
+  const anchorIndex = beforeBlocks.indexOf(anchorBefore.target);
+  const list = anchorBefore.target;
+  const k = anchorBefore.listItemIndex;
+  const n = op.paragraphs.length;
+  const texts = items => (items || []).map(item => norm(item.text));
+  const head = afterBlocks[anchorIndex];
+  const tail = afterBlocks[anchorIndex + 1 + n];
+  const sameList = (b, items) => !!b && b.kind === 'list' && b.ordered === (list.ordered === true) && JSON.stringify(texts(b.items)) === JSON.stringify(texts(items));
+  const headOk = sameList(head, (list.items || []).slice(0, k + 1));
+  const tailOk = sameList(tail, (list.items || []).slice(k + 1));
+  const newBlocksOk = sequenceMatches(afterBlocks, anchorIndex, op.paragraphs);
+  const prefixSame = JSON.stringify(beforeBlocks.slice(0, anchorIndex).map(b => canonicalBlock(b))) === JSON.stringify(afterBlocks.slice(0, anchorIndex).map(b => canonicalBlock(b)));
+  const restSame = JSON.stringify(beforeBlocks.slice(anchorIndex + 1).map(b => canonicalBlock(b))) === JSON.stringify(afterBlocks.slice(anchorIndex + n + 2).map(b => canonicalBlock(b)));
+  const lengthOk = afterBlocks.length === beforeBlocks.length + n + 1;
+  return { ok: headOk && tailOk && newBlocksOk && prefixSame && restSame && lengthOk, evidence: { midList: true, headOk, tailOk, newBlocksOk, prefixSame, restSame, lengthOk, count: n, listItemIndex: k } };
+}
+
+function verifyPreservationCore(op, before, after) {
   const anchorBefore = resolveAnchor(before && before.primary, op.selector.afterParagraph);
   if (!anchorBefore.ok) return { ok: false, evidence: { reason: 'anchor not resolvable in the before-state' } };
   const beforeBlocks = blocksOf(before.primary);
   const afterBlocks = blocksOf(after.primary);
+  if (anchorBefore.midList) return verifyMidListPreservation(op, anchorBefore, beforeBlocks, afterBlocks);
   const anchorIndex = beforeBlocks.indexOf(anchorBefore.target);
   const n = op.paragraphs.length;
 
@@ -310,6 +371,19 @@ function wholeTaskChecks(op, finalObservation) {
 // multi-block/non-text writes).
 function producedText() {
   return null;
+}
+
+function verifyPreservation(op, before, after) {
+  const core = verifyPreservationCore(op, before, after);
+  // GH #479 U11.3a: a tracked write ADDS revisions, so the untracked "pending set exactly unchanged" proof cannot hold; its tracked counterpart is "every before-state revision is still there"
+  // (lostRevisions === 0, inside newRevisionsBoundToTargets) on top of the unchanged block-sequence core.
+  if (isTrackModeOn(before && before.primary)) {
+    const anchorAfter = resolveAnchor(after && after.primary, op.selector.afterParagraph);
+    const anchorIndex = anchorAfter.ok ? blocksOf(after.primary).indexOf(anchorAfter.target) : -1;
+    const bound = newRevisionsBoundToTargets(before, after, op.paragraphs.map(p => p.text), { allowBlocks: [anchorIndex], level: 'INSERT_PARAGRAPHS_TRACKED' });
+    return { ok: core.ok && bound.ok, evidence: { ...core.evidence, tracked: true, priorRevisionsKept: bound.evidence.lostRevisions === 0, ...bound.evidence } };
+  }
+  return isExemptInsert(op) ? withPendingRevisionPreservation(core, before, after) : core;
 }
 
 module.exports = {

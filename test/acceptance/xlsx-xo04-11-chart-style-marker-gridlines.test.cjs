@@ -12,7 +12,7 @@ const { createStore, createFakeXlsxDriver } = require('../fakes/fake-xlsx-driver
 const { mapExecutionResult } = require('../../src/server/write-tools.cjs');
 
 /**
- * X-O04/11 (card an internal branch, kioszto: zero) --
+ * X-O04/11 (card an internal branch, internal assignment) --
  * `set_chart_style`'s TWO new targets, `marker` and `gridlines`, SUPERSEDING the X-O04/1+2 "measured
  * non-functional" finding (round 1, bAllMarkers/bAll*=false). With bAllMarkers/bAll*=true the
  * written colour WORKS_PERSISTED (X-O04/4 round 2 + X-O04/8 LIVE), proven end-to-end through the

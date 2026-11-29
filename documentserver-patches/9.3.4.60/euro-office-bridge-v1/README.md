@@ -226,7 +226,7 @@ counts plus this family's own `patched_sha256`, not on `chart-public-getters/`'s
 `Api.GetEuroOfficeBridge=function(){...}` block.** An earlier draft of this README (and the
 manifest it described) tried the anchor-insert approach, assuming nothing yet followed the
 `Api.AddSheet=function(sName){...}` anchor in the real /1 output. That assumption was wrong, and
-zero caught it before delivery (internal tracker): the real /1 output (1229545e) is ITSELF the
+zero caught it before delivery (internal tracker): the real /1 output (ref) is ITSELF the
 result of inserting the /1 Bridge block right after that same anchor -- so appending a SECOND
 block after the anchor again produces, in the comma-expression-chained statement sequence,
 `Api.AddSheet=...,Api.GetEuroOfficeBridge=<NEW /2 body>,Api.GetEuroOfficeBridge=<OLD /1 body>,

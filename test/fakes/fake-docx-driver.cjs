@@ -186,6 +186,10 @@ const cloneDoc = d => ({ ...(d.abstractOf ? { abstractOf: { ...d.abstractOf } } 
   tableStyles: (d.tableStyles || DEFAULT_TABLE_STYLES).map(s => ({ ...s })),
   // GH #268b: the images, in the DRIVER's page-side row shape (docx-images-read.cjs): index / id / name / descr / title / cx / cy / drawingType / wrapType / paragraph / json
   images: (d.images || []).map(i => ({ ...i })),
+  // GH #375: group-shape (or locked-canvas) child images, the SAME row shape minus `index` (never a
+  // write target) -- absent in a fixture means [], never a silent drop (a scripted unreadable string
+  // is handled where this gets READ, below, the same way `images` already is).
+  groupShapeImages: (d.groupShapeImages || []).map(i => ({ ...i })),
   // M5 gate 7: per numbering, the list type of each of its 9 levels (EO re-templates ONE level)
   numberings: Object.fromEntries(Object.entries(d.numberings || {}).map(([k, v]) => [k, [...v]])),
   // W-07: per numbering, the SAME per-level ToJSON-derived fine-grained format (numFmt/lvlText/
@@ -213,6 +217,11 @@ const cloneDoc = d => ({ ...(d.abstractOf ? { abstractOf: { ...d.abstractOf } } 
     // `sec.columnsSpaces` wins if already present (post-write), else derived from count/space.
     columnsSpaces: sec.columnsSpaces ?? Array.from({ length: Math.max(0, (sec.columnsCount ?? 1) - 1) }, () => sec.columnsSpace ?? 0),
     startPageNumber: sec.startPageNumber ?? 1,
+    // GH #455 U2: the section break type is carried only when a fixture names one (absent = the real driver's unread gap, never a default).
+    ...(typeof sec.type === 'string' ? { type: sec.type } : {}),
+    // GH #464 U1c-b: the header / footer distance (twips) is carried only when a fixture names one (absent = the real driver's unread gap, never a default)
+    ...(typeof sec.headerDistance === 'number' ? { headerDistance: sec.headerDistance } : {}),
+    ...(typeof sec.footerDistance === 'number' ? { footerDistance: sec.footerDistance } : {}),
   })),
   // M5: the document-wide even/odd flag (the section-level internal reader reports it per section)
   evenAndOdd: d.evenAndOdd === true,
@@ -295,6 +304,9 @@ function createFakeDocxDriver(store, script = {}) {
   const faultActive = () => !!script.fault && (!script.faultOn || script.faultOn.includes(calls.dispatch));
   const exact = t => live.filter(p => p.text === t);
   const occurrences = (hay, needle) => { let n = 0; for (let i = hay.indexOf(needle); i >= 0; i = hay.indexOf(needle, i + 1)) n += 1; return n; };
+  // GH #388: the start index of the n-th (1-based) NON-OVERLAPPING occurrence -- the same
+  // left-to-right counting families/formatting.cjs's own nthOccurrenceStart uses.
+  const nthOccurrenceStart = (hay, needle, n) => { let at = 0; for (let i = 1; i <= n; i += 1) { const idx = hay.indexOf(needle, at); if (idx < 0) return -1; if (i === n) return idx; at = idx + needle.length; } return -1; };
   const PLAIN = { bold: false, italic: false, underline: false, strike: false, fontFamily: 'Arial', fontSize: 22, language: 'en-US' };
 
   function applyRewrite({ oldText, newText }) {
@@ -332,19 +344,23 @@ function createFakeDocxDriver(store, script = {}) {
     dirty = true;
   }
 
-  /** The substring write (meta.matchText): the literal matchText exactly once inside the parent. */
-  function applyRangeFormat({ targetText, matchText, format }) {
+  /** The substring write (meta.matchText): the literal matchText's `occurrence`-th (1-based,
+   * default 1) occurrence inside the parent, written only when the live re-count still matches
+   * `total` (meta.total, default 1 -- GH #388's drift guard, the SAME shape addBody uses). */
+  function applyRangeFormat({ targetText, matchText, format, occurrence, total }) {
     const hits = exact(targetText);
     if (hits.length !== 1) return;
     const p = hits[0];
-    if (p.text.split(matchText).length - 1 !== 1) return; // the real command also returns
+    const wantTotal = total === undefined ? 1 : total;
+    if (occurrences(p.text, matchText) !== wantTotal) return; // the real command also returns
+    const wantOccurrence = occurrence === undefined ? 1 : occurrence;
     const f = faultActive() ? script.fault : null;
     if (f === 'ignore') return;
     const keys = f === 'format-partial' ? Object.keys(format).slice(0, 1) : Object.keys(format);
     const textProps = {};
     for (const k of keys) if (TEXT_KEYS.includes(k)) textProps[k] = k === 'fontSize' ? format[k] * 2 : format[k];
     const paraKeys = keys.filter(k => !TEXT_KEYS.includes(k));
-    const start = p.text.indexOf(matchText);
+    const start = nthOccurrenceStart(p.text, matchText, f === 'range-wrong-occurrence' ? 1 : wantOccurrence);
     const other = live.find(x => x !== p && x.text.includes(matchText));
     if (f === 'range-paragraph-only') { p.format = { ...(p.format || {}), ...Object.fromEntries(keys.map(k => [k, format[k]])) }; dirty = true; return; }
     if (f === 'range-other-occurrence') { if (other) setRangeProps(other, other.text.indexOf(matchText), other.text.indexOf(matchText) + matchText.length, textProps); dirty = true; return; }
@@ -561,8 +577,28 @@ function createFakeDocxDriver(store, script = {}) {
     dirty = true;
   }
 
+  /** GH #434: a POSITION-addressed cell write (meta mirrors the callCommand: anchor table, row,
+   * column, currentText precondition) -- the SAME whole-cell-replace mutation `applyCell` makes,
+   * found by grid position instead of a text search. The precondition re-check (`cellText(cell)
+   * !== currentText -> return`) mirrors the real command's own defense-in-depth re-check. */
+  function applyCellPosition({ tableAnchor, row, column, currentText, text }) {
+    const n = x => String(x).replace(/\s+/g, ' ').trim();
+    const cellText = c => n(cellRead(c).text);
+    const tables = liveDoc.tables.filter(t => t.rows.flat().some(c => cellText(c) === tableAnchor));
+    if (tables.length !== 1) return;
+    const table = tables[0];
+    if (row >= table.rows.length || column >= table.rows[row].length) return;
+    const cell = table.rows[row][column];
+    if (cell.nonPlain || cellText(cell) !== currentText) return;
+    const f = faultActive() ? script.fault : null;
+    if (f === 'ignore') return;
+    const p0 = cell.paras[0];
+    cell.paras = [{ text, props: { ...p0.props }, style: p0.style, alignment: p0.alignment }];
+    dirty = true;
+  }
+
   /** Wave 4b: a row write (meta mirrors the callCommand: anchor table, full-cell-text identity). */
-  function applyRow({ rowAction, before, targetText, tableAnchor }) {
+  function applyRow({ rowAction, before, targetText, tableAnchor, cellTexts }) {
     const n = x => String(x).replace(/\s+/g, ' ').trim();
     const cellText = c => n(c.paras.map(x => x.text).join('\r\n'));
     let tables = liveDoc.tables;
@@ -578,7 +614,8 @@ function createFakeDocxDriver(store, script = {}) {
     const { t } = hits[0];
     let ri = hits[0].ri;
     if (f === 'row-stale-index') ri = Math.max(0, ri - 1); // a position from a stale state
-    const blank = () => t.rows[ri].map(() => ({ span: 1, paras: [{ text: '', props: { ...PLAIN } }] }));
+    // GH #434 (owner decision A): a falsy cellTexts entry keeps that cell blank -- the pre-existing default.
+    const blank = () => t.rows[ri].map((_, c) => ({ span: 1, paras: [{ text: (Array.isArray(cellTexts) && cellTexts[c]) || '', props: { ...PLAIN } }] }));
     if (rowAction === 'add') {
       const side = f === 'row-wrong-side' ? !before : before;
       const row = blank();
@@ -601,6 +638,24 @@ function createFakeDocxDriver(store, script = {}) {
     if (f === 'row-touch-cell') { const c = t.rows.flat().find(x => cellText(x) !== ''); if (c) c.paras = [{ ...c.paras[0], props: { ...c.paras[0].props, bold: !c.paras[0].props.bold } }]; }
     if (f === 'row-touch-other-table') { const o = liveDoc.tables.find(x => x !== t); if (o) o.rows[0][0].paras = [{ ...o.rows[0][0].paras[0], text: `${o.rows[0][0].paras[0].text} (edited)` }]; }
     if (f === 'row-change-outside' && live.length) live[0].text = `${live[0].text} (edited)`;
+    dirty = true;
+  }
+
+  /** GH #434 (owner decision A): delete_table_row, position-addressed -- the table by its
+   * REQUIRED tableAnchor, then a DIRECT grid lookup (row, column), re-checking the SAME
+   * currentText precondition the dispatch-time read already proved, mirroring `applyCellPosition`
+   * above (and the real product command, `commandBodyPosition` in table-row.cjs). */
+  function applyRowPosition({ tableAnchor, row, column, currentText }) {
+    const n = x => String(x).replace(/\s+/g, ' ').trim();
+    const cellText = c => n(c.paras.map(x => x.text).join('\r\n'));
+    const tables = liveDoc.tables.filter(t => t.rows.flat().some(c => cellText(c) === tableAnchor));
+    if (tables.length !== 1) return;
+    const t = tables[0];
+    if (row >= t.rows.length || column >= t.rows[row].length) return;
+    if (cellText(t.rows[row][column]) !== currentText) return;
+    const f = faultActive() ? script.fault : null;
+    if (f === 'ignore') return;
+    t.rows.splice(row, 1);
     dirty = true;
   }
 
@@ -874,17 +929,29 @@ function createFakeDocxDriver(store, script = {}) {
     dirty = true;
   }
 
+  // GH #426 U1 LIVE: SetWrappingStyle measured correct (position + distances survive) called on
+  // an already-anchored image too, for all six supported wrap values -- 'inline' stays the other
+  // supported start. 'tight'/'through' flip the anchor's own behindDoc 0->1, the SAME measured,
+  // unrequested engine side effect image.cjs's commandBody/verifyPrimitive now name, never silently.
+  // GH #426 U2 LIVE (prod /7, zero): the stored wrapType the real engine reports does NOT always
+  // equal the request -- 'topAndBottom' reads back 'top_and_bottom' (ToJSON's own snake_case);
+  // 'behind'/'inFront' both read back 'none', distinguished only by behindDoc. Reproduced here so
+  // the fake exercises image.cjs's own wrapMatches() translation, not just an echo of the request.
+  const ENGINE_WRAP_TYPE = { square: 'square', tight: 'tight', through: 'through', topAndBottom: 'top_and_bottom', behind: 'none', inFront: 'none' };
   function applyImageWrap({ imageIndex, expectedParagraph, wrap }) {
     const im = liveDoc.images[imageIndex];
     if (!im) return;
     if (expectedParagraph !== null && im.paragraph !== expectedParagraph) return;
-    if (im.drawingType !== 'inline') return;
+    if (im.drawingType !== 'inline' && im.drawingType !== 'anchor') return;
     const f = faultActive() ? script.fault : null;
     if (f === 'ignore') return;
     if (f === 'image-other-changed') { const other = liveDoc.images.find((x, i) => i !== imageIndex); if (other) { other.drawingType = 'anchor'; other.wrapType = 'square'; } }
     if (f === 'image-body-change' && live.length) live[0].text = `${live[0].text} (edited)`;
     im.drawingType = 'anchor';
-    im.wrapType = wrap;
+    im.wrapType = ENGINE_WRAP_TYPE[wrap];
+    if (wrap === 'behind') im.behindDoc = true;
+    else if (wrap === 'inFront') im.behindDoc = false;
+    if ((wrap === 'tight' || wrap === 'through') && im.behindDoc !== true) im.behindDoc = true;
     dirty = true;
   }
 
@@ -943,6 +1010,49 @@ function createFakeDocxDriver(store, script = {}) {
   }
 
   /**
+   * GH #376: the SAME re-find + dispatch-time ownership re-check as the real editCommandBody /
+   * deleteCommandBody (comments.cjs) -- a mismatched uid is a silent no-op (the real callCommand's
+   * own try/catch swallows it the same way). sessionAuthor comes from the SAME who SESSION/
+   * script.session the fake's AddComment/AddReply already stamp (applyAddComment/applyReplyComment),
+   * remapped to { id, name }, so it matches docInfo.sessionUser's default without a separate knob.
+   * Faults: 'ignore' (silent no-op, as the real command's ambiguous/foreign-author return), 'ec-other-comment'
+   * / 'dc-other-comment' (a sibling comment changing -- the L3 negative control).
+   */
+  function applySessionAuthor() {
+    const who = { ...SESSION, ...(script.session || {}) };
+    return { id: who.documentUserId, name: who.currentName };
+  }
+  function applyEditComment({ comment, newText }) {
+    const str = v => (v === null || v === undefined ? '' : String(v));
+    const eol = v => str(v).replace(/[\r\n]+$/, '');
+    const hits = liveDoc.comments.filter(c => str(c.text) === comment.text && str(c.author) === comment.author && eol(c.quote) === eol(comment.quote));
+    if (hits.length !== 1) return;
+    const sessionAuthor = applySessionAuthor();
+    if (str(hits[0].userId) !== sessionAuthor.id) return;
+    const f = faultActive() ? script.fault : null;
+    if (f === 'ignore') return;
+    hits[0].text = newText;
+    if (f === 'ec-other-comment') { const o = liveDoc.comments.find(c => c !== hits[0]); if (o) o.solved = !o.solved; }
+    dirty = true;
+  }
+  function applyDeleteComment({ comment }) {
+    const str = v => (v === null || v === undefined ? '' : String(v));
+    const eol = v => str(v).replace(/[\r\n]+$/, '');
+    const hits = liveDoc.comments.filter(c => str(c.text) === comment.text && str(c.author) === comment.author && eol(c.quote) === eol(comment.quote));
+    if (hits.length !== 1) return;
+    const target = hits[0];
+    const sessionAuthor = applySessionAuthor();
+    if (str(target.userId) !== sessionAuthor.id) return;
+    const nr = Array.isArray(target.replies) ? target.replies.length : 0;
+    for (let i = 0; i < nr; i += 1) { if (str(target.replies[i].userId) !== sessionAuthor.id) return; }
+    const f = faultActive() ? script.fault : null;
+    if (f === 'ignore') return;
+    liveDoc.comments = liveDoc.comments.filter(c => c !== target);
+    if (f === 'dc-other-comment') { const o = liveDoc.comments[0]; if (o) o.solved = !o.solved; }
+    dirty = true;
+  }
+
+  /**
    * W11: a page-setup write (meta mirrors the callCommand, which re-checks the section count/index
    * -- commandBody() in families/page-setup.cjs). Only the requested fields change; the ACT order
    * matches the real call order (size, margins, columns, startPageNumber). Faults model negative
@@ -974,6 +1084,14 @@ function createFakeDocxDriver(store, script = {}) {
       sec.columnsSpaces = Array.from({ length: Math.max(0, fields.columns.count - 1) }, () => wrongSpace);
     }
     if (fields.startPageNumber !== undefined) sec.startPageNumber = fields.startPageNumber;
+    // GH #455 U2b: SetType on the ADDRESSED section only (LIVE-measured, U1b). The fault moves ANOTHER section's type -- the collateral the L3 type check must catch.
+    if (fields.type !== undefined) sec.type = fields.type;
+    // GH #464 U1c-b: SetHeaderDistance / SetFooterDistance on the ADDRESSED section only (LIVE-measured, GH #464 U1c-a: twips, nothing else moves). The faults: the sibling distance of the SAME section / the same distance of ANOTHER section moves -- the collateral the L3 check must catch.
+    if (fields.headerDistance !== undefined) sec.headerDistance = fields.headerDistance;
+    if (fields.footerDistance !== undefined) sec.footerDistance = fields.footerDistance;
+    if (f === 'ps-distance-sibling') { if (fields.headerDistance !== undefined) sec.footerDistance = (sec.footerDistance || 720) + 1000; else sec.headerDistance = (sec.headerDistance || 720) + 1000; }
+    if (f === 'ps-distance-other-section' && secs.length > 1) { const j = sectionIndex === 0 ? 1 : 0; secs[j].headerDistance = (secs[j].headerDistance || 720) + 1000; }
+    if (f === 'ps-type-other-section' && secs.length > 1) { const j = sectionIndex === 0 ? 1 : 0; secs[j].type = secs[j].type === 'continuous' ? 'evenPage' : 'continuous'; }
     if (f === 'ps-other-field-changed') sec.startPageNumber = (sec.startPageNumber || 1) + 1000; // a sibling field on the SAME section, not requested
     if (f === 'ps-other-section' && secs.length > 1) { const j = sectionIndex === 0 ? 1 : 0; secs[j].startPageNumber = (secs[j].startPageNumber || 1) + 1000; }
     if (f === 'ps-body-change' && live.length) live[0].text = `${live[0].text} (edited)`;
@@ -1023,8 +1141,14 @@ function createFakeDocxDriver(store, script = {}) {
       Object.assign(st.paragraph, p);
     }
     // GH #292 S4: the word /4 Bridge WRITE -- next on the style; a link on BOTH sides (faults: the setter does not take / only one side)
+    // GH #507 U19: `null` means CLEAR (word /19) -- next is cleared on this style alone; link is cleared on BOTH sides, the
+    // partner found from the style's CURRENT (pre-clear) link, the SAME symmetry the SET path already models below.
     if (fields.next !== undefined && f !== 'sd-nextlink-dropped') st.next = fields.next;
-    if (fields.link !== undefined && f !== 'sd-nextlink-dropped') {
+    if (fields.link === null && f !== 'sd-nextlink-dropped') {
+      const partner = st.link;
+      st.link = null;
+      if (f !== 'sd-link-one-side' && partner && liveDoc.styles[partner]) liveDoc.styles[partner].link = null;
+    } else if (fields.link !== undefined && f !== 'sd-nextlink-dropped') {
       st.link = fields.link;
       if (f !== 'sd-link-one-side' && liveDoc.styles[fields.link]) liveDoc.styles[fields.link].link = name;
     }
@@ -1234,6 +1358,113 @@ function createFakeDocxDriver(store, script = {}) {
     dirty = true;
   }
 
+  /** GH #378 U2b-2: remove_link, through the word /6 Bridge WRITE (docx.hyperlink.remove.write/v1) --
+   * the runtime gate is the SAME generic internalWriteRefusal(effectiveRuntime) check at the top of
+   * dispatch(), so this only simulates the Bridge's OWN removal: unwrap the ONE matching link (the
+   * sole one on the paragraph, or the one whose displayed text matches matchText), splicing it out
+   * of p.links while every other field (refs, props, other links, the paragraph text) is untouched
+   * -- the SAME "children survive unwrapped" contract the Bridge handler's own eoHyperlinkRemove
+   * implements (a nested footnote/comment ref is modelled as a paragraph-level counter here,
+   * independent of p.links, so removing a link never touches it). */
+  function applyRemoveLink({ targetText, matchText }) {
+    if (inNote) return;
+    const hits = exact(targetText);
+    if (hits.length !== 1) return;
+    const p = hits[0];
+    const links = Array.isArray(p.links) ? p.links : [];
+    const pool = matchText === undefined ? links : links.filter(l => (l.text !== undefined ? l.text : p.text) === matchText);
+    if (pool.length !== 1) return;
+    const f = faultActive() ? script.fault : null;
+    if (f === 'ignore') return;
+    const target = pool[0];
+    if (f === 'link-remove-wrong-one') { const other = links.find(l => l !== target); if (other) p.links = links.filter(l => l !== other); dirty = true; return; }
+    p.links = links.filter(l => l !== target);
+    if (f === 'link-remove-touch-other') { const o = live.find(x => x !== p); if (o) o.text = `${o.text} (touched)`; }
+    if (f === 'link-remove-change-body' && live.length) live[0].text = `${live[0].text} (edited)`;
+    // GH #378 U2b-2 review fix (point 4): a corrupted comment, independent of the link
+    // removal, must be caught by families/hyperlink-remove.cjs's own comments multiset check.
+    if (f === 'link-remove-touch-comment' && liveDoc.comments.length) liveDoc.comments[0].text = `${liveDoc.comments[0].text} (touched)`;
+    // GH #378 rev6b review fix (a maintainer's the production host live finding, tracker comment #ref): a REAL silent
+    // content loss on the production engine -- removing a hyperlink that wraps a footnote
+    // reference leaves the reference run intact (p.refs.footnote unchanged) but empties the
+    // footnote's OWN body text. families/hyperlink-remove.cjs's verifyPreservation only compared
+    // the noteRefs COUNT, never the note CONTENT, so this was previously an undetected FALSE PASS.
+    if (f === 'link-remove-empty-wrapped-footnote' && liveDoc.footnotes.length) liveDoc.footnotes[0] = '';
+    dirty = true;
+  }
+
+  /** GH #377: the body-order walk notes.cjs's deleteNoteCommandBody performs, replicated here in
+   * the fake's own shape -- one array slot per reference instance, in document order (mirrors the
+   * STYLED-RUN walk; this fake never models more than one reference of a kind on one paragraph via
+   * applyNote, but the walk is written generally, like the real command's own walk). */
+  function refOwnersInOrder(kind) {
+    const owners = [];
+    for (const p of live) { const n = (p.refs && p.refs[kind]) || 0; for (let i = 0; i < n; i += 1) owners.push(p); }
+    return owners;
+  }
+
+  /** GH #377 edit_footnote/edit_endnote: re-finds by live text (the SAME re-check the real
+   * command's own callCommand does), writes newText onto the list entry itself -- UNLIKE delete
+   * below, the probe measured an edit's note text DOES update in-session. */
+  function applyEditNote({ kind, text, newText }) {
+    const list = liveDoc[`${kind}s`];
+    const idx = list.indexOf(text);
+    if (idx < 0 || list.filter(t => t === text).length !== 1) return; // the real command also returns
+    const f = faultActive() ? script.fault : null;
+    if (f === 'ignore') return;
+    list[idx] = newText;
+    if (f === 'note-edit-other-changed') { const o = list.findIndex((t, i) => i !== idx); if (o >= 0) list[o] = `${list[o]} (edited)`; }
+    if (f === 'note-edit-change-body' && live.length) live[0].text = `${live[0].text} (edited)`;
+    dirty = true;
+  }
+
+  /** GH #377 delete_footnote/delete_endnote: the measured in-session staleness (outcome A,
+   * default) -- the list entry (liveDoc.<kind>s) is left in place (the real list does not shrink
+   * in-session until a save+reopen), while the owning paragraph's refs[kind] is decremented by one
+   * -- the ONLY signal the probe measured to move in-session (notes.cjs's sumNoteRefs).
+   * U2b-fix3 (internal tracker) adds the TWO other modelled shapes the dual-outcome verify must tell
+   * apart: 'note-delete-list-shrinks' (outcome B -- the list already caught up, as if the in-session
+   * read landed after a save+reopen) and 'note-delete-wrong-note-vanishes' (the malformed shape
+   * NEITHER outcome is: the list shrinks by one, but a DIFFERENT note's entry/reference is the one
+   * that disappeared -- the target itself is left completely untouched). */
+  function applyDeleteNote({ kind, text }) {
+    const list = liveDoc[`${kind}s`];
+    const idx = list.indexOf(text);
+    if (idx < 0 || list.filter(t => t === text).length !== 1) return; // the real command also returns
+    const owners = refOwnersInOrder(kind);
+    if (owners.length !== list.length) return; // the map precondition re-checked live, same as the real command
+    const f = faultActive() ? script.fault : null;
+    if (f === 'ignore') return;
+    if (f === 'note-delete-wrong-note-vanishes') {
+      const otherIdx = list.findIndex((t, i) => i !== idx);
+      if (otherIdx >= 0) { owners[otherIdx].refs[kind] -= 1; list.splice(otherIdx, 1); }
+      dirty = true;
+      return; // the target's own entry/reference is left EXACTLY as it was
+    }
+    owners[idx].refs[kind] -= 1;
+    if (f === 'note-delete-list-shrinks') { list.splice(idx, 1); dirty = true; return; }
+    if (f === 'note-delete-other-changed') { const o = list.findIndex((t, i) => i !== idx); if (o >= 0) list[o] = `${list[o]} (edited)`; }
+    if (f === 'note-delete-change-body' && live.length) live[0].text = `${live[0].text} (edited)`;
+    dirty = true;
+  }
+
+  /** GH #378 remove_bookmark: UNLIKE delete_footnote/delete_endnote above, the probe measured the
+   * in-session list DOES shrink right after the call (a maintainer's #ref run) -- so, unlike notes, the
+   * list entry is spliced out directly, no staleness to model. */
+  function applyRemoveBookmark({ name }) {
+    const idx = liveDoc.bookmarks.findIndex(b => b.name === name);
+    if (idx < 0) return; // the real DeleteBookmark call re-checks the live list too (rich.cjs commandBody)
+    const f = faultActive() ? script.fault : null;
+    if (f === 'ignore') return;
+    if (f === 'bookmark-remove-wrong-one') {
+      const otherIdx = liveDoc.bookmarks.findIndex((b, i) => i !== idx);
+      if (otherIdx >= 0) { liveDoc.bookmarks.splice(otherIdx, 1); dirty = true; return; }
+    }
+    liveDoc.bookmarks.splice(idx, 1);
+    if (f === 'bookmark-remove-change-body' && live.length) live[0].text = `${live[0].text} (edited)`;
+    dirty = true;
+  }
+
   function applyInsert({ sourceText, side, text }) {
     const hits = exact(sourceText);
     if (hits.length !== 1) return;
@@ -1367,7 +1598,16 @@ function createFakeDocxDriver(store, script = {}) {
       };
       // Wave 3: a link and each bookmark marker are non-run children (live: 'hyperlink' / 'unsupported')
       const markers = p => (p.links ? p.links.length : 0) + 2 * liveDoc.bookmarks.filter(b => (b.parent !== undefined ? b.parent : b.text) === p.text).length;
-      const richOf = p => (script.richUnreadable ? {} : { hyperlinks: (p.links || []).map(l => ({ url: l.url, tip: l.tip, text: l.text !== undefined ? l.text : p.text, style: 'Hyperlink' })), noteRefs: { footnote: 0, endnote: 0, ...(p.refs || {}) } });
+      // rev6d (GH #378, internal tracker/#ref): a fixture link tagged `noteRef: 'footnote'|'endnote'`
+      // models a reference run NESTED INSIDE that specific hyperlink (docx-driver.cjs's own per-link
+      // `containsNoteRef`) -- families/hyperlink-remove.cjs's classify() attributes the risk to the
+      // named link, not just the paragraph-wide count.
+      // GH #422: `inline`/`fields` on the body paragraph read, SAME default-to-empty convention
+      // the table-cell read already uses (cellRead/partRead above, `x.inline === undefined ? []
+      // : x.inline`) -- a fixture paragraph that never scripts `.inline` models an ordinary,
+      // field-free paragraph (`[]`), never the unread/undefined shape the real driver's
+      // inlineTypesOf() never produces either.
+      const richOf = p => (script.richUnreadable ? {} : { hyperlinks: (p.links || []).map(l => ({ url: l.url, tip: l.tip, text: l.text !== undefined ? l.text : p.text, style: 'Hyperlink', containsNoteRef: !!l.noteRef })), noteRefs: { footnote: 0, endnote: 0, ...(p.refs || {}) }, inline: p.inline === undefined ? [] : p.inline, fields: p.fields === undefined ? [] : p.fields });
       // GH #227: the B21 opt-in/runtime-gate contract the real driver's sectionVariantQuery/
       // __eoB21Variant produce -- three NAMED, mutually exclusive reasons a flag can be unread,
       // mirroring the real driver's own `UNAVAILABLE:<reason>` strings exactly (docx-driver.cjs
@@ -1390,22 +1630,33 @@ function createFakeDocxDriver(store, script = {}) {
       const document = script.docUnreadable ? null : { ...(Array.isArray(request.numberingMembers) && request.numberingMembers.length ? { numberingMembers: Object.fromEntries(request.numberingMembers.map(t => [t, membersOf(t)])) } : {}),
         bookmarks: liveDoc.bookmarks.map(b => ({ name: b.name, text: b.text })), footnotes: [...liveDoc.footnotes], endnotes: [...liveDoc.endnotes], // GH #269b/#269c: the opt-in comment read (request.includeComments); absent = unread, never an empty list.
         ...(request.includeComments === true && !script.commentsUnreadable ? { comments: liveDoc.comments.map(c => ({ ...c, replies: c.replies.map(r => ({ ...r })) })) } : {}),
+        // GH #376: the SAME opt-in as comments (docx-driver.cjs attaches it under includeComments too) -- the session identity edit_comment/delete_comment's own-author check compares an existing comment's userId against. Remapped to the driver's { id, name } shape from the SAME who SESSION/script.session a no-author AddComment/AddReply already stamps (applyAddComment/applyReplyComment: userId = who.documentUserId) -- so a product-made comment's userId equals sessionUser.id by default, matching the GH #376 U2a LIVE finding. 'sessionUser' in script forces the exact value (incl. 'UNOBSERVABLE:<reason>' or null, for the negative controls).
+        ...(request.includeComments === true ? { sessionUser: 'sessionUser' in script ? script.sessionUser : (() => { const who = { ...SESSION, ...(script.session || {}) }; return { id: who.documentUserId, name: who.currentName }; })() } : {}),
         footnoteChains: liveDoc.footnotes.map(t => ({ paragraphs: [t], complete: true, stop: 'null' })), endnoteChains: liveDoc.endnotes.map(t => ({ paragraphs: [t], complete: true, stop: 'null' })), inMainBody: !inNote,
         ...(script.tablesUnreadable ? {} : { tables: liveDoc.tables.map(t => ({ rows: t.rows.map(r => r.filter(c => !c.gap).map(cellRead)), gridCalc: gridOfTable(t), format: formatOfTable(t) })).filter((_, i) => !(script.tableReadMissesOne && i === 0)) }),
         // W04-4: the style NAME -> id list `style` resolves against before dispatch.
         tableStyles: script.tableStylesUnreadable ? 'UNOBSERVABLE:no-such-getter' : (liveDoc.tableStyles || DEFAULT_TABLE_STYLES).map(s => ({ ...s })),
         // GH #268b: the images as the driver's page-side projection returns them (a scripted failure = the named string, never an empty list)
         images: script.imagesUnreadable ? 'UNOBSERVABLE:no-GetAllImages' : (liveDoc.images || []).map(i => ({ ...i })),
+        // GH #375: the group-shape (or locked-canvas) child images, same scripted-failure convention
+        groupShapeImages: script.groupShapeImagesUnreadable ? 'UNOBSERVABLE:no-GetAllImages' : (liveDoc.groupShapeImages || []).map(i => ({ ...i })),
         // M5 gate 6: the document default text properties (the replacement's run properties = PLAIN)
         defaultText: script.defaultTextUnreadable ? null : { fontFamily: 'Arial', fontSize: 22 },
+        // GH #418: opt-in, pass-through verbatim (no default shape) -- absent `script.trackChanges`
+        // means this field is simply never added, the SAME "never requested" case every existing
+        // test (none of which sets it) already exercises through the real driver's own normalization.
+        ...('trackChanges' in script ? { trackChanges: script.trackChanges } : {}),
+        // GH #428 B3: the SAME opt-in, pass-through-verbatim convention as trackChanges above --
+        // absent `script.protection` means this field is simply never added (never requested).
+        ...('protection' in script ? { protection: script.protection } : {}),
         ...(script.sectionsUnreadable ? {} : { sections: liveDoc.sections.map(sec => ({ header: Object.fromEntries(HF_VARIANTS.map(v => [v, partRead(sec.header[v])])), footer: Object.fromEntries(HF_VARIANTS.map(v => [v, partRead(sec.footer[v])])),
           ...variantFlagsOf(sec),
           // W11: page setup read, per-field unobservable (never a default number) when scripted.
-          ...(script.pageSetupUnreadable ? { pageWidth: 'UNOBSERVABLE:no-such-getter', pageHeight: 'UNOBSERVABLE:no-such-getter', margins: { top: 'UNOBSERVABLE:no-such-getter', right: 'UNOBSERVABLE:no-such-getter', bottom: 'UNOBSERVABLE:no-such-getter', left: 'UNOBSERVABLE:no-such-getter' }, columnsCount: 'UNOBSERVABLE:no-such-getter', columnsSpaces: 'UNOBSERVABLE:no-such-getter', startPageNumber: 'UNOBSERVABLE:no-such-getter' }
+          ...(script.pageSetupUnreadable ? { pageWidth: 'UNOBSERVABLE:no-such-getter', pageHeight: 'UNOBSERVABLE:no-such-getter', margins: { top: 'UNOBSERVABLE:no-such-getter', right: 'UNOBSERVABLE:no-such-getter', bottom: 'UNOBSERVABLE:no-such-getter', left: 'UNOBSERVABLE:no-such-getter' }, columnsCount: 'UNOBSERVABLE:no-such-getter', columnsSpaces: 'UNOBSERVABLE:no-such-getter', startPageNumber: 'UNOBSERVABLE:no-such-getter', type: 'UNOBSERVABLE:no-such-getter' }
             // W11-4: columnsSpaces -- a script.columnsSpacesUnreadable flag isolates JUST
             // this one getter as unobservable, so an offline test can exercise the narrower case
             // (count readable, space not) without faking the whole page-setup block unreadable.
-            : { pageWidth: sec.pageWidth, pageHeight: sec.pageHeight, margins: { ...sec.margins }, columnsCount: sec.columnsCount, columnsSpaces: script.columnsSpacesUnreadable ? 'UNOBSERVABLE:no-such-getter' : [...sec.columnsSpaces], startPageNumber: sec.startPageNumber }),
+            : { pageWidth: sec.pageWidth, pageHeight: sec.pageHeight, margins: { ...sec.margins }, columnsCount: sec.columnsCount, columnsSpaces: script.columnsSpacesUnreadable ? 'UNOBSERVABLE:no-such-getter' : [...sec.columnsSpaces], startPageNumber: sec.startPageNumber, ...(typeof sec.type === 'string' ? { type: sec.type } : {}), ...(typeof sec.headerDistance === 'number' ? { headerDistance: sec.headerDistance } : {}), ...(typeof sec.footerDistance === 'number' ? { footerDistance: sec.footerDistance } : {}) }),
         })) }),
         // W-10: style definitions, keyed by name. script.styleUnobservableFields: ['group.key', ...]
         // isolates ONE getter as unobservable (the real driver's per-field discipline), without
@@ -1456,6 +1707,16 @@ function createFakeDocxDriver(store, script = {}) {
       calls.dispatch += 1;
       if (script.fault === 'throw') throw new Error('transport lost');
       if (!command || command.kind !== 'callCommand' || !command.meta) return { ok: false, dispatched: true };
+      // GH #376: the SAME gate the real docx-driver.cjs dispatch runs (the __sessionAuthor prelude,
+      // mirroring xlsx-driver.cjs) -- no reliable identity -> never dispatched. GH #474 review fix
+      // (comment #ref): the real driver's outcome name GENERALIZED from
+      // 'comment-author-identity-unavailable' to 'session-author-identity-unavailable' (not every
+      // sessionAuthor command is a comment -- insert_text_tracked is not); mirrored here so this
+      // fake stays byte-identical to the real driver's refusal shape. script.sessionUser === null
+      // is the explicit negative control; absent / any other value means the identity is available.
+      if (command.meta.sessionAuthor === true && script.sessionUser === null) {
+        return { ok: false, dispatched: false, outcome: 'session-author-identity-unavailable' };
+      }
       const a = command.meta.action;
       if (a === 'rewrite') applyRewrite(command.meta);
       else if (a === 'rewriteEmptyDocument') applyRewriteEmptyDocument(command.meta);
@@ -1467,10 +1728,16 @@ function createFakeDocxDriver(store, script = {}) {
       else if (a === 'setNumbering' && command.meta.bridgeListDetach === true) { const r = applyListDetach(command.meta); if (!r.ok) return { ok: false, dispatched: true, outcome: 'b18-bridge-write-failed', evidence: r }; }
       else if (a === 'setNumbering') applySetNumbering(command.meta);
       else if (a === 'bookmark') applyBookmark(command.meta);
+      else if (a === 'removeBookmark') applyRemoveBookmark(command.meta);
       else if (a === 'link') applyLink(command.meta);
+      else if (a === 'removeLink') applyRemoveLink(command.meta);
       else if (a === 'note') applyNote(command.meta);
+      else if (a === 'editNote') applyEditNote(command.meta);
+      else if (a === 'deleteNote') applyDeleteNote(command.meta);
       else if (a === 'cell') applyCell(command.meta);
+      else if (a === 'cell-position') applyCellPosition(command.meta);
       else if (a === 'row') applyRow(command.meta);
+      else if (a === 'row-position') applyRowPosition(command.meta);
       else if (a === 'column') applyColumn(command.meta);
       else if (a === 'merge') applyMerge(command.meta);
       else if (a === 'split') applySplit(command.meta);
@@ -1479,6 +1746,8 @@ function createFakeDocxDriver(store, script = {}) {
       else if (a === 'imageSetWrap') applyImageWrap(command.meta);
       else if (a === 'pageSetup') applyPageSetup(command.meta);
       else if (a === 'resolveComment') applyResolveComment(command.meta);
+      else if (a === 'editComment') applyEditComment(command.meta);
+      else if (a === 'deleteComment') applyDeleteComment(command.meta);
       else if (a === 'replyComment') applyReplyComment(command.meta);
       else if (a === 'addComment') applyAddComment(command.meta);
       else if (a === 'tableFormat') applyTableFormat(command.meta);

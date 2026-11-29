@@ -1,0 +1,23 @@
+{
+ "pages": [
+  {
+   "page": 1,
+   "frame": {
+    "widthPt": 612,
+    "heightPt": 792
+   },
+   "wordCount": 13
+  }
+ ],
+ "pageIndex": [
+  {
+   "page": 1,
+   "elements": [],
+   "pictures": [],
+   "drawings": []
+  }
+ ],
+ "pictures": [],
+ "drawings": [],
+ "unpairedRenderImages": []
+}

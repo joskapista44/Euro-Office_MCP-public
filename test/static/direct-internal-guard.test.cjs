@@ -37,8 +37,8 @@ test('the legacy register is exact: a migration that removes uses must shrink (o
   assert.deepEqual(R.judge(srcModules()).staleLegacy, []);
 });
 
-test('SOURCE_LEGACY_REGISTER_COUNT=0 and frozen (M11.5e.4 B21 cutover): the register is empty, and the set may only shrink', () => {
-  assert.deepEqual([...R.KNOWN_LEGACY_SET], []);
+test('SOURCE_LEGACY_REGISTER_COUNT=1 and frozen (B22, internal tracker: the FIRST growth since M11.5e.4 emptied it -- the set may only shrink EXCEPT for a named, visible inventory-defect addition like this one)', () => {
+  assert.deepEqual([...R.KNOWN_LEGACY_SET], ['B22']);
   assert.equal(Object.isFrozen(R.KNOWN_LEGACY_SET), true);
   const v = R.judge(srcModules());
   assert.deepEqual(v.unknownIds, []);
@@ -54,6 +54,38 @@ test('NEG controls: the gate goes red on a new internal use, on a grown legacy u
   assert.deepEqual(R.judge(base, [...R.LEGACY, { id: 'B99', file: 'x.cjs', token: 'AscCommon', count: 1 }]).unknownIds, ['B99']);
   // a comment naming an internal API is not a use
   assert.deepEqual(R.judge([{ file: 'core/x.cjs', source: '// the old path called ws.worksheet.asc_getPageSetup()\n/* AscCommon.History */' }]).newDirectInternal, []);
+});
+
+test('internal tracker (a maintainer, mero-hezag, a 0d29d275 utan): .Table/.Row/.Cell -- the public wrapper\'s own internal-instance property on the table family -- is a NEW direct internal (RED, grandfathered 0), and the current real src/ tree carries none of it', () => {
+  // POZ: the real src/ tree today carries 0 uses of any of the three (card's own "JELENLEGI
+  // HAMIS EREDMENY" premise, re-measured here rather than just quoted) -- the top-level
+  // NEW_DIRECT_INTERNAL=0 test already proves the full judge() (these patterns included) stays
+  // green on the real tree; this re-states it narrowed to just the three new tokens.
+  const base = srcModules();
+  const realTokens = new Set();
+  for (const toks of Object.values(R.countInternal(base))) for (const t of Object.keys(toks)) realTokens.add(t);
+  for (const t of ['.Table', '.Row', '.Cell']) assert.ok(!realTokens.has(t), `${t}: must be ZERO in the real src/ tree today`);
+
+  // NEG (card's own named example): a synthetic `t.Table.SetTableGrid([1])` goes RED, grandfathered 0.
+  const withTableGrid = [...base, { file: 'adapters/docx/families/table.cjs', source: "const q = `t.Table.SetTableGrid([1]);`;" }];
+  const v1 = R.judge(withTableGrid);
+  assert.deepEqual(v1.newDirectInternal.filter(x => x.file === 'adapters/docx/families/table.cjs'),
+    [{ file: 'adapters/docx/families/table.cjs', token: '.Table', found: 1, grandfathered: 0 }]);
+
+  // the sibling two, each on their own synthetic file, each caught the same way.
+  const withRowPr = [...base, { file: 'adapters/docx/families/row.cjs', source: "const q = `row.Row.Pr.Height = 100;`;" }];
+  assert.deepEqual(R.judge(withRowPr).newDirectInternal.filter(x => x.file === 'adapters/docx/families/row.cjs'),
+    [{ file: 'adapters/docx/families/row.cjs', token: '.Row', found: 1, grandfathered: 0 }]);
+  const withCellW = [...base, { file: 'adapters/docx/families/cell.cjs', source: "const q = `const w = cell.Cell.GetW();`;" }];
+  assert.deepEqual(R.judge(withCellW).newDirectInternal.filter(x => x.file === 'adapters/docx/families/cell.cjs'),
+    [{ file: 'adapters/docx/families/cell.cjs', token: '.Cell', found: 1, grandfathered: 0 }]);
+
+  // POZ control (card's own requirement): a `.Table.` mentioned in a COMMENT is not a use.
+  assert.deepEqual(R.judge([{ file: 'core/y.cjs', source: '// the internal route would call t.Table.SetTableGrid(mm) directly\n/* row.Row.Pr and cell.Cell.GetW() are internal too */' }]).newDirectInternal, []);
+
+  // NEG control on the gate's OWN negative example: a bare word ("the table", "a row", "a cell")
+  // without the leading dot never matches -- only the PROPERTY-ACCESS form does.
+  assert.deepEqual(R.judge([{ file: 'core/z.cjs', source: "const msg = 'reads the table, a row and a cell';" }]).newDirectInternal, []);
 });
 
 test('Wave B READ /4: a removed B05-READ / B09 / B13 token reintroduced into the driver goes red (grandfathered 0)', () => {
@@ -102,10 +134,10 @@ test('M11.5a.5 / M11.5b.5 / M11.5c.5 / M11.5d.5 / M11.5e.5: B05-, B10-, B03-, B1
   for (const id of ['B05', 'B10']) assert.equal(R.KNOWN_LEGACY_SET.includes(id) || R.ACCEPTED_OPERATIONAL_LEGACY_SET.includes(id), false, id);
 });
 
-test('M11.5e.5: the B21 Bridge READ cutover reaches its OWN D-state LIVE acceptance PASS -- the legacy set is empty and SYMMETRIC (KNOWN == ACCEPTED == []), unlike the M11.5e.4 mid-migration step this closure follows', () => {
-  assert.deepEqual([...R.KNOWN_LEGACY_SET], []);
+test('M11.5e.5 was true when written (the legacy set was empty and symmetric); internal tracker (B22) changed the premise, not the property -- KNOWN and ACCEPTED stay SYMMETRIC (both [\'B22\']) because B22 arrived as a found inventory defect, never via a Bridge cutover that would shrink one side first', () => {
+  assert.deepEqual([...R.KNOWN_LEGACY_SET], ['B22']);
   assert.equal(Object.isFrozen(R.KNOWN_LEGACY_SET), true);
-  assert.deepEqual([...R.ACCEPTED_OPERATIONAL_LEGACY_SET], []);
+  assert.deepEqual([...R.ACCEPTED_OPERATIONAL_LEGACY_SET], ['B22']);
   assert.equal(Object.isFrozen(R.ACCEPTED_OPERATIONAL_LEGACY_SET), true);
   assert.deepEqual([...R.ACCEPTED_OPERATIONAL_LEGACY_SET], [...R.KNOWN_LEGACY_SET]);
 });
@@ -149,4 +181,52 @@ test('M11.5e.4: the B21 direct internals are gone from the DOCX product, and a r
   }
   // negative control: public API use is not internal
   assert.deepEqual(R.judge([{ file: 'adapters/docx/families/new-family.cjs', source: 'const s = doc.GetSections(); s[0].GetHeader("default", false);' }]).newDirectInternal, []);
+});
+
+test('mero-hezag internal tracker: a note-numbering internal-write bypass (private_GetImpl + SetFootnote*/SetEndnote*/Get*Pr) outside the word /10 Bridge is a NEW direct internal (RED, grandfathered 0)', () => {
+  const base = srcModules();
+  assert.deepEqual(R.judge(base).newDirectInternal, []);
+  const code = `
+    const raw = typeof target.private_GetImpl === 'function' ? target.private_GetImpl() : null;
+    raw.SetFootnoteNumFormat(1); raw.SetFootnoteNumStart(1); raw.SetFootnoteNumRestart(0); raw.SetFootnotePos(0);
+    raw.SetEndnoteNumFormat(1); raw.SetEndnoteNumStart(1); raw.SetEndnoteNumRestart(0); raw.SetEndnotePos(1);
+    raw.SetFootnotePr(pr, true); raw.SetEndnotePr(pr, true);
+    const a = raw.GetFootnotePr(); const b = raw.GetEndnotePr();
+  `;
+  // F is NOT docx-images-read.cjs (B22's own grandfathered file) -- a NEW private_GetImpl call
+  // anywhere else must stay RED, grandfathered 0, exactly like the setters it is reached through.
+  const F = 'adapters/docx/families/note-numbering-write.cjs';
+  const back = base.map(m => (m.file === F ? { ...m, source: `${m.source}\nconst q = \`${code}\`;` } : m));
+  const v = R.judge(back);
+  const caught = new Set(v.newDirectInternal.filter(x => x.file === F && x.grandfathered === 0).map(x => x.token));
+  for (const t of ['.SetFootnoteNumFormat', '.SetFootnoteNumStart', '.SetFootnoteNumRestart', '.SetFootnotePos',
+                   '.SetEndnoteNumFormat', '.SetEndnoteNumStart', '.SetEndnoteNumRestart', '.SetEndnotePos',
+                   '.SetFootnotePr', '.SetEndnotePr', '.GetFootnotePr', '.GetEndnotePr', '.private_GetImpl']) {
+    assert.ok(caught.has(t), `${t}: bypass of the word /10 Bridge back in the product = new direct internal`);
+  }
+});
+
+test('mero-hezag internal tracker, false-positive regression: this codebase\'s OWN evidence/note/detail prose naming these setters (un-prefixed, the way capabilities.cjs and note-numbering-write.cjs actually document them) is not a use', () => {
+  // the exact style the real capabilities.cjs entry uses, reproduced -- a bareword pattern would
+  // have matched every one of these, none of them a call
+  const proseOnly = [
+    'section raw object SetFootnoteNumFormat/SetFootnoteNumStart/SetFootnoteNumRestart/SetFootnotePos (+ Endnote pair)',
+    'document scope via Get/SetFootnotePr(sample, true) and Get/SetEndnotePr',
+    'the measured SetFootnotePr/SetEndnotePr(sample, true) mechanism',
+  ];
+  for (const text of proseOnly) {
+    assert.deepEqual(R.judge([{ file: 'adapters/docx/capabilities.cjs', source: `const evidence = "${text}";` }]).newDirectInternal, [], text);
+  }
+});
+
+test('B22 (internal tracker): docx-images-read.cjs\'s existing .private_GetImpl( call is grandfathered (count 1, not new), and a SECOND use in the SAME file goes RED (grandfathered stays 1, not raised)', () => {
+  const base = srcModules();
+  const F = 'drivers/eurooffice/docx-images-read.cjs';
+  const v0 = R.judge(base);
+  assert.deepEqual(v0.newDirectInternal, []);
+  assert.deepEqual(v0.staleLegacy, []);
+  assert.ok(v0.legacyIds.includes('B22'));
+  const grown = base.map(m => (m.file === F ? { ...m, source: `${m.source}\nconst q = \`obj.private_GetImpl();\`;` } : m));
+  const v1 = R.judge(grown);
+  assert.deepEqual(v1.newDirectInternal, [{ file: F, token: '.private_GetImpl', found: 2, grandfathered: 1 }]);
 });

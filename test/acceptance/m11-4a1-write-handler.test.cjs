@@ -74,10 +74,16 @@ test('ALLOWLIST: the accepted XLSX intents; DOCX_WRITE_ALLOWLIST = [rewrite_para
     'freeze_panes', 'unfreeze_panes', 'set_validation', 'clear_validation', 'delete_conditional_format',
     'clear_filter', 'clear_print_area', 'create_sheet', 'rename_chart', 'set_chart_axis_title', 'clear_range', 'set_chart_style',
     'insert_columns', 'delete_columns', 'delete_sheet', 'move_sheet', 'set_chart', 'set_chart_legend', 'copy_range', 'copy_chart', 'copy_sheet', 'move_range', 'delete_chart', 'filter_range', 'set_defined_name', 'delete_defined_name', 'delete_cells', 'set_print_titles', 'clear_print_titles', 'set_page_layout', 'move_chart', 'insert_shape', 'insert_image', 'format_run',
-    'set_print_fit', 'set_header_footer', 'set_page_break', 'set_first_page_number', 'set_print_centering', 'set_print_scale', 'set_paper_size', 'set_header_footer_flag', 'refresh_pivot', 'create_pivot', 'write_array_formula', 'add_comment', 'edit_comment', 'delete_comment', 'reply_to_comment', 'set_comment_resolved', 'set_shape_text', 'set_chart_point_data_label', 'set_shape_rotation', 'set_sheet_visibility',
+    'set_print_fit', 'set_header_footer', 'set_page_break', 'set_first_page_number', 'set_print_centering', 'set_print_scale', 'set_paper_size', 'set_header_footer_flag', 'refresh_pivot', 'create_pivot', 'write_array_formula', 'add_comment', 'edit_comment', 'delete_comment', 'reply_to_comment', 'set_comment_resolved', 'set_shape_text',
+    // GH #433 U2 (review decision on the card's own U1/U1 v2 run-level findings): + replace_shape_text --
+    // a PARTIAL, formatting-preserving find/replace (shape-text-replace.cjs), run-level only (ClearContent+AddText).
+    'replace_shape_text',
+    'set_chart_point_data_label', 'set_shape_rotation', 'set_sheet_visibility',
     // GH #300 L2 (owner decision 2026-10-27, "2: A ... 3: A"): + set_hyperlink / remove_hyperlink -- single-cell,
     // external-only (hyperlinks-write.cjs), LIVE-ACCEPTED via release-gh300-l2-hyperlink-write-product.live.cjs.
     'set_hyperlink', 'remove_hyperlink',
+    // GH #510: + replace_cell_text -- the public ApiRange.Replace on text cells (replace-text.cjs).
+    'replace_cell_text',
     // GH #298 D (owner decision 2026-10-27, "3: A"): + create_table -- PUBLIC FormatAsTable (tables-write.cjs), LIVE-ACCEPTED via
     // release-gh298-d-create-table-product.live.cjs.
     'create_table',
@@ -87,14 +93,13 @@ test('ALLOWLIST: the accepted XLSX intents; DOCX_WRITE_ALLOWLIST = [rewrite_para
     // workbook-scoped, no args; verified by read_protection's additive workbook field
     'protect_workbook', 'unprotect_workbook',
     // fa7244ac/3 (internal tracker; e65eda2d LANDED + LIVE PASS on the adapter path): + set_autofilter_range /
-    // remove_autofilter -- the same bare SetAutoFilter() toggle (fa7244ac/2 Q1/Q3 MEASURED), same sheet/range
+    // remove_autofilter -- the same bare SetAutoFilter() toggle (ref/2 Q1/Q3 MEASURED), same sheet/range
     // shape as clear_filter.
     'set_autofilter_range', 'remove_autofilter']);
   assert.equal(Object.isFrozen(W.XLSX_WRITE_ALLOWLIST), true);
-  assert.deepEqual([...W.DOCX_WRITE_ALLOWLIST], ['rewrite_paragraph', 'insert_paragraph_before', 'insert_paragraph_after', 'delete_paragraph', 'move_paragraph_before', 'move_paragraph_after', 'apply_list', 'set_list_level', 'indent_list_item', 'outdent_list_item', 'remove_list', 'replace_table_cell', 'format_text', 'insert_table_row_before', 'insert_table_row_after', 'delete_table_row', 'insert_table_column_before', 'insert_table_column_after', 'delete_table_column', 'merge_table_cells', 'split_table_cell', 'format_table', 'set_page_setup', 'edit_header', 'edit_footer', 'define_style', 'modify_style', 'set_numbering', 'set_list_type', 'add_footnote', 'add_endnote', 'add_link', 'add_bookmark', 'resolve_comment', 'reply_comment', 'add_comment_on_match', 'set_image_size', 'set_image_wrap', 'insert_table', 'insert_section_break', 'insert_image', 'insert_paragraphs', 'insert_shape', 'insert_chart', 'delete_image', 'replace_image']);
+  assert.deepEqual([...W.DOCX_WRITE_ALLOWLIST], ['rewrite_paragraph', 'insert_paragraph_before', 'insert_paragraph_after', 'delete_paragraph', 'move_paragraph_before', 'move_paragraph_after', 'apply_list', 'set_list_level', 'indent_list_item', 'outdent_list_item', 'remove_list', 'replace_table_cell', 'format_text', 'insert_table_row_before', 'insert_table_row_after', 'delete_table_row', 'insert_table_column_before', 'insert_table_column_after', 'delete_table_column', 'merge_table_cells', 'split_table_cell', 'format_table', 'format_table_cell', 'set_table_dimensions', 'set_page_setup', 'edit_header', 'edit_footer', 'define_style', 'modify_style', 'set_numbering', 'set_list_type', 'add_footnote', 'add_endnote', 'add_link', 'add_bookmark', 'resolve_comment', 'reply_comment', 'add_comment_on_match', 'set_image_size', 'set_image_wrap', 'set_image_position', 'insert_table', 'insert_section_break', 'insert_image', 'insert_paragraphs', 'insert_shape', 'insert_chart', 'delete_image', 'replace_image', 'edit_comment', 'delete_comment', 'edit_footnote', 'edit_endnote', 'delete_footnote', 'delete_endnote', 'remove_bookmark', 'resize_shape', 'set_shape_fill', 'set_shape_corner_radius', 'set_shape_line', 'set_shape_position', 'set_chart_position', 'set_group_position', 'set_textbox_layout', 'set_textbox_text', 'delete_shape', 'resize_chart', 'delete_chart', 'remove_link', 'remove_section_break', 'update_table_of_contents', 'accept_all_changes', 'reject_all_changes', 'insert_text_tracked', 'delete_text_tracked', 'replace_text_tracked', 'accept_change', 'reject_change', 'set_core_properties', 'set_content_control_value', 'set_note_numbering', 'replace_text', 'insert_cross_reference', 'set_z_order', 'format_table_cell_text', 'format_chart', 'set_chart_data', 'group_drawings', 'ungroup_drawing', 'insert_page_break', 'set_image_alt_text', 'set_image_wrap_distances', 'set_shape_wrap_distances']);
   assert.deepEqual(Object.keys(W.STEP_SCHEMAS), [...W.XLSX_WRITE_ALLOWLIST]);
-  assert.deepEqual(Object.keys(W.CONSTRAINTS), [...W.XLSX_WRITE_ALLOWLIST]);
-  assert.throws(() => W.createWriteTool('docx'), /no WRITE handler for docx/);
+  assert.deepEqual(Object.keys(W.CONSTRAINTS), [...W.XLSX_WRITE_ALLOWLIST]);  assert.throws(() => W.createWriteTool('docx'), /no WRITE handler for docx/);
   const { registry } = buildServerTools({ config: CONFIG, configIdentity: 'fixture' });
   // GH #219 3: docx_execute_task IS built now (server-tools.cjs) -- withheld from `tools` (the
   // exposed subset, test/static/tool-exposure-exact-set-guard.test.cjs's own job), not absent here.
@@ -176,7 +181,11 @@ test('TEMPORARY_BOUNDARY: the legacy set equals the M11.4a.0 census; no allowlis
   // (Bridge /24 workbook.protection.write/v1) -- the same out-of-census release path.
   // fa7244ac/3: set_autofilter_range / remove_autofilter are ALSO NEW intents the census never enumerated (the
   // AutoFilter-object toggle, fa7244ac/2 Q1/Q3 MEASURED) -- the same out-of-census release path.
-  for (const intent of W.XLSX_WRITE_ALLOWLIST.filter(i => !['format_range', 'set_chart_style', 'delete_chart', 'copy_chart', 'delete_cells', 'write_array_formula', 'add_comment', 'edit_comment', 'delete_comment', 'reply_to_comment', 'set_comment_resolved', 'set_shape_text', 'set_chart_point_data_label', 'set_shape_rotation', 'set_sheet_visibility', 'set_hyperlink', 'remove_hyperlink', 'create_table', 'insert_table_rows', 'delete_table_rows', 'insert_table_columns', 'delete_table_columns', 'set_table_style', 'set_table_flag', 'set_table_totals_row', 'rename_table', 'resize_table', 'set_header_footer_margin', 'set_page_order', ...PRINT_U4, 'protect_sheet', 'unprotect_sheet', 'set_cell_protection', 'protect_workbook', 'unprotect_workbook', 'set_autofilter_range', 'remove_autofilter'].includes(i))) {
+  // GH #433 U2: replace_shape_text is ALSO a NEW intent the census never enumerated (shape-text-replace.cjs,
+  // run-level ClearContent+AddText) -- the same out-of-census release path.
+  // GH #510: replace_cell_text is ALSO a NEW intent the census never enumerated (replace-text.cjs, the public ApiRange.Replace) -- the same
+  // out-of-census release path; acceptance evidence is xlsx-gh510-replace-text-product.live.cjs.
+  for (const intent of W.XLSX_WRITE_ALLOWLIST.filter(i => !['format_range', 'set_chart_style', 'delete_chart', 'copy_chart', 'delete_cells', 'write_array_formula', 'add_comment', 'edit_comment', 'delete_comment', 'reply_to_comment', 'set_comment_resolved', 'set_shape_text', 'replace_shape_text', 'set_chart_point_data_label', 'set_shape_rotation', 'set_sheet_visibility', 'set_hyperlink', 'remove_hyperlink', 'create_table', 'insert_table_rows', 'delete_table_rows', 'insert_table_columns', 'delete_table_columns', 'set_table_style', 'set_table_flag', 'set_table_totals_row', 'rename_table', 'resize_table', 'set_header_footer_margin', 'set_page_order', ...PRINT_U4, 'protect_sheet', 'unprotect_sheet', 'set_cell_protection', 'protect_workbook', 'unprotect_workbook', 'set_autofilter_range', 'remove_autofilter', 'replace_cell_text'].includes(i))) {
     assert.equal(Object.prototype.hasOwnProperty.call(W.TEMPORARY_BOUNDARY, intent), false, intent);
     const row = census.rows.find(r => r.FORMAT === 'XLSX' && r.INTENT === intent);
     assert.equal(row.PRODUCT_RELEASE_CLASS, 'ACCEPTED_WRITE', intent);
@@ -364,7 +373,12 @@ test('ERROR_MAPPING: broker denial passes through (ACCESS_DENIED), read-only con
   assert.equal(W.mapExecutionResult({ openFailure: { ok: false, detail: 'x' } }, v).code, 'OPEN_FAILED');
   // alice-1 widened the set by three EXECUTED-stage names (test/acceptance/mona1-failure-reason.test.cjs)
   // GH #76 MODEL 1 (owner decision 2026-10-18) added STORED_CONTENT_MISMATCH (decision 3)
-  assert.deepEqual(Object.keys(W.WRITE_ERRORS), ['ACCESS_DENIED', 'TARGET_READ_ONLY', 'STORAGE_WRITE_REJECTED', 'OPERATION_FAILED', 'REFUSED_PRE_MUTATION', 'EXECUTION_FAILED', 'STORED_CONTENT_MISMATCH']);
+  // GH #479 U10.7 added FRESH_SESSION_REVISION_MISMATCH (a pending-revision set that differs in the post-save fresh session).
+  // GH #479 U6 (owner-approved plan #ref, four conditions #ref) added FRESH_SESSION_REJECT_MISMATCH
+  // GH #485 U2 added LINKED_IMAGE_LOST / LINKED_IMAGE_LOSS_NOT_MEASURED (docx-write-tools.cjs's runLinkedImageLossCheck)
+  // GH #443 U2b added LINE_ENDS_NOT_STORED / LINE_ENDS_VERIFY_NOT_MEASURED (docx-write-tools.cjs's runLineEndsStoredVerify -- the saved-package proof the Bridge's own in-session readback-mismatch cannot give)
+  // GH #441 U-AF2 added TEXTBOX_AUTOFIT_NOT_STORED / TEXTBOX_AUTOFIT_VERIFY_NOT_MEASURED (docx-write-tools.cjs's runTextboxAutofitStoredVerify -- same saved-package-proof discipline)
+  assert.deepEqual(Object.keys(W.WRITE_ERRORS), ['ACCESS_DENIED', 'TARGET_READ_ONLY', 'STORAGE_WRITE_REJECTED', 'OPERATION_FAILED', 'REFUSED_PRE_MUTATION', 'EXECUTION_FAILED', 'STORED_CONTENT_MISMATCH', 'FRESH_SESSION_REJECT_MISMATCH', 'FRESH_SESSION_ACCEPT_MISMATCH', 'FRESH_SESSION_ACCEPT_UNPROVEN', 'FRESH_SESSION_REVISION_MISMATCH', 'LINKED_IMAGE_LOST', 'LINKED_IMAGE_LOSS_NOT_MEASURED', 'CHART_FORMAT_NOT_STORED', 'CHART_FORMAT_VERIFY_NOT_MEASURED', 'CHART_DATA_NOT_STORED', 'CHART_DATA_VERIFY_NOT_MEASURED', 'DRAWING_GROUP_NOT_STORED', 'DRAWING_GROUP_VERIFY_NOT_MEASURED', 'PAGE_BREAK_NOT_STORED', 'PAGE_BREAK_VERIFY_NOT_MEASURED', 'SECTION_TYPE_NOT_STORED', 'SECTION_TYPE_VERIFY_NOT_MEASURED', 'SECTION_DISTANCE_NOT_STORED', 'SECTION_DISTANCE_VERIFY_NOT_MEASURED', 'SECTION_SIZE_NOT_STORED', 'SECTION_SIZE_VERIFY_NOT_MEASURED', 'SECTION_COLUMNS_NOT_STORED', 'SECTION_COLUMNS_VERIFY_NOT_MEASURED', 'TABLE_PROPS_NOT_STORED', 'TABLE_PROPS_VERIFY_NOT_MEASURED', 'PARAGRAPH_PROPS_NOT_STORED', 'PARAGRAPH_PROPS_VERIFY_NOT_MEASURED', 'SECTION_START_NOT_STORED', 'SECTION_START_VERIFY_NOT_MEASURED', 'PAGE_NUMBERING_NOT_STORED', 'PAGE_NUMBERING_VERIFY_NOT_MEASURED', 'WRAP_DISTANCES_NOT_STORED', 'WRAP_DISTANCES_VERIFY_NOT_MEASURED', 'CHART_POSITION_NOT_STORED', 'CHART_POSITION_VERIFY_NOT_MEASURED', 'GROUP_POSITION_NOT_STORED', 'GROUP_POSITION_VERIFY_NOT_MEASURED', 'IMAGE_PART_NOT_STORED', 'IMAGE_PART_VERIFY_NOT_MEASURED', 'Z_ORDER_NOT_STORED', 'Z_ORDER_VERIFY_NOT_MEASURED', 'LINE_ENDS_NOT_STORED', 'LINE_ENDS_VERIFY_NOT_MEASURED', 'TEXTBOX_AUTOFIT_NOT_STORED', 'TEXTBOX_AUTOFIT_VERIFY_NOT_MEASURED']);
 });
 
 /** An MCP session over in-memory streams. */
@@ -388,16 +402,16 @@ function mcp(tools) {
 test('M11.4b.1 surface: xlsx_execute_task listed and its tools/call reaches this handler; docx_execute_task (GH #228 proposed state) is listed too, with its OWN handler', async () => {
   const h = harness();
   const { tools } = buildServerTools({ config: CONFIG, configIdentity: 'fixture', writeTool: { execute: async () => { h.n.executor += 1; return { ok: true }; } } });
-  assert.deepEqual(exposedTools(), ['product_status', 'xlsx_read', 'docx_read', 'xlsx_execute_task', 'docx_execute_task', 'document_create']);
+  assert.deepEqual(exposedTools(), ['product_status', 'xlsx_read', 'docx_read', 'xlsx_execute_task', 'docx_execute_task', 'document_create', 'docx_render_pdf', 'pdf_render_pages', 'pdf_page_geometry', 'pdf_compare_pages', 'pdf_graphics_inventory', 'pdf_table_geometry', 'pdf_chart_semantics', 'docx_table_render_geometry', 'docx_rendered_objects', 'docx_rendered_lines', 'docx_reference_map', 'docx_effective_fonts', 'docx_editable_objects']);
   // GH #228 (PROPOSED): the DOCX WRITE tool has BOTH release switches on (the capability list AND the tool row)
-  assert.deepEqual([...EXPOSED_CAPABILITY_TOOLS], ['xlsx_read', 'docx_read', 'xlsx_execute_task', 'docx_execute_task', 'document_create']);
+  assert.deepEqual([...EXPOSED_CAPABILITY_TOOLS], ['xlsx_read', 'docx_read', 'xlsx_execute_task', 'docx_execute_task', 'document_create', 'docx_render_pdf', 'pdf_render_pages', 'pdf_page_geometry', 'pdf_compare_pages', 'pdf_graphics_inventory', 'pdf_table_geometry', 'pdf_chart_semantics', 'docx_table_render_geometry', 'docx_rendered_objects', 'docx_rendered_lines', 'docx_reference_map', 'docx_effective_fonts', 'docx_editable_objects']);
   assert.equal(TOOL_ROWS.find(r => r.TOOL === 'docx_execute_task').EXPOSE_IN_PRODUCT_MCP, 'YES');
   assert.equal(TOOL_ROWS.find(r => r.TOOL === 'xlsx_execute_task').EXPOSE_IN_PRODUCT_MCP, 'YES');
-  assert.deepEqual(Object.keys(tools), ['product_status', 'xlsx_read', 'docx_read', 'xlsx_execute_task', 'docx_execute_task', 'document_create']);
+  assert.deepEqual(Object.keys(tools), ['product_status', 'xlsx_read', 'docx_read', 'xlsx_execute_task', 'docx_execute_task', 'document_create', 'docx_render_pdf', 'pdf_render_pages', 'pdf_page_geometry', 'pdf_compare_pages', 'pdf_graphics_inventory', 'pdf_table_geometry', 'pdf_chart_semantics', 'docx_table_render_geometry', 'docx_rendered_objects', 'docx_rendered_lines', 'docx_reference_map', 'docx_effective_fonts', 'docx_editable_objects']);
   const s = mcp(tools);
   await s.send('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '0' } });
   const list = await s.send('tools/list', {});
-  assert.deepEqual(list.result.tools.map(t => t.name), ['product_status', 'xlsx_read', 'docx_read', 'xlsx_execute_task', 'docx_execute_task', 'document_create']);
+  assert.deepEqual(list.result.tools.map(t => t.name), ['product_status', 'xlsx_read', 'docx_read', 'xlsx_execute_task', 'docx_execute_task', 'document_create', 'docx_render_pdf', 'pdf_render_pages', 'pdf_page_geometry', 'pdf_compare_pages', 'pdf_graphics_inventory', 'pdf_table_geometry', 'pdf_chart_semantics', 'docx_table_render_geometry', 'docx_rendered_objects', 'docx_rendered_lines', 'docx_reference_map', 'docx_effective_fonts', 'docx_editable_objects']);
   const ok = await s.send('tools/call', { name: 'xlsx_execute_task', arguments: req([VALID.write_range]) });
   assert.equal(ok.error, undefined, JSON.stringify(ok));
   // W1d: freeze_panes is allowlisted now (was the refusal example here); GH #138 U2 released clear_print_titles too -- create_pivot

@@ -52,8 +52,8 @@ test('vm: a hyperlink whose getter throws names ITS call in ITS field; the parag
   ], {});
   const r = run(doc);
   assert.equal(r.error, undefined);
-  assert.deepEqual(entry(r, 'P1 plain link').hyperlinks, [{ url: 'https://example.invalid/a', tip: 'tip', text: 'shown', style: 'Hyperlink' }]);
-  assert.deepEqual(entry(r, 'P2 bad link').hyperlinks, [{ url: 'UNOBSERVABLE:GetLinkedText: no linked text', tip: 'tip', text: 'shown', style: 'Hyperlink' }]);
+  assert.deepEqual(entry(r, 'P1 plain link').hyperlinks, [{ url: 'https://example.invalid/a', tip: 'tip', text: 'shown', style: 'Hyperlink', containsNoteRef: false }]);
+  assert.deepEqual(entry(r, 'P2 bad link').hyperlinks, [{ url: 'UNOBSERVABLE:GetLinkedText: no linked text', tip: 'tip', text: 'shown', style: 'Hyperlink', containsNoteRef: false }]);
   assert.equal(entry(r, 'P3 plain link').hyperlinks[0].text, 'third', 'a later paragraph is read');
 });
 

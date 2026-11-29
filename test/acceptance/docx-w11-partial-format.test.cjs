@@ -105,7 +105,28 @@ test('range state: uniform / mixed / unknown per property, 0 / 1 / >1 occurrence
   assert.deepEqual(mixed.mixed, ['bold'], 'MI bold + XED plain');
   assert.equal(mixed.format.bold, undefined, 'a mixed property never gets a value');
   assert.equal(formatting.rangeState(inv.blocks[1], 'NOPE').reason, 'range-absent');
-  assert.equal(formatting.rangeState(inv.blocks[4], 'DUP').reason, 'range-ambiguous-in-paragraph');
+  assert.equal(formatting.rangeState(inv.blocks[4], 'DUP').reason, 'range-ambiguous-in-paragraph-use-occurrence');
+});
+
+// ---- GH #388: occurrence (1-based) targets one of several occurrences in the same paragraph -----
+
+test('rangeState: occurrence picks the Nth non-overlapping occurrence; out of range is named, out-of-range', () => {
+  const d = doc();
+  const inv = normalizeInventory({ html: htmlOf(d), paragraphs: d.map(p => ({ text: p.text, props: p.props, format: formatOf(p), ...runPayload(p) })) });
+  const first = formatting.rangeState(inv.blocks[4], 'DUP', 1);
+  assert.equal(first.ok, true);
+  assert.equal(first.start, P4.indexOf('DUP'));
+  const second = formatting.rangeState(inv.blocks[4], 'DUP', 2);
+  assert.equal(second.ok, true);
+  assert.equal(second.start, P4.indexOf('DUP', P4.indexOf('DUP') + 1));
+  assert.ok(second.start > first.start);
+  const oor = formatting.rangeState(inv.blocks[4], 'DUP', 3);
+  assert.equal(oor.ok, false);
+  assert.equal(oor.reason, 'occurrence-out-of-range:3/2');
+  // a single-occurrence paragraph with an explicit occurrence (always 1) resolves exactly like none
+  const single = formatting.rangeState(inv.blocks[1], 'TARGET', 1);
+  assert.equal(single.ok, true);
+  assert.equal(single.start, formatting.rangeState(inv.blocks[1], 'TARGET').start);
 });
 
 // ---- FIRST / SECOND -----------------------------------------------------------------------------
@@ -172,7 +193,7 @@ test('REF: rewrite -> partial format of the rewritten paragraph (dependsOn), one
 test('negatives: absent / duplicate in the paragraph / unobservable / not addressable / stale -> FAIL_CLOSED, 0 dispatch', async () => {
   const cases = [
     [rangeTask('NOPE', { bold: true }), doc(), 'range-absent'],
-    [rangeTask('DUP', { bold: true }, { text: P4 }), doc(), 'range-ambiguous-in-paragraph'],
+    [rangeTask('DUP', { bold: true }, { text: P4 }), doc(), 'range-ambiguous-in-paragraph-use-occurrence'],
     [rangeTask('TARGET', { bold: true }), doc().map(p => (p.text === P1 ? { ...p, nonRunChildren: 1 } : p)), 'range-format-unobservable'],
     [rangeTask('TARGET', { language: 'de-DE' }), doc().map(p => (p.text === P1 ? { ...p, runs: p.runs.map((r, i) => (i === 1 ? { ...r, props: { ...r.props, language: undefined } } : r)) } : p)), 'range-terminal-property-unobservable'],
     [rangeTask('TARGET', { bold: true }), [...doc(), { text: `${P1} Longer copy.`, props: { ...PLAIN } }], 'format-parent-not-addressable'],
@@ -224,8 +245,73 @@ test('faults at L3: the range holds but something else changed -> NOT APPLIED (i
 });
 
 test('lowering: the substring write is one callCommand through the common dispatch, paragraph-scoped', () => {
-  const body = formatting.rangeCommandBody(P1, 'TARGET', { bold: true });
+  const body = formatting.rangeCommandBody(P1, 'TARGET', { bold: true }, 1, 1);
   assert.match(body, /paragraph\.Search\(matchText, true\)/);
-  assert.match(body, /hits\.length !== 1\) return/);
+  assert.match(body, /hits\.length !== total\) return/);
+  assert.match(body, /hits\[occurrence - 1\]/);
   assert.doesNotMatch(body, /frame\.evaluate|window\./, 'no editor backdoor');
+});
+
+// ---- GH #388: occurrence (1-based) end to end -----------------------------------------------------
+
+const DUP3 = 'gadget gadget and gadget again.';
+const doc3 = () => [...doc(), { text: DUP3, props: { ...PLAIN } }];
+const rangeOccTask = (matchText, occurrence, format, selector = { text: DUP3 }) => one({ intent: 'format_text', selector, matchText, occurrence, format });
+
+test('occurrence 1/2/3: FIRST formats exactly the named occurrence, the other two untouched; SECOND is a 0-write no-op', async () => {
+  for (const occurrence of [1, 2, 3]) {
+    const store = createStore(doc3());
+    await firstAndSecond(store, rangeOccTask('gadget', occurrence, { bold: true }));
+    const p = store.durable.find(x => x.text === DUP3);
+    const chars = charsOf(p);
+    let at = -1;
+    for (let i = 0; i < occurrence; i += 1) at = DUP3.indexOf('gadget', at + 1);
+    for (let i = 0; i < DUP3.length; i += 1) {
+      const inside = i >= at && i < at + 'gadget'.length;
+      assert.equal(chars[i].bold, inside, `occurrence ${occurrence}, char ${i}`);
+    }
+    assert.equal(chars.filter(c => c.bold).length, 'gadget'.length, `occurrence ${occurrence}: exactly one instance bold`);
+  }
+});
+
+test('occurrence out of range (4th of 3) -> FAIL_CLOSED, named occurrence-out-of-range:4/3, 0 dispatch', async () => {
+  const { x, driver } = await run(createStore(doc3()), rangeOccTask('gadget', 4, { bold: true }));
+  assert.equal(status(x), OPERATION_STATUS.FAILED);
+  assert.equal(reason(x), 'occurrence-out-of-range:4/3');
+  assert.equal(driver.calls.dispatch, 0);
+});
+
+test('without occurrence, 3 matches -> FAIL_CLOSED, named range-ambiguous-in-paragraph-use-occurrence (the hint), 0 dispatch', async () => {
+  const { x, driver } = await run(createStore(doc3()), one({ intent: 'format_text', selector: { text: DUP3 }, matchText: 'gadget', format: { bold: true } }));
+  assert.equal(status(x), OPERATION_STATUS.FAILED);
+  assert.equal(reason(x), 'range-ambiguous-in-paragraph-use-occurrence');
+  assert.equal(driver.calls.dispatch, 0);
+});
+
+// NEG. KONTROLL: a single-occurrence paragraph with no occurrence param behaves exactly as before GH #388
+test('a single-occurrence paragraph needs no occurrence -- unchanged APPLY (negative control)', async () => {
+  const store = createStore(doc());
+  await firstAndSecond(store, rangeTask('TARGET', { bold: true }));
+  assert.ok(charsOf(store.durable[1]).some(f => f.bold === true));
+});
+
+test('plan: occurrence without matchText is refused, named, before any dispatch', async () => {
+  const { x, driver } = await run(createStore(doc()), one({ intent: 'format_text', selector: { text: P1 }, occurrence: 1, format: { bold: true } }));
+  assert.equal(x.outcome, 'plan-failed');
+  assert.equal(driver.calls.dispatch, 0);
+});
+
+test('plan: occurrence must be a positive integer', async () => {
+  for (const bad of [0, -1, 1.5]) {
+    const { x, driver } = await run(createStore(doc3()), one({ intent: 'format_text', selector: { text: DUP3 }, matchText: 'gadget', occurrence: bad, format: { bold: true } }));
+    assert.equal(x.outcome, 'plan-failed', JSON.stringify(bad));
+    assert.equal(driver.calls.dispatch, 0);
+  }
+});
+
+test('faults at L1: the driver writes to the wrong occurrence inside the SAME paragraph -> never APPLIED', async () => {
+  const { x, driver } = await run(createStore(doc3()), rangeOccTask('gadget', 2, { bold: true }), { fault: 'range-wrong-occurrence' });
+  assert.equal(status(x), OPERATION_STATUS.DISPATCHED_OUTCOME_UNKNOWN);
+  assert.equal(x.primitiveVerification[0].verdict, 'FAIL');
+  assert.equal(driver.calls.forceSave, 0);
 });

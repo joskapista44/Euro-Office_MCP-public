@@ -10,7 +10,7 @@ const { xlsxAdapter, liveScope } = require('../../src/adapters/xlsx/adapter.cjs'
 const { createStore, createFakeXlsxDriver } = require('../fakes/fake-xlsx-driver.cjs');
 
 /**
- * GH #361 2. egyseg (card an internal branch, kiosztó zero): the
+ * GH #361 2. egyseg (card an internal branch, internal assignment): the
  * PRE-MUTATION named refusal, filter.cjs's own table-owned-AutoFilter guard. The mert alap: the READ-only
  * measurement unit (test/live/xlsx-gh361-table-autofilter-criteria-read.live.cjs, docs/evidence/
  * gh361-table-autofilter-live-20261104/, GH #361 komment 6643346450) MEASURED, on the installed product, that

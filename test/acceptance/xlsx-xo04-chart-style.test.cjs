@@ -11,7 +11,7 @@ const charts = require('../../src/adapters/xlsx/families/charts.cjs');
 const { createStore, createFakeXlsxDriver } = require('../fakes/fake-xlsx-driver.cjs');
 const { mapExecutionResult } = require('../../src/server/write-tools.cjs');
 
-/** X-O04/1+2 chart STYLE (1bafc2ca, a LIVE measurement round): set_chart_style on the fake.
+/** X-O04/1+2 chart STYLE (ref, a LIVE measurement round): set_chart_style on the fake.
  * Mirrors xlsx-x-o06-move-chart.test.cjs's own shape -- retry/refusal tables, RED faults, command-
  * body unit tests -- PLUS the receipt-level semanticsNotProven checks 16fd90b9 already established
  * for drawings-insert.cjs, since this intent is WRITE-ONLY by design (no getter exists at all) and

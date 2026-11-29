@@ -64,8 +64,46 @@ const anomaly = (obs, kind, extra = {}) => obs.anomalies.push({ kind, at: obs.no
 
 function sentLockRequest(obs, s, msg) {
   if (s.cycle || s.outstanding) anomaly(obs, 'save-cycle-while-busy', { socket: s.id });
+  obs.saveLock.requested += 1;
   const from = msg.syncChangesIndex;
   s.cycle = { syncFrom: Number.isInteger(from) && from >= 0 ? from : null, granted: false };
+}
+
+/** GH #478b U5 (DocsCoApi.prototype.askLock, read from the DS's own cell-sdk source): the client
+ * sends `{type:"getLock", block:[...]}` for an OBJECT-level lock (a cell range / shape / etc), a
+ * SEPARATE mechanism from the save-lock cycle above. Counted only -- no block identity kept, per
+ * the card's own redaction requirement. */
+function sentGetLock(obs, s, msg) {
+  const n = Array.isArray(msg.block) ? msg.block.length : (msg.block !== undefined ? 1 : 0);
+  obs.getLock.requested += 1;
+  obs.getLock.requestedBlocks += n;
+}
+
+/** GH #478b U5: the response, `{type:"getLock", locks:{<blockKey>: lockObj|null, ...}}`
+ * (DocsCoApi.prototype._onGetLock). A non-null entry means SOME client holds that block locked
+ * right now -- `lockObj.user` is the DS-assigned holder id, which this module deliberately never
+ * reads: distinguishing "granted to us" from "held by someone else" would need reconstructing the
+ * client's own userId formula (`this._user.asc_getId()+this._indexUser`, from the auth response's
+ * `indexUser` plus a LOCAL editor-config value never sent on the wire in a verifiable form) --
+ * NOT attempted here (no name, no reconstructed identity). What IS counted, without any identity:
+ * how many of the blocks we asked about came back held vs available. */
+function receivedGetLock(obs, s, msg) {
+  if (!msg.locks || typeof msg.locks !== 'object') { anomaly(obs, 'get-lock-response-malformed', { socket: s.id }); return; }
+  obs.getLock.responded += 1;
+  for (const key of Object.keys(msg.locks)) {
+    obs.getLock.respondedBlocks += 1;
+    if (msg.locks[key] !== null && msg.locks[key] !== undefined) obs.getLock.heldBlocks += 1;
+    else obs.getLock.availableBlocks += 1;
+  }
+}
+
+/** GH #478b U5: the OTHER participants in the session -- the `auth` response's own `participants`
+ * field (DocsCoApi.prototype._onAuth -> _onAuthParticipantsChanged) and the later `connectState`
+ * message (`{type:"connectState", participants:{...}, waitAuth}`, _onConnectionStateChanged) carry
+ * the SAME shape. Counted only (`Object.keys(...).length`) -- no participant id/name is read. */
+function receivedParticipants(obs, s, msg) {
+  if (!msg.participants || typeof msg.participants !== 'object') return;
+  obs.participants = { count: Object.keys(msg.participants).length, waitAuth: msg.waitAuth === true };
 }
 
 function sentChanges(obs, s, msg) {
@@ -79,12 +117,22 @@ function sentChanges(obs, s, msg) {
   obs.lastSend = send;
 }
 
-function receivedAuth(obs, s, msg) { if (msg.result === 1) s.authed = true; }
+// GH #478b U5: the `auth` response ALSO carries `participants` directly (DocsCoApi.prototype.
+// _onAuth calls _onAuthParticipantsChanged(data.participants) itself, not only via connectState).
+function receivedAuth(obs, s, msg) { if (msg.result === 1) s.authed = true; receivedParticipants(obs, s, msg); }
 
+/** GH #478b U5 (the KOD-LELET this unit was dispatched to fix): a DENIED save-lock (`saveLock`
+ * truthy, or an `error`) used to be dropped SILENTLY here -- no counter, no anomaly, nothing. It
+ * is now counted (never the error text itself, which this module cannot verify never carries a
+ * name): `obs.saveLock.denied` / `.deniedWithError`, alongside `.requested`/`.responded`/
+ * `.granted` -- the receipt-facing answer to "was the save-lock requested, granted, or denied,
+ * and how many times". */
 function receivedLock(obs, s, msg) {
   if (!s.cycle) { anomaly(obs, 'save-lock-without-request', { socket: s.id }); return; }
+  obs.saveLock.responded += 1;
   // not granted (another holder or an error): no save happens in this cycle
-  if (msg.saveLock === false) s.cycle.granted = true; else s.cycle = null;
+  if (msg.saveLock === false) { obs.saveLock.granted += 1; s.cycle.granted = true; }
+  else { obs.saveLock.denied += 1; if (msg.error) obs.saveLock.deniedWithError += 1; s.cycle = null; }
 }
 
 function receivedPartAck(obs, s) {
@@ -137,9 +185,9 @@ function receivedForceSaveDone(obs, s, msg) {
   fs.doneAt = obs.now();
 }
 
-const ON_SENT = { isSaveLock: sentLockRequest, saveChanges: sentChanges, forceSaveStart: sentForceSave };
+const ON_SENT = { isSaveLock: sentLockRequest, saveChanges: sentChanges, forceSaveStart: sentForceSave, getLock: sentGetLock };
 const ON_RECEIVED = { auth: receivedAuth, saveLock: receivedLock, savePartChanges: receivedPartAck, unSaveLock: receivedFinalAck,
-  forceSaveStart: receivedForceSaveStart, forceSave: receivedForceSaveDone };
+  forceSaveStart: receivedForceSaveStart, forceSave: receivedForceSaveDone, getLock: receivedGetLock, connectState: receivedParticipants };
 
 const isOpenRequest = f => f.code === null || (f.code === 0 && f.success === null);
 
@@ -206,7 +254,12 @@ function outcomeVerdict(obs, mutated) {
 }
 
 function createSaveAckObserver({ dsHost, key, now = () => Date.now() } = {}) {
-  const obs = { now, seq: 0, sockets: [], lastSend: null, anomalies: [], foreignSockets: 0, forceSaves: [], strayForceSave: 0 };
+  const obs = { now, seq: 0, sockets: [], lastSend: null, anomalies: [], foreignSockets: 0, forceSaves: [], strayForceSave: 0,
+    // GH #478b U5: counted-only diagnostics, no block/participant identity -- see the KOD-LELET
+    // comment on receivedLock() and the identity note on receivedGetLock().
+    saveLock: { requested: 0, responded: 0, granted: 0, denied: 0, deniedWithError: 0 },
+    getLock: { requested: 0, requestedBlocks: 0, responded: 0, respondedBlocks: 0, heldBlocks: 0, availableBlocks: 0 },
+    participants: null };
   return {
     /** A new websocket: returns its frame sink. Only this session's DS socket feeds state; others are counted. */
     onSocketOpen(url) {
@@ -247,6 +300,10 @@ function createSaveAckObserver({ dsHost, key, now = () => Date.now() } = {}) {
       anomalies: obs.anomalies.map(a => a.kind),
       forceSaves: obs.forceSaves.map(f => ({ ...f, verdict: forceSaveVerdictOf(obs, f.id).reason })),
       strayForceSave: obs.strayForceSave,
+      // GH #478b U5
+      saveLock: { ...obs.saveLock },
+      getLock: { ...obs.getLock },
+      participants: obs.participants && { ...obs.participants },
     }),
   };
 }
@@ -267,16 +324,70 @@ function observePage(page, ids) {
 /**
  * Waits, condition-based, until the observer's verdict leaves `pending` or the fixed deadline passes.
  * `readCanSave` returns true | false | null. `wait` is injectable so the offline controls do not sleep.
+ *
+ * GH #478b U5: the returned object also carries `canSave` (how many times this wait polled the
+ * editor, and whether every single poll read true -- the card's own "canSave idosor" ask) plus a
+ * snapshot of the observer's own `saveLock`/`getLock`/`participants` counters at the moment the
+ * wait ended, so a precondition failure's receipt can show not just WHICH reason blocked the save
+ * but what the save-lock/object-lock/participant traffic looked like while it was waiting.
+ *
+ * GH #478b U9 (a LIVE finding on the deployed U8 binary: a user's file switched to view mode
+ * after open): U8's own fail-fast (lifecycle.cjs) reads isViewMode exactly ONCE, at session READY, before any
+ * dispatch -- so U7's premise here ("these are the editor's own session-level settings, not a
+ * changing save condition") is WRONG for isViewMode specifically: the editor can switch to
+ * view-only AFTER READY, mid-operation, and the measured consequence was a 30-SECOND wait on a
+ * precondition ('editor-has-unsent-changes') that could never resolve once the editor stopped
+ * accepting edits. `readEditorState` is therefore now polled on EVERY iteration, alongside
+ * `readCanSave` -- the moment isViewMode reads true WHILE this wait is still otherwise pending,
+ * the wait stops immediately, named ('editor-switched-to-view-only'), instead of running out the
+ * full timeout. `viewModeFirstTrueAtMs` (ms from THIS wait's own start -- not from the task's
+ * dispatch, which this module does not know; a caller wanting that offset adds its own dispatch
+ * timestamp) is always carried when `readEditorState` is given, whether or not it ever fired, so
+ * a receipt can show "never observed true" (`null`) apart from "observed true but not the cause
+ * of stopping" (a value, with `state` still something else). The FIVE existing scalars are
+ * unchanged; `configMode`/`configPermissionsEdit` are ADDED (readEditorState() already returns
+ * them -- they were silently dropped here, not absent at the source). `editor` is OMITTED from
+ * the return entirely when no `readEditorState` is supplied, so a caller that never passes one
+ * sees BYTE-IDENTICAL output to before this unit (confirmed by test, not just by code reading).
  */
-async function awaitSaveAck(observer, { readCanSave, mutated, timeoutMs, pollMs, now = () => Date.now(), wait }) {
+async function awaitSaveAck(observer, { readCanSave, readEditorState, mutated, timeoutMs, pollMs, now = () => Date.now(), wait }) {
   const start = now();
-  let v = observer.verdict(await readCanSave(), { mutated });
-  while (v.state === 'pending' && now() - start < timeoutMs) {
+  const canSavePolls = [];
+  const poll = async () => { const v = await readCanSave(); canSavePolls.push(v); return v; };
+  let lastEditorRead = null;
+  let viewModeFirstTrueAtMs = null;
+  const pollEditor = async () => {
+    if (typeof readEditorState !== 'function') return;
+    const es = await readEditorState().catch(err => ({ ok: false, detail: String(err && err.message || err).slice(0, 120) }));
+    lastEditorRead = es;
+    if (viewModeFirstTrueAtMs === null && es && es.ok === true && es.isViewMode === true) viewModeFirstTrueAtMs = now() - start;
+  };
+  let v = observer.verdict(await poll(), { mutated });
+  await pollEditor();
+  let viewSwitchedDuringWait = v.state === 'pending' && viewModeFirstTrueAtMs !== null;
+  while (!viewSwitchedDuringWait && v.state === 'pending' && now() - start < timeoutMs) {
     await wait(pollMs);
-    v = observer.verdict(await readCanSave(), { mutated });
+    v = observer.verdict(await poll(), { mutated });
+    await pollEditor();
+    viewSwitchedDuringWait = v.state === 'pending' && viewModeFirstTrueAtMs !== null;
   }
-  const timedOut = v.state === 'pending';
-  return { state: timedOut ? 'unverified' : v.state, reason: timedOut ? `timeout:${v.reason}` : v.reason, waitedMs: now() - start };
+  const timedOut = !viewSwitchedDuringWait && v.state === 'pending';
+  const ev = observer.evidence();
+  const out = {
+    state: viewSwitchedDuringWait || timedOut ? 'unverified' : v.state,
+    reason: viewSwitchedDuringWait ? 'editor-switched-to-view-only' : (timedOut ? `timeout:${v.reason}` : v.reason),
+    waitedMs: now() - start,
+    canSave: { polls: canSavePolls.length, alwaysTrue: canSavePolls.length > 0 && canSavePolls.every(x => x === true) },
+    saveLock: ev.saveLock, objectLock: ev.getLock, participants: ev.participants,
+    viewModeFirstTrueAtMs,
+  };
+  if (typeof readEditorState === 'function') {
+    const es = lastEditorRead;
+    out.editor = es && es.ok
+      ? { autoSaveGap: es.autoSaveGap, canUnlockDocument: es.canUnlockDocument, isViewMode: es.isViewMode, collaborative: es.collaborative, customizationAutosave: es.customizationAutosave, configMode: es.configMode, configPermissionsEdit: es.configPermissionsEdit }
+      : 'UNOBSERVABLE:' + ((es && es.detail) || 'editor-state-read-failed');
+  }
+  return out;
 }
 
 /** Waits, condition-based and bounded, until forceSave operation `op` leaves `pending`. Timeout -> unconfirmed. */
@@ -297,11 +408,11 @@ async function awaitForceSave(observer, op, { timeoutMs, pollMs, now = () => Dat
  * (3) its own confirmation. Returns { ok, confirmed, detail, forceSave }. ok:false = no request was made (the
  * precondition failed or the editor could not be asked). A session with nothing saved is never forced to save.
  */
-async function confirmForceSave(observer, { readCanSave, mutated, requestForceSave, ackTimeoutMs, confirmTimeoutMs, pollMs, wait }) {
+async function confirmForceSave(observer, { readCanSave, readEditorState, mutated, requestForceSave, ackTimeoutMs, confirmTimeoutMs, pollMs, wait }) {
   const result = (ok, state, reason, extra = {}) => ({ ok, confirmed: state === 'confirmed', detail: `forceSave ${state}:${reason}`,
     forceSave: { state, reason, ...extra } });
   if (!observer) return result(false, 'unconfirmed', 'no-observer');
-  const pre = await awaitSaveAck(observer, { readCanSave, mutated, timeoutMs: ackTimeoutMs, pollMs, wait });
+  const pre = await awaitSaveAck(observer, { readCanSave, readEditorState, mutated, timeoutMs: ackTimeoutMs, pollMs, wait });
   let out;
   if (pre.state !== 'verified') out = result(false, 'unconfirmed', `precondition:${pre.reason}`, { precondition: pre });
   else if (pre.reason === 'no-save-traffic') out = result(true, 'not-required', 'nothing-saved-in-session', { precondition: pre });

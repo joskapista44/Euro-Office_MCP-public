@@ -1,0 +1,4 @@
+word/_rels/document.xml.rels
+word/document.xml
+word/header1.xml
+word/footer1.xml

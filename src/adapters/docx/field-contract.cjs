@@ -25,7 +25,7 @@
 // this contract is transitionally refusing, so it carries no NOT_ENFORCED_YET.task entry below.
 const TASK_KEYS = Object.freeze(['id', 'steps', 'recovery', 'constraints', 'verifyStoredContent']);
 
-// Source (f8c6d6cf) fields the target does not enforce yet -- named, so the refusal says what is
+// Source fields the target does not enforce yet -- named, so the refusal says what is
 // missing instead of a generic "unknown field". Their migration is the M5 parity work.
 const NOT_ENFORCED_YET = Object.freeze({
   task: Object.freeze({}),
@@ -76,7 +76,7 @@ const C = ['intent', 'id'];
 const D = ['dependsOn'];
 const STEP_KEYS = Object.freeze({
   rewrite_paragraph: [...C, 'selector', 'text', 'expectedPreservation'],
-  format_text: [...C, ...D, 'selector', 'format', 'matchText'],
+  format_text: [...C, ...D, 'selector', 'format', 'matchText', 'occurrence'],
   insert_paragraph_before: [...C, ...D, 'selector', 'text'],
   insert_paragraph_after: [...C, ...D, 'selector', 'text'],
   delete_paragraph: [...C, ...D, 'selector'],
@@ -93,21 +93,37 @@ const STEP_KEYS = Object.freeze({
   add_footnote: [...C, ...D, 'selector', 'text'],
   add_endnote: [...C, ...D, 'selector', 'text'],
   replace_table_cell: [...C, ...D, 'selector', 'text'],
-  insert_table_row_before: [...C, ...D, 'selector', 'terminalRowCount', 'terminalTableAnchor', 'extendMerge'], // GH #291 T-05: the explicit merge-extending mode
-  insert_table_row_after: [...C, ...D, 'selector', 'terminalRowCount', 'terminalTableAnchor', 'extendMerge'], // GH #291 T-05: the explicit merge-extending mode
+  insert_table_row_before: [...C, ...D, 'selector', 'terminalRowCount', 'terminalTableAnchor', 'extendMerge', 'cellTexts'], // GH #291 T-05: the explicit merge-extending mode; GH #434 (owner decision A): cellTexts
+  insert_table_row_after: [...C, ...D, 'selector', 'terminalRowCount', 'terminalTableAnchor', 'extendMerge', 'cellTexts'], // GH #291 T-05: the explicit merge-extending mode; GH #434 (owner decision A): cellTexts
   delete_table_row: [...C, ...D, 'selector', 'terminalRowCount', 'terminalTableAnchor'],
   insert_table_column_before: [...C, ...D, 'selector', 'terminalColumnCount', 'terminalTableAnchor'],
   insert_table_column_after: [...C, ...D, 'selector', 'terminalColumnCount', 'terminalTableAnchor'],
   delete_table_column: [...C, ...D, 'selector', 'terminalColumnCount', 'terminalTableAnchor'],
   merge_table_cells: [...C, ...D, 'selector', 'endSelector', 'terminalMergedText', 'terminalMergedSpan', 'terminalTableAnchor'],
-  split_table_cell: [...C, ...D, 'selector', 'splitRows', 'splitCols', 'terminalTableAnchor'],
+  // GH #504: `storedSplitColsFixedLayout` is INTERNAL -- never present in a caller's own request
+  // (docx-write-tools.cjs's published schema has additionalProperties:false and never lists it; a
+  // caller sending it is refused there, before this contract even runs). docx-write-tools.cjs's
+  // own resolveStoredSplitColsSteps() writes it onto a matching step from the BEFORE-package
+  // census, BEFORE planOperations() (and so this checkStep gate) runs on the mutated task --
+  // omitting it here broke EVERY split_table_cell call (not only the ones the flag would affect),
+  // because the census runs whenever a BEFORE package is available, regardless of the target
+  // table's layout. table-merge-split.cjs's own classifySplit (splitColsCapGuard) is the field's
+  // reader/enforcer -- the field-contract rule ("every field the target reads and enforces") is
+  // honoured, not bypassed.
+  split_table_cell: [...C, ...D, 'selector', 'splitRows', 'splitCols', 'terminalTableAnchor', 'storedSplitColsFixedLayout'],
   // `selector` stays accepted here so the family keeps refusing it with its own, precise reason.
   // GH #316: `format` -- header-footer.cjs's own plan() is the authority for the accepted keys
   // (a subset of format_text's TEXT_KEYS + alignment) and their validation (normalizeWanted, reused).
   // GH #317: `lines` -- a full-part write of N paragraphs, mutually exclusive with `text` and
   // `paragraph` (header-footer.cjs's own plan() enforces the mutual exclusion and validates each line).
-  edit_header: [...C, ...D, 'format', 'inheritedBy', 'lines', 'pageNumber', 'paragraph', 'selector', 'section', 'text', 'variant'],
-  edit_footer: [...C, ...D, 'format', 'inheritedBy', 'lines', 'pageNumber', 'paragraph', 'selector', 'section', 'text', 'variant'],
+  // GH #487 U2: `runs`/`runsOf` -- the run-level replace-list for a multi-text-run paragraph
+  // (header-footer.cjs's own plan() enforces the mutual exclusion with text/lines/format/pageNumber
+  // and validates the shape).
+  // GH #487 U4: `keep` -- the explicit acknowledgment that a table in the part is kept (and its
+  // position preserved) by a `lines` write (header-footer.cjs's own plan() enforces that `keep`
+  // requires `lines`, excludes `format`, and validates the shape).
+  edit_header: [...C, ...D, 'format', 'inheritedBy', 'keep', 'lines', 'pageNumber', 'paragraph', 'runs', 'runsOf', 'selector', 'section', 'text', 'variant'],
+  edit_footer: [...C, ...D, 'format', 'inheritedBy', 'keep', 'lines', 'pageNumber', 'paragraph', 'runs', 'runsOf', 'selector', 'section', 'text', 'variant'],
 });
 
 // Selector key sets for the families that resolve through the shared resolver and would otherwise

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="612pt" height="792pt" viewBox="0 0 612 792">
+<defs>
+<image id="source-6" x="0" y="0" width="612" height="792" xlink:href="data:image/jpeg;base64,STRIPPED"/>
+<clipPath id="clip-0">
+<rect x="0" y="0" width="1224" height="1584"/>
+</clipPath>
+<g id="source-8" clip-path="url(#clip-0)">
+<use xlink:href="#source-6" transform="matrix(1, 0, 0, -1, 306, 1188)"/>
+</g>
+<pattern id="pattern-0" patternUnits="userSpaceOnUse" x="0" y="0" width="1224" height="1584" viewBox="0 0 1224 1584" patternTransform="matrix(1, 0, 0, -1, -306, 1188.00003)">
+<use xlink:href="#source-8"/>
+</pattern>
+</defs>
+<rect x="-61.2" y="-79.2" width="734.4" height="950.4" fill="url(#pattern-0)"/>
+</svg>

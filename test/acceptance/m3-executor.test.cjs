@@ -466,3 +466,36 @@ test("plan-failed threads the adapter's own detail into stopDetail, the same way
   assert.equal(r.driver.calls.dispatch, 0);
   assert.equal(r.exec.stopDetail, 'scripted-plan-detail-57762');
 });
+
+// GH #474 (internal trackere0, comment #ref, prod LIVE finding): a dispatch that returned ok:true
+// but whose round's post-dispatch fresh read then fails (driver.readLive intermittently refusing
+// right after the call it should observe -- the suspected cause of the reported 2/3 FAIL rate)
+// used to leave L1 at `null` with NOTHING in the receipt to say why: the evidence recorded was
+// just the dispatch's own bare `{ok:true}`, carrying neither a family reason nor an 'expected'
+// field. The FAIL had no self-explanation.
+test('GH474. dispatch ok, post-dispatch read fails -> evidence names observation-unavailable, not a bare {ok:true}', async () => {
+  const r = await runTask({ operations: [set('a', 'u1', 'ONE')], driverScript: { readLiveFailsAt: 2 } });
+  assert.equal(r.result.ok, false);
+  assert.equal(status(r.result, 'a'), OPERATION_STATUS.DISPATCHED_OUTCOME_UNKNOWN);
+  const entry = r.result.execution.appliedOperations.find(e => e.operationId === 'a');
+  // The generic classifier reason is unchanged (uncertainty.cjs itself was not touched).
+  assert.equal(entry.uncertainty.reason, UNCERTAINTY_REASON.VERIFY_CANNOT_PROVE_TERMINAL_STATE);
+  assert.equal(entry.verification, 'NONE');
+  // The concrete sub-reason now reaches the receipt, in the SAME { evidence: { reason } } shape
+  // a family's own verifyPrimitive() FAIL already uses. GH #474 v9 (point 1): outcome
+  // AND the underlying read's own detail are carried too -- see
+  // gh474-v9-observation-unavailable-reaches-failure-verify-evidence.test.cjs for the
+  // write-tools.cjs failureOf() whitelist proof these two feed into.
+  assert.equal(entry.evidence.evidence.reason, 'observation-unavailable');
+  assert.equal(entry.evidence.evidence.outcome, 'observation-live-read-failed');
+  assert.equal(entry.evidence.evidence.detail, 'scripted read failure');
+  // The dispatch's own report is still there alongside it (additive, not replaced).
+  assert.equal(entry.evidence.ok, true);
+
+  // NEGATIVE CONTROL: the same task, same driver, with no scripted read failure -- L1 runs
+  // normally and the evidence carries no 'observation-unavailable' reason at all.
+  const neg = await runTask({ operations: [set('a', 'u1', 'ONE')] });
+  assert.equal(neg.result.ok, true);
+  const negEntry = neg.result.execution.appliedOperations.find(e => e.operationId === 'a');
+  assert.notEqual(negEntry.evidence && negEntry.evidence.evidence && negEntry.evidence.evidence.reason, 'observation-unavailable');
+});

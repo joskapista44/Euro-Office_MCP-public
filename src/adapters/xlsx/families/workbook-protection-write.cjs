@@ -19,7 +19,7 @@ const cells = require('./cells.cjs');
  * protection-read.cjs's additive `workbook` field). RETRY: the fresh read already holding the target -> SATISFIED
  * (0 write), 'workbook-protection-already-at-the-target'.
  *
- * Review-blocking security defect, fixed in the Bridge candidate (62133fca), not here: `unprotect_workbook` on a
+ * Review-blocking security defect, fixed in the Bridge candidate, not here: `unprotect_workbook` on a
  * CURRENTLY LOCKED workbook is refused `credential-unobservable` by the handler itself, fail-closed, BEFORE any
  * history point or setter call -- the fix does not need a workbook-level credential detector to exist (engine
  * finding 4 left it unsourced) because it fires on "is currently locked", not "carries a credential". This family

@@ -1,14 +1,17 @@
 'use strict';
 
+const { isExemptTable, withPendingRevisionPreservation, pendingRevisionTargetGate, tableHostsOf } = require('./doc-level-revision-exemption.cjs');
+
 const { norm, textUnits } = require('../inventory.cjs');
 const { UNRESOLVED } = require('./text.cjs');
-const { tableReadWithVerticalMerges, cellSelector, scopeOf, CELL_KEYS } = require('./table.cjs');
+const { tableReadWithVerticalMerges, cellSelector, cellPositionSelector, scopeOf, CELL_KEYS } = require('./table.cjs');
+const { isTrackModeOn, trackedBracketBody, newRevisionsBoundToTargets } = require('./track-on-bracket.cjs');
 
 /**
  * DOCX `table-row` family (M4 Wave 4b): insert_table_row_before, insert_table_row_after,
  * delete_table_row -- all P1, PRIMITIVE_INTEGRAL (owner brief W4b, owner channel, 29 points).
  *
- * Source oracle (joskapista44/euro-mcp f8c6d6cf, read-only; audit: tracker f95228ca #ref):
+ * Source oracle (joskapista44/euro-mcp f8c6d6cf, read-only; audit: tracker #ref):
  *   planner     docx-agent-planner.cjs:59 (terminalRowCount required; delete: terminalTableAnchor)
  *   target      docx-agent-preflight.cjs:66-73 (a GLOBAL cell text across every table)
  *   lower       docx-session-tables.cjs nativeMutation (callCommand Search + Select, then
@@ -69,15 +72,58 @@ const { tableReadWithVerticalMerges, cellSelector, scopeOf, CELL_KEYS } = requir
  *                the tables unchanged in order.
  */
 
+/** GH #479 U11.3b: the ONE intent of this family opened under track mode ON (U11.1b measured it REVERSIBLE); before / delete are not. */
+const TRACKED_INTENTS = Object.freeze(['insert_table_row_after']);
 const INTENTS = Object.freeze({
   insert_table_row_before: { action: 'add', before: true },
   insert_table_row_after: { action: 'add', before: false },
   delete_table_row: { action: 'remove', before: null },
 });
 
+/**
+ * GH #434 (owner decision A): delete_table_row ALSO accepts the position-addressed selector --
+ * { tableCell: { tableAnchor, row, column, currentText } } -- "a sor a cella sora": the cell names
+ * the ROW to delete, with the SAME currentText precondition replace_table_cell's own position mode
+ * uses (named fail-closed on a mismatch, which also catches a shifted table transparently). NOT
+ * supported by insert_table_row_before/after (the card's own scope -- "HASZNALJA: replace_table_cell
+ * ES delete_table_row" -- an insert names WHERE via the existing text-mode selector unchanged;
+ * it gains the SEPARATE `cellTexts` field instead, below).
+ */
+function planPosition(step, index, kind, pos) {
+  if (kind.action !== 'remove') return { ok: false, detail: `step ${index}: a position-addressed selector ({ tableCell: { tableAnchor, row, column, currentText } }) is only supported by delete_table_row` };
+  if (step.terminalTableAnchor !== undefined && typeof step.terminalTableAnchor === 'string' && norm(step.terminalTableAnchor) !== pos.tableAnchor) {
+    return { ok: false, detail: `step ${index}: tableCell.tableAnchor and terminalTableAnchor name different cells` };
+  }
+  if (!Number.isInteger(step.terminalRowCount) || step.terminalRowCount < 1) return { ok: false, detail: `step ${index}: ${step.intent} requires terminalRowCount, the target table's row count after this operation` };
+  return {
+    ok: true,
+    operation: {
+      id: step.id || `s${index}`, intent: step.intent, selector: step.selector, mode: 'position',
+      tableAnchor: pos.tableAnchor, row: pos.row, column: pos.column, currentText: pos.currentText,
+      terminalRowCount: step.terminalRowCount, preservationMode: 'PRIMITIVE_INTEGRAL',
+      ...(Array.isArray(step.dependsOn) ? { dependsOn: step.dependsOn } : {}),
+    },
+  };
+}
+
+/** GH #434 (owner decision A): insert_table_row_before/after's optional `cellTexts` -- an array of
+ * strings matching the new row's own width (checked at classify time, once the width is known from
+ * a fresh read; `plan()` is pure and validates SHAPE only). A blank entry ('' or omitted beyond the
+ * array) keeps today's blank-cell shape -- this is purely additive, never required. */
+function cellTextsProblem(step, kind) {
+  if (step.cellTexts === undefined) return null;
+  if (kind.action !== 'add') return `cellTexts is only supported by insert_table_row_before / insert_table_row_after`;
+  if (!Array.isArray(step.cellTexts) || !step.cellTexts.every(x => typeof x === 'string' && !/[\t\r\n]/.test(x))) return `cellTexts must be an array of strings, none containing a tab or line break`;
+  return null;
+}
+
 function plan(step, index) {
   const kind = INTENTS[step.intent];
   if (!kind) return { ok: false, detail: `step ${index}: ${step.intent} is not a table-row intent` };
+  const posSel = cellPositionSelector(step.selector);
+  if (posSel) return planPosition(step, index, kind, posSel);
+  const ctProblem = cellTextsProblem(step, kind);
+  if (ctProblem) return { ok: false, detail: `step ${index}: ${ctProblem}` };
   const sel = cellSelector(step.selector);
   if (!sel || !norm(sel.text)) return { ok: false, detail: `step ${index}: a ${step.intent} selector is { text }, { tableCell: { text [, tableAnchor] } } or the combined form with the same non-empty text` };
   if (step.terminalTableAnchor !== undefined && typeof step.terminalTableAnchor !== 'string') return { ok: false, detail: `step ${index}: terminalTableAnchor must be a string` };
@@ -90,7 +136,7 @@ function plan(step, index) {
   if (!Number.isInteger(step.terminalRowCount) || step.terminalRowCount < (kind.action === 'add' ? 2 : 1)) return { ok: false, detail: `step ${index}: ${step.intent} requires terminalRowCount, the target table's row count after this operation` };
   // GH #291 T-05: the explicit merge-extending insert mode -- only `true`, only on an insert
   if (step.extendMerge !== undefined && (step.extendMerge !== true || kind.action !== 'add')) return { ok: false, detail: `step ${index}: extendMerge is only true, and only on insert_table_row_before / insert_table_row_after` };
-  return { ok: true, operation: { id: step.id || `s${index}`, intent: step.intent, selector: step.selector, targetText: norm(sel.text), tableAnchor, terminalRowCount: step.terminalRowCount, preservationMode: 'PRIMITIVE_INTEGRAL', ...(step.extendMerge === true ? { extendMerge: true } : {}), ...(Array.isArray(step.dependsOn) ? { dependsOn: step.dependsOn } : {}) } };
+  return { ok: true, operation: { id: step.id || `s${index}`, intent: step.intent, selector: step.selector, mode: 'text', targetText: norm(sel.text), tableAnchor, terminalRowCount: step.terminalRowCount, preservationMode: 'PRIMITIVE_INTEGRAL', ...(step.extendMerge === true ? { extendMerge: true } : {}), ...(Array.isArray(step.cellTexts) ? { cellTexts: step.cellTexts } : {}), ...(Array.isArray(step.dependsOn) ? { dependsOn: step.dependsOn } : {}) } };
 }
 
 /**
@@ -109,8 +155,13 @@ function annotateTask(operations) {
     if (!INTENTS[op.intent]) return op;
     if (ungroupable) return { ...op, rowGroup: Object.freeze({ ungroupable: true }) };
     const later = operations.slice(i + 1).filter(b => INTENTS[b.intent] && b.tableAnchor === op.tableAnchor);
+    // GH #434: a later op's minimal re-locate shape must carry its OWN mode's fields -- a position-
+    // mode op has no targetText, a text-mode op has no row/column/currentText.
+    const laterOpShape = b => (b.mode === 'position'
+      ? { intent: b.intent, mode: 'position', tableAnchor: b.tableAnchor, row: b.row, column: b.column, currentText: b.currentText }
+      : { intent: b.intent, mode: 'text', targetText: b.targetText, tableAnchor: b.tableAnchor, ...(Array.isArray(b.cellTexts) ? { cellTexts: b.cellTexts } : {}) });
     return { ...op, rowGroup: Object.freeze({ finalRowCount: finalOf.get(op.tableAnchor), later: Object.freeze(later.map(b => b.id)),
-      laterOps: Object.freeze(later.map(b => Object.freeze({ intent: b.intent, targetText: b.targetText, tableAnchor: b.tableAnchor }))) }) };
+      laterOps: Object.freeze(later.map(b => Object.freeze(laterOpShape(b)))) }) };
   });
 }
 
@@ -121,10 +172,53 @@ const rowTexts = row => row.map(c => c.text);
 const isEmptyRow = row => row.every(c => c.text === '');
 
 /**
+ * GH #434 (owner decision A): delete_table_row's position-addressed locate -- "a sor a cella
+ * sora" (the row is the row of the named cell). Unlike text search, a position can't naturally
+ * report "the target is gone" by finding nothing: a row index stays IN RANGE after a delete if a
+ * later row shifted into it. The rule: if the cell CURRENTLY at (row, column) matches
+ * `currentText` (and is not a vertical-merge continuation), THIS is the not-yet-deleted target
+ * row (ri = op.row). Otherwise, if the table's row count ALREADY equals `terminalRowCount` (the
+ * post-delete state), the target is presumed gone (ri = null) -- the SAME "absent + terminal
+ * count" shape `classify()` already turns into SATISFIED for the text-mode delete. If NEITHER
+ * holds (not the target, and not yet the terminal count either), the position does not currently
+ * prove anything -- refused, named `table-cell-precondition-mismatch` (this also covers a
+ * genuinely shifted table transparently, the same defense `replace_table_cell`'s own position
+ * mode relies on).
+ */
+function locatePositionForDelete(primary, op) {
+  const read = tableReadWithVerticalMerges(primary);
+  if (!read.ok) return read;
+  const scope = scopeOf(read, op.tableAnchor);
+  if (!scope.ok) return scope;
+  const ti = scope.prefix;
+  const table = read.tables[ti];
+  const html = read.html[ti];
+  const rows = table.rows.length;
+  const rowInBounds = op.row < rows;
+  const columnInBounds = rowInBounds && op.column < table.rows[op.row].length;
+  let ri = null;
+  if (rowInBounds && columnInBounds) {
+    const spans = read.vspans[ti] || [];
+    const inMerge = spans.some(([top, bottom, col]) => col === op.column && top < op.row && op.row <= bottom);
+    if (!inMerge && norm(table.rows[op.row][op.column].text) === op.currentText) ri = op.row;
+  }
+  // NOTE: ri === null here is NOT itself FAIL_CLOSED -- this function is also used for
+  // verifyPreservation's AFTER-read, where the target legitimately being gone (post-delete) must
+  // stay ok:true. The dispatch-time-only rule (GH #434 v3: position-mode delete has no idempotent
+  // retry) lives in classify(), the ONE caller that needs it, not here.
+  if (ri === null && rows !== op.terminalRowCount) return { ok: false, reason: 'table-cell-precondition-mismatch' };
+  if (ri !== null && table.rows[ri].some(c => c.text === op.tableAnchor)) return { ok: false, reason: 'table-anchor-in-target-row' };
+  const vguard = ri !== null ? verticalMergeGuard(read.vspans[ti], op, ri) : null;
+  if (vguard) return { ok: false, reason: vguard };
+  return { ok: true, read, ti: Number(ti), ri, table, html, rows };
+}
+
+/**
  * The target table and row, from ONE fresh read: the scope (anchor table, or every table), the
  * target cell unique in it. With an anchor, the table is found even when the target is gone.
  */
 function locate(primary, op) {
+  if (op.mode === 'position') return locatePositionForDelete(primary, op);
   const read = tableReadWithVerticalMerges(primary);
   if (!read.ok) return read;
   const scope = scopeOf(read, op.tableAnchor);
@@ -186,6 +280,10 @@ function verticalMergeGuard(spans, op, ri) {
   return null;
 }
 
+/** GH #434 (owner decision A): a new row matches either the plain-blank shape (no cellTexts
+ * requested) or EXACTLY the requested `cellTexts` (a falsy entry keeps that cell blank). */
+const matchesNewRow = (row, cellTexts) => (Array.isArray(cellTexts) ? row.length === cellTexts.length && row.every((c, i) => c.text === (cellTexts[i] || '')) : isEmptyRow(row));
+
 /** The local terminal claim of THIS operation, in a located state. */
 function localClaim(loc, op) {
   const kind = INTENTS[op.intent];
@@ -193,16 +291,43 @@ function localClaim(loc, op) {
   if (loc.ri === null) return false;
   const n = loc.table.rows[loc.ri].length;
   const nb = loc.table.rows[kind.before ? loc.ri - 1 : loc.ri + 1];
-  return !!nb && nb.length === n && isEmptyRow(nb);
+  return !!nb && nb.length === n && matchesNewRow(nb, op.cellTexts);
 }
 
 // ---- classify / resolve -------------------------------------------------------------------------
 
+/** GH #479 U10.6: a write on a table with a pending change located in the table's block (or any unlocated one) is refused BEFORE dispatch, named -- see pendingRevisionTargetGate. */
 function classify(primary, op) {
+  const result = classifyCore(primary, op);
+  if (result.state !== 'APPLY' || !isExemptTable(op)) return result;
+  let ti = null;
+  try { ti = ((p, o) => { const l = locate(p, o); return l.ok ? l.ti : null; })(primary, op); } catch (e) { ti = null; }
+  return pendingRevisionTargetGate(primary, op, tableHostsOf(primary, ti)) || result;
+}
+
+function classifyCore(primary, op) {
   if (op.rowGroup && op.rowGroup.ungroupable) return { state: 'FAIL_CLOSED', evidence: { reason: 'row-operations-without-table-anchor-cannot-be-grouped' } };
   const loc = locate(primary, op);
   if (!loc.ok) return { state: 'FAIL_CLOSED', evidence: { reason: loc.reason, candidates: loc.candidates } };
   const kind = INTENTS[op.intent];
+  // GH #434 v3 (the review's own LIVE finding): position-mode delete has NO idempotent retry --
+  // unlike text mode, it cannot tell "this exact row was already deleted" apart from "some OTHER
+  // row was deleted, or never existed, and the count coincidentally reads terminal". At DISPATCH
+  // TIME (this call), loc.ri === null is ALWAYS FAIL_CLOSED, never satisfied via the terminal row
+  // count -- a successful delete followed by a repeat of the SAME task is fail-closed too, named,
+  // not SATISFIED; the caller re-reads the table before retrying. This check is scoped to classify()
+  // alone: verifyPreservation's own locate() call on the AFTER-read legitimately sees loc.ri===null
+  // once the delete has happened, and that case must stay untouched (locatePositionForDelete's own
+  // ok:true-with-ri:null path, unchanged).
+  if (op.mode === 'position' && kind.action === 'remove' && loc.ri === null) {
+    return { state: 'FAIL_CLOSED', evidence: { reason: 'table-cell-precondition-mismatch', rows: loc.rows, terminalRowCount: op.terminalRowCount } };
+  }
+  // GH #434 (owner decision A): cellTexts' width can only be checked once the target row's actual
+  // width is known (plan() is pure) -- a mismatch is fail-closed, named, BEFORE any dispatch.
+  if (Array.isArray(op.cellTexts) && loc.ri !== null) {
+    const width = loc.table.rows[loc.ri].length;
+    if (op.cellTexts.length !== width) return { state: 'FAIL_CLOSED', evidence: { reason: 'table-row-cellTexts-width-mismatch', expected: width, got: op.cellTexts.length } };
+  }
   const later = op.rowGroup && op.rowGroup.later.length > 0;
   const groupFinal = op.rowGroup ? op.rowGroup.finalRowCount : op.terminalRowCount;
   const before = kind.action === 'add' ? op.terminalRowCount - 1 : op.terminalRowCount + 1;
@@ -234,26 +359,64 @@ function resolve(primary, selector, ctx = {}) {
   const op = ctx.operation;
   const loc = op ? locate(primary, op) : { ok: false, reason: 'no-operation' };
   if (!loc.ok || loc.ri === null) return { ok: false, target: null, selector, ambiguity: loc.ok ? 'NOT_FOUND' : loc.reason.toUpperCase().replace(/[-:]/g, '_') };
-  return { ok: true, target: { kind: 'table_row', text: op.targetText, tableAnchor: op.tableAnchor, at: `${loc.ti}:${loc.ri}` }, selector, ambiguity: null };
+  if (op.mode === 'position') return { ok: true, target: { kind: 'table_row_position', tableAnchor: op.tableAnchor, row: op.row, column: op.column, currentText: op.currentText, at: `${loc.ti}:${loc.ri}` }, selector, ambiguity: null };
+  // GH #479 U11.3b: tag the target so lower() (which has no `primary` of its own) picks the tracked write -- the SAME isTrackModeOn() read the adapter gate relies on.
+  return { ok: true, target: { kind: 'table_row', text: op.targetText, tableAnchor: op.tableAnchor, at: `${loc.ti}:${loc.ri}`, ...(TRACKED_INTENTS.includes(op.intent) && isTrackModeOn(primary) ? { __trackedWrite: true } : {}) }, selector, ambiguity: null };
 }
 
 function preDispatchCheck(op, target) {
+  if (op.mode === 'position') {
+    return target && target.kind === 'table_row_position' && target.row === op.row && target.column === op.column && target.tableAnchor === op.tableAnchor
+      ? { ok: true } : { ok: false, dispatched: false, detail: 'table-row-position-target-unresolved' };
+  }
   return target && target.kind === 'table_row' && target.text === op.targetText && target.tableAnchor === op.tableAnchor ? { ok: true } : { ok: false, dispatched: false, detail: 'table-row-target-unresolved' };
 }
 
 // ---- lower --------------------------------------------------------------------------------------
 
 function lower(op, target) {
+  if (op.mode === 'position') {
+    const meta = Object.freeze({ family: 'table', action: 'row-position', tableAnchor: target.tableAnchor, row: target.row, column: target.column, currentText: target.currentText });
+    return { kind: 'callCommand', body: commandBodyPosition(meta), meta };
+  }
   const kind = INTENTS[op.intent];
-  const meta = Object.freeze({ family: 'table', action: 'row', rowAction: kind.action, before: kind.before, targetText: target.text, tableAnchor: target.tableAnchor });
+  const meta = Object.freeze({ family: 'table', action: 'row', rowAction: kind.action, before: kind.before, targetText: target.text, tableAnchor: target.tableAnchor, cellTexts: Array.isArray(op.cellTexts) ? op.cellTexts : null });
+  // GH #479 U11.3b: under track mode ON the family's OWN, unchanged command body runs inside the document-global track bracket (track-on-bracket.cjs); the meta is the same plus the
+  // `tracked` mark and the session-identity gate every tracked write carries.
+  if (target.__trackedWrite === true && TRACKED_INTENTS.includes(op.intent)) {
+    return { kind: 'callCommand', body: trackedBracketBody(commandBody(meta), { receiptOnUndefined: true, writeFailureReason: 'table-row-tracked-write-threw' }), meta: Object.freeze({ ...meta, tracked: true, sessionAuthor: true }) };
+  }
   return { kind: 'callCommand', body: commandBody(meta), meta };
 }
 
 /**
  * One callCommand (row probes 3-4): the table by its anchor cell (or every table), the target cell
  * by its FULL normalized text, unique in scope -- never Search; then the public ApiTable.AddRow /
- * RemoveRow. Any guard miss returns unchanged. The return value is not trusted (RemoveRow answers
- * false on success, probe 3): the fresh read decides.
+ * RemoveRow. The return value is not TRUSTED for the family's own classify/verify decision
+ * (RemoveRow answers false on success, probe 3; the fresh read decides) -- but it is NAMED at
+ * every exit, never silently swallowed, so a LIVE run that fails to change anything can be
+ * diagnosed from this return value alone (GH #434 v3: the review's own LIVE run saw `cellTexts`
+ * leave a table unchanged with no further information -- the previous body caught every throw in
+ * a bare `catch (_) {}` and returned `undefined` either way).
+ *
+ * GH #434 (owner decision A): an insert with `cellTexts` fills the NEW row's cells after AddRow
+ * (which always creates it empty) -- the new row's own index is known structurally (directly
+ * before/after the target row's OWN index, found by scanning for the target cell BEFORE AddRow
+ * shifts anything), so this never re-searches by text. A blank entry (falsy) keeps the default
+ * empty cell untouched. Every step from AddRow onward (locating the new row, each cell, its
+ * content, its default paragraph, AddText) is its own try/catch, named by stage and cell index --
+ * a throw anywhere in that chain tells the caller exactly where, rather than looking identical to
+ * "nothing to do".
+ *
+ * GH #434 v4 (LIVE finding, the review's own measurement): the target row's OWN index must be
+ * CAPTURED at the SAME scan that finds the target cell -- `row.GetCell(c)` returns a NEW wrapper
+ * object every call (measured directly: `t.GetRow(2).GetCell(0) === t.GetRow(2).GetCell(0)` is
+ * FALSE), so a second scan that re-finds the row by comparing `row.GetCell(c) === hits[0].cell`
+ * never matches on the real engine and always reports `target-row-not-found` -- this broke every
+ * row insert (with or without `cellTexts`), not only the `cellTexts` path, because the offline
+ * fake preserves object identity and never caught it. The offline regression gate for this shape:
+ * test/static/gh434-docx-table-row-position-vm.test.cjs (modeled on GH #308's own identity-walk
+ * RED CONTROL, the same class of bug).
  */
 function commandBody(meta) {
   return `
@@ -267,13 +430,69 @@ try {
   let tables = doc.GetAllTables() || [];
   if (m.tableAnchor !== null) {
     tables = tables.filter(t => cellsOf(t).some(cell => textOf(cell) === m.tableAnchor));
-    if (tables.length !== 1) return;
+    if (tables.length !== 1) return { ok: false, stage: 'table-identity', count: tables.length };
   }
   const hits = [];
-  for (const t of tables) for (const cell of cellsOf(t)) if (textOf(cell) === m.targetText) hits.push({ t, cell });
-  if (hits.length !== 1) return;
-  if (m.rowAction === 'add') hits[0].t.AddRow(hits[0].cell, m.before === true);
-  else hits[0].t.RemoveRow(hits[0].cell);
+  for (const t of tables) {
+    for (let r = 0; r < t.GetRowsCount(); r += 1) {
+      const row = t.GetRow(r);
+      for (let c = 0; c < row.GetCellsCount(); c += 1) {
+        const cell = row.GetCell(c);
+        if (textOf(cell) === m.targetText) hits.push({ t, cell, r });
+      }
+    }
+  }
+  if (hits.length !== 1) return { ok: false, stage: 'target-identity', count: hits.length };
+  if (m.rowAction === 'add') {
+    const t = hits[0].t;
+    const ri = hits[0].r;
+    let addOk; try { addOk = t.AddRow(hits[0].cell, m.before === true); } catch (e) { return { ok: false, stage: 'addrow-threw', error: String(e) }; }
+    if (!Array.isArray(m.cellTexts) || !m.cellTexts.length) return { ok: true, addOk: String(addOk) };
+    const newRi = m.before === true ? ri : ri + 1;
+    const rowsAfterAdd = t.GetRowsCount();
+    if (newRi >= rowsAfterAdd) return { ok: false, stage: 'new-row-index-out-of-range', newRi, rowsAfterAdd };
+    let newRow; try { newRow = t.GetRow(newRi); } catch (e) { return { ok: false, stage: 'getrow-threw', error: String(e) }; }
+    const cellCount = newRow.GetCellsCount();
+    for (let c = 0; c < cellCount && c < m.cellTexts.length; c += 1) {
+      const txt = m.cellTexts[c];
+      if (!txt) continue;
+      let cell; try { cell = newRow.GetCell(c); } catch (e) { return { ok: false, stage: 'getcell-threw', cellIndex: c, error: String(e) }; }
+      let content; try { content = cell.GetContent(); } catch (e) { return { ok: false, stage: 'getcontent-threw', cellIndex: c, error: String(e) }; }
+      let para; try { para = content.GetElement(0); } catch (e) { return { ok: false, stage: 'getelement-threw', cellIndex: c, error: String(e) }; }
+      if (!para) return { ok: false, stage: 'no-default-paragraph', cellIndex: c, elementsCount: typeof content.GetElementsCount === 'function' ? content.GetElementsCount() : null };
+      try { para.AddText(txt); } catch (e) { return { ok: false, stage: 'addtext-threw', cellIndex: c, error: String(e) }; }
+    }
+    return { ok: true, addOk: String(addOk), newRi, cellCount };
+  }
+  let removeOk; try { removeOk = hits[0].t.RemoveRow(hits[0].cell); } catch (e) { return { ok: false, stage: 'removerow-threw', error: String(e) }; }
+  return { ok: true, removeOk: String(removeOk) };
+} catch (err) { return { ok: false, stage: 'threw', error: String(err) }; }
+`;
+}
+
+/**
+ * GH #434 (owner decision A): the position-addressed delete -- the table by its REQUIRED
+ * tableAnchor, then a DIRECT grid lookup (`t.GetRow(m.row).GetCell(m.column)`, never a text
+ * search), re-checking the SAME currentText precondition the dispatch-time read already proved.
+ */
+function commandBodyPosition(meta) {
+  return `
+try {
+  const m = ${JSON.stringify(meta)};
+  const textOpts = { Numbering: false };
+  const norm = s => String(s || '').replace(/\\s+/g, ' ').trim();
+  const doc = Api.GetDocument();
+  const cellsOf = t => { const out = []; for (let r = 0; r < t.GetRowsCount(); r += 1) { const row = t.GetRow(r); for (let c = 0; c < row.GetCellsCount(); c += 1) out.push(row.GetCell(c)); } return out; };
+  const textOf = cell => norm(cell.GetContent().GetText(textOpts));
+  const tables = (doc.GetAllTables() || []).filter(t => cellsOf(t).some(cell => textOf(cell) === m.tableAnchor));
+  if (tables.length !== 1) return;
+  const t = tables[0];
+  if (m.row >= t.GetRowsCount()) return;
+  const row = t.GetRow(m.row);
+  if (m.column >= row.GetCellsCount()) return;
+  const cell = row.GetCell(m.column);
+  if (textOf(cell) !== m.currentText) return;
+  t.RemoveRow(cell);
 } catch (_) {}
 `;
 }
@@ -290,7 +509,21 @@ function expectedSequence(op, beforeRows, ri) {
 }
 
 /** L1: rows +-1; the new row on the declared side (empty, target shape); the original rows' texts in order; delete: target gone. */
+/** GH #479 U11.3b: the tracked write's revision proof -- the before-state's OWN track flag decides (re-read, never a dispatch-side flag); every new revision must sit in the target table's block. */
+function trackedProof(op, before, after) {
+  if (!TRACKED_INTENTS.includes(op.intent) || !isTrackModeOn(before && before.primary)) return null;
+  const a = locate(after && after.primary, op);
+  const hosts = a.ok ? tableHostsOf(after.primary, a.ti) : [];
+  return newRevisionsBoundToTargets(before, after, [], { allowBlocks: hosts, level: 'TABLE_ROW_TRACKED' });
+}
+
 function verifyPrimitive(op, before, after) {
+  const r = verifyPrimitiveCore(op, before, after);
+  const t = trackedProof(op, before, after);
+  return t ? { ok: r.ok && t.ok, evidence: { ...r.evidence, tracked: true, rowsOk: r.ok, ...t.evidence } } : r;
+}
+
+function verifyPrimitiveCore(op, before, after) {
   const b = locate(before && before.primary, op);
   if (!b.ok || b.ri === null) return { ok: false, evidence: { reason: b.ok ? 'before-target-not-found' : `before-${b.reason}` } };
   const a = locate(after.primary, op);
@@ -300,7 +533,7 @@ function verifyPrimitive(op, before, after) {
   const mismatches = [];
   if (rowsOk) seq.forEach((src, i) => {
     const got = a.table.rows[i];
-    if (src === null) { if (!(got.length === b.table.rows[b.ri].length && isEmptyRow(got))) mismatches.push({ row: i, expected: 'new empty row of the target shape', actual: rowTexts(got) }); }
+    if (src === null) { if (!(got.length === b.table.rows[b.ri].length && matchesNewRow(got, op.cellTexts))) mismatches.push({ row: i, expected: Array.isArray(op.cellTexts) ? op.cellTexts : 'new empty row of the target shape', actual: rowTexts(got) }); }
     else if (JSON.stringify(rowTexts(got)) !== JSON.stringify(rowTexts(b.table.rows[src]))) mismatches.push({ row: i, expected: rowTexts(b.table.rows[src]), actual: rowTexts(got) });
   });
   // (the target's presence / absence is IMPLIED: every row sits at its place with its own texts, and
@@ -314,7 +547,7 @@ function verifyPrimitive(op, before, after) {
  * first-paragraph properties) and their HTML spans; every OTHER table unchanged (cells and spans);
  * the text units outside the tables unchanged in order.
  */
-function verifyPreservation(op, before, after) {
+function verifyPreservationCore(op, before, after) {
   const b = locate(before && before.primary, op);
   if (!b.ok || b.ri === null) return { ok: false, evidence: { reason: b.ok ? 'before-target-not-found' : `before-${b.reason}` } };
   const a = locate(after.primary, op);
@@ -345,10 +578,20 @@ function verifyPreservation(op, before, after) {
 }
 
 /** L2: the group's final projected row count, and this operation's local terminal claim. */
+function verifyPreservation(op, before, after) {
+  const core = verifyPreservationCore(op, before, after);
+  // GH #479 U11.3b: a tracked write ADDS revisions, so the untracked "pending set exactly unchanged" proof cannot hold; its tracked counterpart is "every before-state revision is still there"
+  // (lostRevisions === 0, inside newRevisionsBoundToTargets) on top of the unchanged row/cell core.
+  const t = trackedProof(op, before, after);
+  if (t) return { ok: core.ok && t.ok, evidence: { ...core.evidence, tracked: true, priorRevisionsKept: t.evidence.lostRevisions === 0, ...t.evidence } };
+  return isExemptTable(op) ? withPendingRevisionPreservation(core, before, after) : core;
+}
+
 function wholeTaskChecks(op, finalObservation) {
   const loc = locate(finalObservation.primary, op);
   const groupFinal = op.rowGroup && !op.rowGroup.ungroupable ? op.rowGroup.finalRowCount : op.terminalRowCount;
-  return [{ name: `${op.id}: ${op.intent} "${op.targetText}" -- table rows ${groupFinal} (the task's final projection) and the operation's terminal claim`, ok: loc.ok && loc.rows === groupFinal && localClaim(loc, op) }];
+  const label = op.mode === 'position' ? `row ${op.row} of table anchor "${op.tableAnchor}"` : `"${op.targetText}"`;
+  return [{ name: `${op.id}: ${op.intent} ${label} -- table rows ${groupFinal} (the task's final projection) and the operation's terminal claim`, ok: loc.ok && loc.rows === groupFinal && localClaim(loc, op) }];
 }
 
 // refs: none -- a row is not a text unit a later step can name
@@ -356,4 +599,4 @@ function producedText() {
   return null;
 }
 
-module.exports = { plan, annotateTask, classify, resolve, preDispatchCheck, lower, commandBody, verifyPrimitive, verifyPreservation, wholeTaskChecks, producedText, locate, INTENTS };
+module.exports = { plan, annotateTask, classify, resolve, preDispatchCheck, lower, commandBody, commandBodyPosition, verifyPrimitive, verifyPreservation, wholeTaskChecks, producedText, locate, INTENTS };

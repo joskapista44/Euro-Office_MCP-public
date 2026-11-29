@@ -16,10 +16,8 @@ const { planOperations } = require('../../src/adapters/docx/adapter.cjs');
  * CLOSED list, and that list never grows by accident or leaks into the migration count.
  */
 
-test('NEW_INTENTS is exactly the post-M7 capability set, today [define_style, modify_style, set_page_setup, format_table, set_numbering, set_image_size, set_image_wrap, resolve_comment, reply_comment, add_comment_on_match, insert_table, insert_section_break, insert_image]', () => {
-  assert.deepEqual(NEW_INTENTS.map(r => r.intent), ['define_style', 'modify_style', 'set_page_setup', 'format_table', 'set_numbering', 'set_image_size', 'set_image_wrap', 'resolve_comment', 'reply_comment', 'add_comment_on_match', 'insert_table', 'insert_section_break', 'insert_image', 'insert_paragraphs', 'insert_shape', 'insert_chart', 'delete_image', 'replace_image']);
-});
-
+test('NEW_INTENTS is exactly the post-M7 capability set, today [define_style, modify_style, set_page_setup, set_core_properties, set_content_control_value, set_note_numbering, set_image_alt_text, format_table, set_numbering, set_image_size, set_image_wrap, resolve_comment, edit_comment, delete_comment, reply_comment, add_comment_on_match, insert_table, insert_section_break, insert_image, insert_paragraphs, insert_shape, insert_chart, delete_image, replace_image, edit_footnote, edit_endnote, delete_footnote, delete_endnote, remove_bookmark, resize_shape, set_shape_fill, set_shape_corner_radius, set_shape_line, delete_shape, resize_chart, set_chart_position, delete_chart, remove_link, remove_section_break, accept_change, reject_change, accept_all_changes, reject_all_changes, insert_text_tracked, delete_text_tracked, replace_text_tracked, ..., set_z_order, set_image_wrap_distances, set_shape_wrap_distances]', () => {
+  assert.deepEqual(NEW_INTENTS.map(r => r.intent), ['define_style', 'modify_style', 'set_page_setup', 'set_core_properties', 'set_content_control_value', 'set_note_numbering', 'set_image_alt_text', 'format_table', 'format_table_cell', 'format_table_cell_text', 'set_table_dimensions', 'set_numbering', 'set_image_size', 'set_image_wrap', 'set_image_position', 'resolve_comment', 'edit_comment', 'delete_comment', 'reply_comment', 'add_comment_on_match', 'insert_table', 'insert_section_break', 'insert_page_break', 'insert_image', 'insert_paragraphs', 'insert_shape', 'insert_chart', 'delete_image', 'replace_image', 'edit_footnote', 'edit_endnote', 'delete_footnote', 'delete_endnote', 'remove_bookmark', 'resize_shape', 'set_shape_fill', 'set_shape_corner_radius', 'set_shape_line', 'set_shape_position', 'set_textbox_layout', 'set_textbox_text', 'delete_shape', 'resize_chart', 'set_chart_position', 'set_group_position', 'delete_chart', 'format_chart', 'set_chart_data', 'group_drawings', 'ungroup_drawing', 'remove_link', 'remove_section_break', 'update_table_of_contents', 'accept_change', 'reject_change', 'accept_all_changes', 'reject_all_changes', 'insert_text_tracked', 'delete_text_tracked', 'replace_text_tracked', 'replace_text', 'insert_cross_reference', 'set_z_order', 'set_image_wrap_distances', 'set_shape_wrap_distances']);});
 test('NEW_INTENTS is disjoint from the 28 migrated intents (intents.cjs)', () => {
   const migrated = new Set(INTENTS.map(i => i.intent));
   const overlap = NEW_INTENTS.map(r => r.intent).filter(i => migrated.has(i));
@@ -79,6 +77,19 @@ test('set_page_setup plans with the row\'s own declared preservationMode, and re
   assert.equal(empty.ok, false);
 });
 
+test('set_core_properties plans with the row\'s own declared preservationMode, refuses a step with no field, and refuses an empty string', () => {
+  const row = NEW_INTENTS.find(r => r.intent === 'set_core_properties');
+  const planned = planOperations({ steps: [{ intent: 'set_core_properties', title: 'A new title' }] });
+  assert.equal(planned.ok, true, planned.detail);
+  assert.equal(planned.operations[0].preservationMode, row.preservationMode);
+  const empty = planOperations({ steps: [{ intent: 'set_core_properties' }] });
+  assert.equal(empty.ok, false, 'no field at all must be refused at plan time');
+  const emptyString = planOperations({ steps: [{ intent: 'set_core_properties', title: '' }] });
+  assert.equal(emptyString.ok, false, 'an empty string must be refused at plan time -- clearing a field is not part of this intent');
+  const unknownField = planOperations({ steps: [{ intent: 'set_core_properties', creator: 'someone else' }] });
+  assert.equal(unknownField.ok, false, 'creator is not a parameter of this intent -- must be refused, never silently accepted');
+});
+
 test('format_table plans with the row\'s own declared preservationMode, and refuses a step with no field', () => {
   const row = NEW_INTENTS.find(r => r.intent === 'format_table');
   const planned = planOperations({ steps: [{ intent: 'format_table', table: { text: 'Header cell' }, indent: 720 }] });
@@ -111,8 +122,10 @@ test('set_image_wrap plans with the row\'s own declared preservationMode, and re
   const planned = planOperations({ steps: [{ intent: 'set_image_wrap', selector: { index: 0 }, wrap: 'square' }] });
   assert.equal(planned.ok, true, planned.detail);
   assert.equal(planned.operations[0].preservationMode, row.preservationMode);
-  const unmeasured = planOperations({ steps: [{ intent: 'set_image_wrap', selector: { index: 0 }, wrap: 'tight' }] });
-  assert.equal(unmeasured.ok, false, 'tight is NEM-MÉRT -- must be refused at plan time');
+  // GH #426 U1 LIVE (prod /7): 'tight' is now measured and accepted -- 'inline' is the value no
+  // supported wrap asks for (this operation can never revert anchor -> inline).
+  const unmeasured = planOperations({ steps: [{ intent: 'set_image_wrap', selector: { index: 0 }, wrap: 'inline' }] });
+  assert.equal(unmeasured.ok, false, 'inline is NEM-MÉRT -- must be refused at plan time');
 });
 
 test('insert_table plans with the row\'s own declared preservationMode, and refuses an out-of-bound rows/cols', () => {
@@ -129,8 +142,8 @@ test('insert_section_break plans with the row\'s own declared preservationMode, 
   const planned = planOperations({ steps: [{ intent: 'insert_section_break', selector: { afterParagraph: 'x' }, type: 'nextPage' }] });
   assert.equal(planned.ok, true, planned.detail);
   assert.equal(planned.operations[0].preservationMode, row.preservationMode);
-  const unmeasured = planOperations({ steps: [{ intent: 'insert_section_break', selector: { afterParagraph: 'x' }, type: 'evenPage' }] });
-  assert.equal(unmeasured.ok, false, 'evenPage/oddPage/nextColumn were not measured -- must be refused at plan time');
+  const unmeasured = planOperations({ steps: [{ intent: 'insert_section_break', selector: { afterParagraph: 'x' }, type: 'nextColumn' }] });
+  assert.equal(unmeasured.ok, false, 'nextColumn was not measured (evenPage/oddPage joined with GH #455 U2) -- must be refused at plan time');
 });
 
 test('insert_image plans with the row\'s own declared preservationMode, and refuses a malformed source and an out-of-range EMU', () => {

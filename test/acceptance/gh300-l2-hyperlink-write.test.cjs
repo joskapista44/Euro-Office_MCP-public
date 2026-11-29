@@ -48,7 +48,9 @@ test('L2 schema (family-level, pre-release): sheet + cell + address accepted; lo
   assert.equal(planOne(setStep({ tooltip: 'see here' })).ok, true);
   assert.equal(planOne(setStep({ location: 'Sheet2!A1' })).ok, false, 'address AND location refused (GH #352: the engine drops the location)');
   assert.equal(planOne(setStep({ kind: 'external' })).ok, false, 'kind is not a step field');
-  assert.equal(planOne(setStep({ cell: 'B2:C3' })).ok, false, 'one cell only');
+  assert.equal(planOne(setStep({ cell: 'B2:C3' })).ok, true, 'a range plans one operation per cell (GH #509)');
+  assert.equal(planOne(setStep({ cell: 'B2:C3' })).operations.length, 4);
+  assert.equal(planOne(setStep({ cell: 'B2:Z99' })).ok, false, 'a range over the ceiling is refused, named');
   assert.equal(planOne(setStep({ address: '' })).ok, false, 'empty address refused, not treated as omitted');
   assert.equal(planOne(setStep({ location: '' })).ok, false, 'empty location refused (omit it instead)');
   assert.equal(planOne({ intent: 'set_hyperlink', sheet: 'A', cell: 'B2' }).ok, false, 'an address or a location is required');
@@ -198,10 +200,11 @@ test('L2 RELEASED (release-flip, after the LIVE probe/acceptance): validateWrite
   assert.ok(W.XLSX_WRITE_ALLOWLIST.includes('set_hyperlink') && W.XLSX_WRITE_ALLOWLIST.includes('remove_hyperlink'), 'released, no longer withheld');
 });
 
-test('L2 RELEASED: the schema itself still refuses the untested shapes, named -- a multi-cell range (CELL pattern); GH #352: a location-only (internal) write passes the schema', () => {
+test('L2 RELEASED: a multi-cell range now passes (planned per cell, GH #509) while an over-ceiling or malformed one is refused; GH #352: a location-only (internal) write passes the schema', () => {
   const v = step => W.validateWriteRequest(req([step]));
-  const multi = v({ ...setStep(), cell: 'A1:B2' });
-  assert.equal(multi.ok, false);
+  assert.equal(v({ ...setStep(), cell: 'A1:B2' }).ok, true);
+  assert.equal(v({ ...setStep(), cell: 'A1:B300' }).ok, false);
+  assert.equal(v({ ...setStep(), cell: 'A1:' }).ok, false);
   const internal = v({ intent: 'set_hyperlink', id: 's0', sheet: 'Sheet1', cell: 'E5', location: 'Sheet1!A1' });
   assert.equal(internal.ok, true, internal.reason || internal.detail);
 });

@@ -50,6 +50,25 @@ test('/4 = /3 + the one capability: without its manifest entry and handler, and 
   assert.equal(man.original_sha256, JSON.parse(fs.readFileSync(path.join(DIR, '..', 'fresh-install.json'), 'utf8')).word.output_sha256);
 });
 
+// GH #507: the no-clear finding below (a null/empty target is bad-args, no clear code path exists)
+// rests on the handler's SOURCE -- it only holds for "today" if the handler is unchanged all the
+// way to the LATEST candidate in this directory, not just at its rev4 introduction.
+test('the handler is BYTE-IDENTICAL from its rev4 introduction through the latest candidate -- the no-clear finding is not stale', () => {
+  const REV4 = fs.readFileSync(path.join(DIR, 'rev4-candidate', 'bridge-block.js'), 'utf8');
+  const LATEST_REV = 'rev19-candidate'; // the highest-numbered candidate directory present when this test was written -- rev19 (GH #507 U19) ADDS docx.style.nextLink.clear/v1 and FIXES two unrelated numbering handlers (GH #508); write/v1 itself stays byte-identical
+  const latestSrc = fs.readFileSync(path.join(DIR, LATEST_REV, 'bridge-block.js'), 'utf8');
+  const extract = src => { const h = src.indexOf(`"${CAP}": function (args) {`); assert.ok(h > 0, `handler present in ${LATEST_REV}`); return src.slice(h, closingBrace(src, src.indexOf('{', h + CAP.length + 13)) + 1); };
+  assert.equal(extract(latestSrc), extract(REV4));
+  // a dated sanity floor: if a later candidate directory is ever added past rev18, this test
+  // should be re-pointed at it -- a sorted numeric listing of every `revN*-candidate` dir, and this
+  // one named as the max, catches a silent skip.
+  const revDirs = fs.readdirSync(DIR).filter(d => /^rev\d+[a-z]?-candidate$/.test(d));
+  assert.ok(revDirs.includes(LATEST_REV), `${LATEST_REV} must exist`);
+  const numOf = d => parseInt(d.match(/^rev(\d+)/)[1], 10);
+  const maxNum = Math.max(...revDirs.map(numOf));
+  assert.equal(numOf(LATEST_REV), maxNum, `a newer candidate exists (rev${maxNum}) -- re-point LATEST_REV and re-verify byte-identity`);
+});
+
 /** a fake DS 9.3.5 document: setters store whatever they get (measured), GetStyle(<unknown>) answers Normal (measured, W-10 run4) */
 function fakeDoc(defs, { throwOnSecondLink = false, setterIgnored = false } = {}) {
   let linkCalls = 0;
@@ -96,6 +115,13 @@ test('names: an unknown style / target is not-found (never the Normal fallback);
   assert.equal(bridge.write(CAP, { style: 'Body', field: 'next', target: 'No Such' }).reason, 'target-not-found');
   assert.equal(inner('Body').next, null);
   assert.equal(bridge.write(CAP, { style: 'Body', field: 'next' }).reason, 'bad-args');
+  // GH #507: a null or empty-string target is bad-args too -- SAME pre-check as the missing case
+  // above (`typeof args.target !== 'string' || args.target === ''`), BEFORE any style/getter read.
+  // There is no CLEAR code path in this handler: a request to unset next/link cannot reach it.
+  assert.equal(bridge.write(CAP, { style: 'Body', field: 'next', target: null }).reason, 'bad-args');
+  assert.equal(bridge.write(CAP, { style: 'Body', field: 'next', target: '' }).reason, 'bad-args');
+  assert.equal(bridge.write(CAP, { style: 'Body', field: 'link', target: null }).reason, 'bad-args');
+  assert.equal(inner('Body').next, null, 'nothing written on any of the above');
   assert.equal(bridge.write(CAP, { style: 'Body', field: 'next', target: 'Normal', extra: 1 }).reason, 'unsupported-property');
   assert.equal(bridge.write(CAP, { style: 'Body', field: 'basedOn', target: 'Normal' }).reason, 'unsupported-field');
   assert.equal(bridge.read(CAP, { style: 'Body', field: 'next', target: 'Normal' }).reason, 'capability-not-advertised', 'served only through write()');

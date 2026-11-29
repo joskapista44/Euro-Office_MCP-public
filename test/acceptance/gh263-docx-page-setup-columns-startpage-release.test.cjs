@@ -7,6 +7,7 @@ const { createStore, createFakeDocxDriver } = require('../fakes/fake-docx-driver
 const D = require('../../src/server/docx-write-tools.cjs');
 const { createReadTool } = require('../../src/server/read-tools.cjs');
 const { createSessionGate } = require('../../src/server/session-gate.cjs');
+const { zipParts } = require('../../src/server/document-create-seeds.cjs');
 
 /**
  * GH #263 (DOCX P1 WRITE): set_page_setup widened to columns + startPageNumber (GH #262 shipped
@@ -32,12 +33,15 @@ const START_PAGE_NUMBER = 7;
 const DEFAULT_COLUMNS = { count: 1, space: 0 };
 const DEFAULT_START_PAGE_NUMBER = 1;
 
-function product(script = {}) {
+function product(script = {}, storedStart = START_PAGE_NUMBER) {
   const store = createStore(doc());
   const drivers = [];
   const createDriver = () => { const d = createFakeDocxDriver(store, { saveObserver: true, ...script }); drivers.push(d); return d; };
   const runtime = { check: () => ({ ok: true }), load: () => ({ ok: false, detail: 'unused' }) };
-  const tool = D.createDocxWriteTool({ configSource: cfg, gate: createSessionGate(), runtime, createDriver });
+  // GH #424 U1d: a startPageNumber write is re-judged from the SAVED package (<w:pgNumType w:start>); this fake broker package source answers the package BEFORE the first save (no restart) and, once the store has saved, the package AFTER (the requested start stored on section 0)
+  const docXml = start => `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>x</w:t></w:r></w:p><w:sectPr>${start ? `<w:pgNumType w:start="${start}"/>` : ''}<w:pgSz w:w="12240" w:h="15840"/></w:sectPr></w:body></w:document>`;
+  const corePropertiesSource = { readPackage: async () => ({ ok: true, bytes: zipParts({ '[Content_Types].xml': 'x', '_rels/.rels': 'x', 'word/document.xml': docXml(store.saves > 0 ? storedStart : 0) }) }) };
+  const tool = D.createDocxWriteTool({ configSource: cfg, gate: createSessionGate(), runtime, createDriver, corePropertiesSource });
   const read = createReadTool('docx', { configSource: cfg, loadPlaywright: () => ({ ok: true }), createDriver: () => createFakeDocxDriver(store, {}) });
   const readPageSetup = async () => { const r = await read.handler({ fileId: FILE, operation: 'read_page_setup' }); assert.equal(r.ok, true, JSON.stringify(r)); return r.result.sections; };
   return { store, drivers, tool, readPageSetup, writes: () => store.saves };
@@ -111,6 +115,18 @@ test('EXECUTION: non-default columns + startPageNumber together -> APPLIED/FORCE
   assert.equal(retry.ok, true, JSON.stringify(retry));
   assert.deepEqual((retry.operations || []).map(o => o.status), ['SATISFIED']);
   assert.equal(p.writes(), writesAfterFirst, 'retry must not produce a new write');
+});
+
+test('GH #424 U1d NEGATIVE: the engine reports success but the SAVED package holds no restart -> the receipt is ok:false, SECTION_START_NOT_STORED naming section 0 (the live read-back alone is not proof)', async () => {
+  const p = product({}, 0);
+  const receipt = await p.tool.handler(req([{ intent: 'set_page_setup', section: { index: 0, of: 1 }, startPageNumber: START_PAGE_NUMBER }]));
+  assert.equal(receipt.ok, false, JSON.stringify(receipt)); assert.equal(receipt.code, 'SECTION_START_NOT_STORED'); assert.match(receipt.reason, /section\[0\]\.start \(want 7, stored null\)/);
+  assert.equal(receipt.persistence.sectionStartStored.status, 'MISMATCH');
+});
+
+test('GH #424 U1d: startPageNumber 0 is refused pre-dispatch by the tool schema (range 1..9999), 0 dispatch', () => {
+  const v = D.validateDocxWriteRequest(req([{ intent: 'set_page_setup', section: { index: 0, of: 1 }, startPageNumber: 0 }]));
+  assert.equal(v.ok, false); assert.equal(v.dispatched, false);
 });
 
 test('RED CONTROL: a malformed columns value (a string, not an object) is rejected at the type level, not silently coerced', () => {

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-X-O04/10 (card an internal branch, kioszto: zero;
+X-O04/10 (card an internal branch, internal assignment;
 design docs/X-O04-9-CHART-STYLE-READ-BRIDGE-DESIGN-20261014.md, accepted zero comment #ref) --
 OFFLINE build of the euro-office-bridge-v1 patchVersion /11 CANDIDATE.
 

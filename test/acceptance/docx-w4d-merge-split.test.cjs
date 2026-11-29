@@ -179,8 +179,11 @@ test('negatives before dispatch -> FAIL_CLOSED or plan-failed, 0 dispatch, nothi
     // W05-3: 'split-target-not-merged' is GONE -- a never-merged (1x1) cell now has its
     // own APPLY path (docx-w4d-merge-split.test.cjs's own new positive tests, below). What is
     // STILL refused for a never-merged target is an UNMEASURED geometry (same measured sets as
-    // the restore case): 1x7 columns here (1-6 measured, GH #291 S2x).
-    [task(sp('A r1c1', 1, 7, 'A r0c0')), [grid('A', 3)], 'FAIL_CLOSED_UNSUPPORTED_SHAPE:split-boundary-model-not-measured-for-7-columns'],
+    // the restore case): 1x8 columns here (1-6 measured GH #291 S2x; 7 GH #504 LIVE-confirmed, prod
+    // DS /18, 2026-11-26; 8 LIVE-measured NOT to land on that run). GH #504, final round: this
+    // path never goes through docx-write-tools.cjs's own census, so op.storedSplitColsFixedLayout
+    // is undefined -- the plain [1..7] fallback applies, named split-cols-above-7-needs-fixed-layout.
+    [task(sp('A r1c1', 1, 8, 'A r0c0')), [grid('A', 3)], 'FAIL_CLOSED_UNSUPPORTED_SHAPE:split-cols-above-7-needs-fixed-layout'],
     [task(sp('nowhere', 1, 2, 'A r0c0')), [grid('A', 3)], 'split-target-not-found'],
     // GH #291 H5m: a row short WITHOUT a marker is an implicit trailing gap now -- a region reaching into the short row's gap is not one rectangle of cells
     [task(mg('A r0c1', 'A r1c2', 'A r0c1 A r1c1 A r1c2', 2, 2, 'A r2c2')), [{ rows: [[cell('A r0c0'), cell('A r0c1')], ...grid('A', 3).rows.slice(1)] }], 'FAIL_CLOSED_UNSUPPORTED_SHAPE:merge-region-covers-a-grid-gap'],
@@ -318,6 +321,23 @@ test('GH #291 S2 (LIVE, gh291-s-split-probe-20261022.json): 4 columns and 3 rows
   assert.equal(spans(n31)[1][0], '3x1', 'the same-row neighbours span the new rows');
 });
 
+test('GH #504: a plain cell split into 7 columns APPLIES offline (the widened SPLIT_COLS_MEASURED membership, LIVE-confirmed on prod DS /18, 2026-11-26, no gridCalc dependency on the never-merged path); SECOND 0/0; 8 stays refused (LIVE-measured not to land on that run; the width-hypothesis follow-up is pending, test/live/docx-gh504-split-wide-cell-width-probe.live.cjs)', async () => {
+  for (const cols of [7]) {
+    const n = store([grid('A', 3)]);
+    const { first, second } = await firstAndSecond(n, task(sp('A r1c1', 1, cols, 'A r0c0')));
+    assert.equal(status(first.x), OPERATION_STATUS.APPLIED, `${cols} columns`);
+    assert.equal(status(second.x), OPERATION_STATUS.SATISFIED, `${cols} columns retry`);
+    assert.deepEqual(texts(n)[1], ['A r1c0', 'A r1c1', ...Array(cols - 1).fill(''), 'A r1c2'], `${cols} columns: the grid grows, content stays top-left`);
+    assert.deepEqual(spans(n)[0], ['1x1', `1x${cols}`, '1x1'], `${cols} columns: the other rows' cell spans the new columns`);
+  }
+  const eight = store([grid('A', 3)]);
+  const { x } = await run(eight, task(sp('A r1c1', 1, 8, 'A r0c0')));
+  assert.equal(status(x), OPERATION_STATUS.FAILED, '8 columns stays refused (LIVE measured not to land on prod DS /18)');
+  // GH #504, final round: this path never goes through docx-write-tools.cjs's own census, so the
+  // plain [1..7] fallback applies, named split-cols-above-7-needs-fixed-layout.
+  assert.equal(reason(x), 'FAIL_CLOSED_UNSUPPORTED_SHAPE:split-cols-above-7-needs-fixed-layout');
+});
+
 test('GH #291 S3 (LIVE, gh291-s-split-probe-20261022.json): a 2x2 merged cell split 1x2 / 2x1 gives two equal pieces (2x1 / 1x2), the content top-left, the grid unchanged; SECOND 0/0; a 1x3 cell -> 1x2 (a new grid line) stays refused', async () => {
   const m22 = tag => { const t = grid(tag, 3, 3); t.rows[0] = [owner([`${tag} r0c0`, `${tag} r0c1`, `${tag} r1c0`, `${tag} r1c1`], 2, 2), cell(`${tag} r0c2`)]; t.rows[1] = [cont(2), cell(`${tag} r1c2`)]; return t; };
   const target = tag => `${tag} r0c0 ${tag} r0c1 ${tag} r1c0 ${tag} r1c1`;
@@ -438,10 +458,11 @@ test('GH #291 H5m (LIVE, gh291-gap-remaining-probe-20261023.json): merge on a ta
   }
 });
 
-test('W05-3: a NEVER-MERGED target rejects unmeasured geometries -- 5 rows and 7 columns are not generalized (GH #291 S2x measured 4 rows / 6 columns)', async () => {
+test('W05-3: a NEVER-MERGED target rejects unmeasured geometries -- 5 rows and 8 columns are not generalized (GH #291 S2x measured 4 rows / 6 columns; GH #504 LIVE-confirmed 7 columns, prod DS /18, 2026-11-26; 8 LIVE-measured not to land)', async () => {
   for (const [rows, cols, want] of [
     [5, 1, 'FAIL_CLOSED_UNSUPPORTED_SHAPE:split-boundary-model-not-measured-for-5-rows'],
-    [1, 7, 'FAIL_CLOSED_UNSUPPORTED_SHAPE:split-boundary-model-not-measured-for-7-columns'],
+    // GH #504, final round: this path never goes through the census -> the plain [1..7] fallback, named.
+    [1, 8, 'FAIL_CLOSED_UNSUPPORTED_SHAPE:split-cols-above-7-needs-fixed-layout'],
   ]) {
     const s = store([grid('A', 3)]);
     const before = JSON.stringify(texts(s));

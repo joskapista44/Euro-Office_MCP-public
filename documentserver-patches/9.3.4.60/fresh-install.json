@@ -1,5 +1,5 @@
 {
-  "_comment": "Fresh install on an UNPATCHED Euro-Office Document Server 9.3.4.60 bundle (M12). Each block is inserted right before its anchor (its own, else the target's); blocks sharing an anchor in this order. The chart read layer sits at the end of the cell builder scope, after ApiChart.prototype is replaced and GetSeries is assigned. cell = own chart read layer + DS Bridge /8 = the production cell bundle since 2026-10-12 (f3d7d8e0; it replaced 73c9211d, whose base was the private historical chart patch); word = DS Bridge /3, byte-identical to the production-accepted bundle.",
+  "_comment": "Fresh install on an UNPATCHED Euro-Office Document Server 9.3.4.60 bundle (M12). Each block is inserted right before its anchor (its own, else the target's); blocks sharing an anchor in this order. The chart read layer sits at the end of the cell builder scope, after ApiChart.prototype is replaced and GetSeries is assigned. cell = own chart read layer + DS Bridge /8 = the production cell bundle since 2026-10-12 (ref; it replaced 73c9211d, whose base was the private historical chart patch); word = DS Bridge /3, byte-identical to the production-accepted bundle.",
   "cell": {
     "file": "sdkjs/cell/sdk-all.js",
     "input_sha256": "2e5059f40b8e4c669b1c24d1724423aa8de68a957181a71cd616bb9bf742cbce",

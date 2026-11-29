@@ -71,6 +71,13 @@ test('the sliced read equals the single-call read on a document that needs sever
   assert.equal(calls, sliced.slices);
   assert.equal(single.result.paragraphs.length, 40);
   assert.equal(single.result.document.tables.length, 6);
+  // GH #479 U2 v6: document.topLevelIds (a FRESH, independent doc.GetElement(i) walk, never tied
+  // to the per-paragraph loop's own slice-dependent range) must be the SAME, FULL list on both
+  // sides -- the sliced 'document'-part query's own paragraph-loop range is empty by
+  // construction (sl.part !== 'paragraphs'), so this field would silently diverge if it were
+  // ever built from that loop instead of its own independent one.
+  assert.equal(single.result.document.topLevelIds.length, 46, '40 paragraphs + 6 tables');
+  assert.deepEqual(sliced.result.document.topLevelIds, single.result.document.topLevelIds);
   assert.deepEqual(sliced.result, single.result);
 }));
 

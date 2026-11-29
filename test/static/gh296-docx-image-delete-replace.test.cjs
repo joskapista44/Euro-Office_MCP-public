@@ -56,7 +56,7 @@ test('plan: refuses a bad part, part on the older intents, an external / non-PNG
   const no = step => assert.equal(img.plan(step, 0).ok, false, JSON.stringify(step));
   no({ intent: 'delete_image', selector: { index: 0, part: 'header:0:odd' } });
   no({ intent: 'delete_image', selector: { index: 0, part: 'section:0:default' } });
-  no({ intent: 'set_image_size', selector: { index: 0, part: 'body' }, widthEmu: E, heightEmu: E });
+  no({ intent: 'set_image_wrap', selector: { index: 0, part: 'body' }, wrap: 'square' }); // GH #466 U1-G9: set_image_size / set_image_position now take a part scope (the new form); the OTHER non-edit intents still refuse it
   no({ intent: 'delete_image', selector: { index: 0, paragraph: 'x' } });
   for (const source of ['https://example.com/x.png', 'data:image/gif;base64,abcd', '', undefined]) no({ intent: 'replace_image', selector: { index: 0 }, source });
   no({ intent: 'replace_image', selector: { index: 0 }, source: PNG, widthEmu: E });

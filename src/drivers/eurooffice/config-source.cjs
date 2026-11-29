@@ -60,4 +60,19 @@ function resolveConfigSource({ configSource = null, url, user, pass } = {}) {
   return createBasicAuthConfigSource({ url, user, pass });
 }
 
-module.exports = { OPERATIONS, ConfigSourceError, isConfigSource, createBasicAuthConfigSource, resolveConfigSource };
+/**
+ * GH #300 K2 (moved here from xlsx-driver.cjs, GH #376: the DOCX driver needs the SAME read, not a
+ * copy): the session's comment author -- the editor config's editorConfig.user, which Nextcloud signs
+ * for the requester's OWN credential (the broker route) and the editor session itself runs as (K2 LIVE
+ * probe: DocInfo / User equal the config's id / name; GH #376 U2a confirmed the same holds for the DOCX
+ * config seam). `id` is the stable, instance-prefixed Nextcloud uid; `name` the display name derived
+ * from it. Never a tool argument. null when either is missing or empty: no reliable identity -> no comment.
+ */
+function sessionUserOf(config) {
+  const u = config && config.editorConfig && config.editorConfig.user;
+  const id = u && typeof u.id === 'string' ? u.id.trim() : '';
+  const name = u && typeof u.name === 'string' ? u.name.trim() : '';
+  return id && name ? Object.freeze({ id, name }) : null;
+}
+
+module.exports = { OPERATIONS, ConfigSourceError, isConfigSource, createBasicAuthConfigSource, resolveConfigSource, sessionUserOf };

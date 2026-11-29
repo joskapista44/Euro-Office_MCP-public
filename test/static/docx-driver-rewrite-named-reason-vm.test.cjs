@@ -137,13 +137,46 @@ test('rollback-settextpr-failed (text.cjs:271): AddText already ran -- not a no-
 
 // --- the reason catalogue itself ------------------------------------------------------------------
 
-test('REWRITE_NO_WRITE_REASONS holds exactly the guards that fire before commandBody\'s first mutating engine call -- AddText itself excluded (review #ref point 2)', () => {
+test('REWRITE_NO_WRITE_REASONS holds exactly the guards that fire before commandBody\'s first mutating engine call -- AddText itself excluded (review #ref point 2); GH #420 round 15/16 adds the control-preserving branch\'s own pre-mutation refusals, ClearContent itself excluded the SAME way AddText is (round 16 removed control-partial-paragraph-text -- a non-matching target now falls through to the generic dance instead of a named refusal); round 17 replaces that fallthrough with two new run-level primitives (plain-text-only, whole-paragraph-split) and their own pre-mutation guards, ClearContent excluded the SAME way on both new paths; r24 adds the split\'s own run-creation guards -- the capability check and Api.CreateRun() itself failing are pre-mutation, AddElement() throwing is NOT (it is itself the mutating call) and is deliberately excluded; r25 names the within-one-paragraph-duplicate cause of the paragraph-lookup check more precisely, still strictly pre-mutation', () => {
   assert.deepEqual([...REWRITE_NO_WRITE_REASONS].sort(), [
     'rewrite-live-hyperlink-refused',
     'rewrite-live-no-document-or-empty-target',
     'rewrite-live-not-paragraph',
     'rewrite-live-paragraph-not-found',
+    'rewrite-live-target-text-ambiguous-within-paragraph',
     'rewrite-live-paragraph-text-not-unique',
     'rewrite-live-range-text-mismatch',
+    'rewrite-live-control-paragraph-multiple-controls',
+    'rewrite-live-control-typed-unsupported',
+    'rewrite-live-control-content-locked',
+    'rewrite-live-control-run-shape-unsupported',
+    'rewrite-live-control-empty-replacement-unsupported',
+    'rewrite-live-control-run-no-clear-or-addtext',
+    'rewrite-live-plain-run-no-clear-or-addtext',
+    'rewrite-live-whole-paragraph-split-no-anchor-run',
+    'rewrite-live-whole-paragraph-split-create-run-unsupported',
+    'rewrite-live-whole-paragraph-split-create-run-failed',
+    'rewrite-live-control-paragraph-unresolved-target',
+    'rewrite-live-field-paragraph-span-not-found',
+    'rewrite-live-field-paragraph-span-not-in-one-run',
+    'rewrite-live-field-paragraph-run-no-clear-or-addtext',
+    'rewrite-live-field-paragraph-run-class-unreadable',
+    'rewrite-live-field-paragraph-run-shape-unrecognized',
+    'rewrite-live-field-paragraph-span-in-field-result',
+    // GH #422 U7: the placeholder rewrite's pre-mutation refusals (the field spans come from the word /15 Bridge READ); its post-write reasons (run-clear-failed / addtext-failed-rolled-back / verify-failed-rolled-back / rewrite-field-spans-rollback-failed) are NOT listed -- a write was attempted.
+    'rewrite-live-field-spans-no-placeholder',
+    'rewrite-live-field-placeholder-sequence',
+    'rewrite-live-field-placeholder-literal-collision',
+    'rewrite-live-field-spans-paragraph-index-unresolved',
+    'rewrite-live-field-spans-bridge-read-failed',
+    'rewrite-live-field-spans-run-count-mismatch',
+    'rewrite-live-field-spans-field-unresolved',
+    'rewrite-live-field-spans-nested',
+    'rewrite-live-field-spans-field-count-mismatch',
+    'rewrite-live-field-spans-gap-non-run',
+    'rewrite-live-field-spans-gap-multiple-runs',
+    'rewrite-live-field-spans-gap-no-plain-run',
+    'rewrite-live-field-spans-gap-empty-replacement-unsupported',
+    'rewrite-live-field-spans-run-no-clear-or-addtext',
   ].sort());
 });

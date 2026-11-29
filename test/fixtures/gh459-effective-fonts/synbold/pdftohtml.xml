@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE pdf2xml SYSTEM "pdf2xml.dtd">
+
+<pdf2xml producer="poppler" version="26.01.0">
+<page number="1" position="absolute" top="0" left="0" height="792" width="612">
+	<fontspec id="0" size="11" family="BAAAAA+Carlito" color="#000000"/>
+	<fontspec id="1" size="11" family="CAAAAA+Open Sans" color="#000000"/>
+	<fontspec id="2" size="11" family="DAAAAA+Caladea" color="#000000"/>
+	<fontspec id="3" size="11" family="EAAAAA+Open Sans" color="#000000"/>
+	<fontspec id="4" size="11" family="FAAAAA+OpenSymbol" color="#000000"/>
+	<fontspec id="5" size="11" family="GAAAAA+Liberation Mono" color="#000000"/>
+	<fontspec id="6" size="11" family="HAAAAA+Liberation Mono" color="#000000"/>
+<text top="71" left="72" width="280" height="16" font="0"><b>SB1 the quick brown fox jumps over the lazy dog 0123456789</b></text>
+<text top="86" left="72" width="322" height="16" font="1">SB2 the quick brown fox jumps over the lazy dog 0123456789</text>
+<text top="102" left="72" width="312" height="11" font="2"><b>SB3 the quick brown fox jumps over the lazy dog 0123456789</b></text>
+<text top="115" left="72" width="13" height="16" font="3"><b>SB</b></text>
+<text top="115" left="85" width="6" height="16" font="4">4</text>
+<text top="115" left="96" width="264" height="16" font="3"><b>the quick brown fox jumps over the lazy dog</b></text>
+<text top="115" left="366" width="55" height="16" font="4">0123456789</text>
+<text top="132" left="72" width="13" height="16" font="3"><b>SB</b></text>
+<text top="132" left="85" width="6" height="16" font="4">5</text>
+<text top="132" left="96" width="18" height="16" font="3"><b>the</b></text>
+<text top="132" left="120" width="10" height="16" font="4">❑</text>
+<text top="132" left="130" width="41" height="16" font="3"><b>uick br</b></text>
+<text top="132" left="188" width="54" height="16" font="3"><b>f x jumps</b></text>
+<text top="132" left="248" width="10" height="16" font="4"></text>
+<text top="132" left="262" width="35" height="16" font="3"><b>er the</b></text>
+<text top="132" left="303" width="5" height="16" font="4"></text>
+<text top="132" left="307" width="41" height="16" font="3"><b>azy d g</b></text>
+<text top="132" left="354" width="55" height="16" font="4">0123456789</text>
+<text top="144" left="72" width="383" height="16" font="5"><b>SB6 the quick brown fox jumps over the lazy dog 0123456789</b></text>
+<text top="157" left="72" width="383" height="16" font="6"><i>SB7 the quick brown fox jumps over the lazy dog 0123456789</i></text>
+</page>
+</pdf2xml>

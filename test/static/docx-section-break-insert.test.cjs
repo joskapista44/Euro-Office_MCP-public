@@ -15,6 +15,7 @@
  */
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const vm = require('node:vm');
 
 const { normalizeInventory } = require('../../src/adapters/docx/inventory.cjs');
 const sbi = require('../../src/adapters/docx/families/section-break-insert.cjs');
@@ -60,7 +61,7 @@ test('plan: refuses a wrong-shaped selector and an unmeasured/missing type', () 
   assert.equal(sbi.plan({ intent: 'insert_section_break', selector: {}, type: 'nextPage' }, 0).ok, false);
   assert.equal(sbi.plan({ intent: 'insert_section_break', selector: { afterParagraph: '' }, type: 'nextPage' }, 0).ok, false);
   assert.equal(sbi.plan({ intent: 'insert_section_break', selector: { afterParagraph: ANCHOR, extra: 1 }, type: 'nextPage' }, 0).ok, false);
-  for (const bad of [undefined, '', 'evenPage', 'oddPage', 'nextColumn', 'NEXTPAGE']) {
+  for (const bad of [undefined, '', 'nextColumn', 'EVENPAGE', 'NEXTPAGE']) {
     assert.equal(sbi.plan({ intent: 'insert_section_break', selector: { afterParagraph: ANCHOR }, type: bad }, 0).ok, false, `type=${bad}`);
   }
 });
@@ -72,6 +73,44 @@ test('classify: APPLY when the anchor does not yet close a section boundary (its
   const idx = { [OTHER]: 0, [ANCHOR]: 0, [SIBLING]: 0 };
   const c = sbi.classify(obsOf(noBreak(), [sec()], idx).primary, op);
   assert.equal(c.state, 'APPLY');
+});
+
+test('classify: APPLY, GH #488 U2 -- the anchor is the document\'s own LAST paragraph (final section): the trailing-paragraph technique applies, named in the evidence', () => {
+  const op = sbi.plan({ intent: 'insert_section_break', selector: { afterParagraph: ANCHOR }, type: 'nextPage' }, 0).operation;
+  const idx = { [OTHER]: 0, [ANCHOR]: 0 }; // ANCHOR is the document's own last paragraph -- nothing follows it at all
+  const c = sbi.classify(obsOf(`<p>${OTHER}</p><p>${ANCHOR}</p>`, [sec()], idx).primary, op);
+  assert.equal(c.state, 'APPLY', JSON.stringify(c.evidence));
+  assert.equal(c.evidence.appendsTrailingParagraph, true);
+});
+
+test('classify: SATISFIED (idempotent retry) -- the LAST-paragraph anchor already closes the second-to-last section and the final section carries the requested type', () => {
+  const op = sbi.plan({ intent: 'insert_section_break', selector: { afterParagraph: ANCHOR }, type: 'continuous' }, 0).operation;
+  const idx = { [OTHER]: 0, [ANCHOR]: 0 }; // an appended empty tail would carry no sectionIndex (REAL-SHAPE tests below add it)
+  const c = sbi.classify(obsOf(`<p>${OTHER}</p><p>${ANCHOR}</p>`, [sec(), sec({ type: 'continuous' })], idx).primary, op);
+  assert.equal(c.state, 'SATISFIED', JSON.stringify(c.evidence));
+});
+
+test('classify: FAIL_CLOSED, named -- the LAST-paragraph anchor already closes a boundary, but the final section has a DIFFERENT type (no second append)', () => {
+  const op = sbi.plan({ intent: 'insert_section_break', selector: { afterParagraph: ANCHOR }, type: 'continuous' }, 0).operation;
+  const idx = { [OTHER]: 0, [ANCHOR]: 0 };
+  const c = sbi.classify(obsOf(`<p>${OTHER}</p><p>${ANCHOR}</p>`, [sec(), sec({ type: 'nextPage' })], idx).primary, op);
+  assert.equal(c.state, 'FAIL_CLOSED');
+  assert.equal(c.evidence.reason, 'insert-section-break-anchor-already-closed-with-different-type');
+});
+
+test('classify: FAIL_CLOSED, named -- the LAST-paragraph anchor sits in neither of the last two sections (inconsistent read), never guessed', () => {
+  const op = sbi.plan({ intent: 'insert_section_break', selector: { afterParagraph: ANCHOR }, type: 'nextPage' }, 0).operation;
+  const idx = { [OTHER]: 0, [ANCHOR]: 0 };
+  const c = sbi.classify(obsOf(`<p>${OTHER}</p><p>${ANCHOR}</p>`, [sec(), sec(), sec()], idx).primary, op);
+  assert.equal(c.state, 'FAIL_CLOSED');
+  assert.equal(c.evidence.reason, 'insert-section-break-last-anchor-section-index-inconsistent');
+});
+
+test('classify: APPLY (unchanged) when the anchor is NOT the last block, but no LATER block has a readable sectionIndex -- a separate, pre-existing ambiguity GH #414 does not touch', () => {
+  const op = sbi.plan({ intent: 'insert_section_break', selector: { afterParagraph: ANCHOR }, type: 'nextPage' }, 0).operation;
+  const idx = { [OTHER]: 0, [ANCHOR]: 0 }; // SIBLING exists in the body (noBreak()) but gets NO sectionIndex entry
+  const c = sbi.classify(obsOf(noBreak(), [sec()], idx).primary, op);
+  assert.equal(c.state, 'APPLY', JSON.stringify(c.evidence));
 });
 
 test('classify: FAIL_CLOSED (neither SATISFIED nor APPLY) when the anchor sectionIndex is unreadable', () => {
@@ -230,4 +269,230 @@ test('wholeTaskChecks: one named check, true only when the section right after t
 
 test('producedText: a section break is not a text unit a later step can ref', () => {
   assert.equal(sbi.producedText({}), null);
+});
+
+// ---- GH #488 U2: the LAST-paragraph anchor -- verify + the command string ---------------------------
+
+const LASTHTML = `<p>${OTHER}</p><p>${ANCHOR}</p>`;
+const lastOp = type => sbi.plan({ intent: 'insert_section_break', selector: { afterParagraph: ANCHOR }, type }, 0).operation;
+const IDX_LAST = { [OTHER]: 0, [ANCHOR]: 0 };
+
+test('verifyPrimitive (last anchor): ok -- section count +1, the anchor closes the second-to-last section, the FINAL section carries the requested type (no empty tail block in this synthetic after-state; the REAL-SHAPE tests below add it)', () => {
+  const before = obsOf(LASTHTML, [sec()], IDX_LAST);
+  const after = obsOf(LASTHTML, [sec(), sec({ type: 'continuous' })], IDX_LAST);
+  const v = sbi.verifyPrimitive(lastOp('continuous'), before, after);
+  assert.equal(v.ok, true, JSON.stringify(v.evidence));
+});
+
+test('verifyPrimitive (last anchor) NEG: the final section has the WRONG type -- FAILS', () => {
+  const before = obsOf(LASTHTML, [sec()], IDX_LAST);
+  const after = obsOf(LASTHTML, [sec(), sec({ type: 'nextPage' })], IDX_LAST);
+  assert.equal(sbi.verifyPrimitive(lastOp('continuous'), before, after).ok, false);
+});
+
+test('verifyPrimitive (last anchor) NEG: no new section -- FAILS', () => {
+  const before = obsOf(LASTHTML, [sec()], IDX_LAST);
+  const after = obsOf(LASTHTML, [sec()], IDX_LAST);
+  assert.equal(sbi.verifyPrimitive(lastOp('nextPage'), before, after).ok, false);
+});
+
+test('verifyPrimitive (last anchor) NEG: the new section landed somewhere else (anchor not in the second-to-last section) -- FAILS', () => {
+  const before = obsOf(LASTHTML, [sec()], IDX_LAST);
+  const after = obsOf(LASTHTML, [sec(), sec(), sec()], IDX_LAST);
+  assert.equal(sbi.verifyPrimitive(lastOp('nextPage'), before, after).ok, false);
+});
+
+test('verifyPreservation (last anchor): ok -- body blocks unchanged (this synthetic after-state has no tail block; the REAL-SHAPE tests below carry the empty tail) and exactly one new section appeared', () => {
+  const before = obsOf(LASTHTML, [sec()], IDX_LAST);
+  const after = obsOf(LASTHTML, [sec(), sec({ type: 'continuous' })], IDX_LAST);
+  const v = sbi.verifyPreservation(lastOp('continuous'), before, after);
+  assert.equal(v.ok, true, JSON.stringify(v.evidence));
+});
+
+test('wholeTaskChecks (last anchor): true when the FINAL section carries the requested type; false when it does not', () => {
+  const good = obsOf(LASTHTML, [sec(), sec({ type: 'continuous' })], IDX_LAST);
+  assert.equal(sbi.wholeTaskChecks(lastOp('continuous'), good)[0].ok, true);
+  const bad = obsOf(LASTHTML, [sec(), sec({ type: 'nextPage' })], IDX_LAST);
+  assert.equal(sbi.wholeTaskChecks(lastOp('continuous'), bad)[0].ok, false);
+});
+
+function fakeDoc({ trailing = 0 } = {}) {
+  const log = [];
+  const secs = [{ id: 0 }];
+  const mkPara = text => {
+    const self = { _text: text, _sec: null };
+    self.GetClassType = () => 'paragraph';
+    self.GetText = () => `${self._text}\r\n`;
+    self.GetSection = () => self._sec || secs[0];
+    self.AddText = t => { self._text = t; };
+    return self;
+  };
+  const other = mkPara(OTHER); const anchor = mkPara(ANCHOR);
+  const content = [other, anchor];
+  for (let i = 0; i < trailing; i += 1) content.push(mkPara(''));
+  const setTypes = [];
+  const doc = {
+    GetElementsCount: () => content.length,
+    GetElement: i => (i < 0 || i >= content.length ? null : content[i]),
+    Push: p => { log.push('push'); content.push(p); },
+    AddElement: (i, p) => { log.push('add'); content.splice(i, 0, p); },
+    CreateSection: a => {
+      log.push('createSection');
+      const ns = { id: secs.length, SetType: t => { setTypes.push(t); } };
+      secs.push(ns);
+      const at = content.indexOf(a);
+      for (let j = at + 1; j < content.length; j += 1) content[j]._sec = ns;
+      return ns;
+    },
+  };
+  return { ctx: { Api: { GetDocument: () => doc, CreateParagraph: () => mkPara('') } }, log, setTypes, content };
+}
+const runBody = (ctx, body) => vm.runInNewContext(`(function(){ ${body} })()`, ctx);
+
+test('commandBody: the anchor is the LAST body element -- an EMPTY paragraph is appended FIRST, then CreateSection(anchor), then the type lands on the NEW tail section', () => {
+  const meta = { family: 'section-break-insert', action: 'insert', anchorText: ANCHOR, sectionType: 'continuous' };
+  const body = sbi.commandBody(meta);
+  assert.doesNotThrow(() => new vm.Script(`(function(){ ${body} })`));
+  const f = fakeDoc();
+  runBody(f.ctx, body);
+  assert.deepEqual(f.log.filter(x => x !== 'add'), ['push', 'createSection'].filter(x => f.log.includes(x)));
+  assert.ok(f.log.indexOf('push') >= 0 || f.log.indexOf('add') >= 0, 'the tail was appended');
+  assert.ok(Math.max(f.log.indexOf('push'), f.log.indexOf('add')) < f.log.indexOf('createSection'), 'append BEFORE CreateSection');
+  assert.equal(f.content.length, 3);
+  assert.equal(f.content[2]._text, '', 'the appended paragraph is EMPTY');
+  assert.deepEqual(f.setTypes, ['continuous']);
+});
+
+test('commandBody: the anchor is NOT the last body element (a trailing paragraph already follows) -- nothing is appended', () => {
+  const meta = { family: 'section-break-insert', action: 'insert', anchorText: ANCHOR, sectionType: 'nextPage' };
+  const f = fakeDoc({ trailing: 1 });
+  runBody(f.ctx, sbi.commandBody(meta));
+  assert.deepEqual(f.log, ['createSection']);
+  assert.equal(f.content.length, 3);
+  assert.deepEqual(f.setTypes, ['nextPage']);
+});
+
+// ---- GH #488 U2 review-fix: the REAL after-shape -- the appended EMPTY tail IS an html block (parseBlocks pushes an empty <p>) ----
+// LIVE (prod /10, gh313 ROUND7): the earlier model said the empty tail is invisible to the inventory; it is NOT -- payload.paragraphs
+// skips it (so it has no sectionIndex), but the HTML projection keeps an empty paragraph block. Every state below carries it.
+
+const TAILHTML = `<p>${OTHER}</p><p>${ANCHOR}</p><p></p>`;
+
+test('REAL SHAPE classify: SATISFIED -- the anchor is the last CONTENT block (an empty tail follows), the final section carries the requested type', () => {
+  const op = lastOp('continuous');
+  const c = sbi.classify(obsOf(TAILHTML, [sec(), sec({ type: 'continuous' })], IDX_LAST).primary, op);
+  assert.equal(c.state, 'SATISFIED', JSON.stringify(c.evidence));
+});
+
+test('REAL SHAPE classify: APPLY -- an existing empty tail already follows the last content block, final section: no second append is announced as needed', () => {
+  const c = sbi.classify(obsOf(TAILHTML, [sec()], IDX_LAST).primary, lastOp('nextPage'));
+  assert.equal(c.state, 'APPLY', JSON.stringify(c.evidence));
+});
+
+test('REAL SHAPE verifyPrimitive: ok -- the empty tail block carries no sectionIndex, the sections list decides', () => {
+  const before = obsOf(LASTHTML, [sec()], IDX_LAST);
+  const after = obsOf(TAILHTML, [sec(), sec({ type: 'continuous' })], IDX_LAST);
+  const v = sbi.verifyPrimitive(lastOp('continuous'), before, after);
+  assert.equal(v.ok, true, JSON.stringify(v.evidence));
+});
+
+test('REAL SHAPE verifyPrimitive NEG: the empty tail is there but the final section has the WRONG type -- FAILS', () => {
+  const before = obsOf(LASTHTML, [sec()], IDX_LAST);
+  const after = obsOf(TAILHTML, [sec(), sec({ type: 'nextPage' })], IDX_LAST);
+  assert.equal(sbi.verifyPrimitive(lastOp('continuous'), before, after).ok, false);
+});
+
+test('REAL SHAPE verifyPreservation: ok -- the appended EMPTY tail block is the ONE named difference for a last-content-block anchor', () => {
+  const before = obsOf(LASTHTML, [sec()], IDX_LAST);
+  const after = obsOf(TAILHTML, [sec(), sec({ type: 'continuous' })], IDX_LAST);
+  const v = sbi.verifyPreservation(lastOp('continuous'), before, after);
+  assert.equal(v.ok, true, JSON.stringify(v.evidence));
+});
+
+test('REAL SHAPE verifyPreservation NEG: an extra NON-empty block after the anchor is still a body change -- FAILS', () => {
+  const before = obsOf(LASTHTML, [sec()], IDX_LAST);
+  const after = obsOf(`${LASTHTML}<p>stray text</p>`, [sec(), sec({ type: 'continuous' })], { ...IDX_LAST, 'stray text': 1 });
+  assert.equal(sbi.verifyPreservation(lastOp('continuous'), before, after).ok, false);
+});
+
+test('REAL SHAPE verifyPreservation NEG: for a NON-last anchor an appended empty block at the END is NOT tolerated (the allowance is only for the last-content-block shape)', () => {
+  const op = sbi.plan({ intent: 'insert_section_break', selector: { afterParagraph: ANCHOR }, type: 'nextPage' }, 0).operation;
+  const before = obsOf(noBreak(), [sec()], { [OTHER]: 0, [ANCHOR]: 0, [SIBLING]: 0 });
+  const after = obsOf(`${noBreak()}<p></p>`, [sec(), sec()], { [OTHER]: 0, [ANCHOR]: 0, [SIBLING]: 1 });
+  assert.equal(sbi.verifyPreservation(op, before, after).ok, false);
+});
+
+test('REAL SHAPE wholeTaskChecks: true with the empty tail block present; false when the final section type is wrong', () => {
+  const good = obsOf(TAILHTML, [sec(), sec({ type: 'continuous' })], IDX_LAST);
+  assert.equal(sbi.wholeTaskChecks(lastOp('continuous'), good)[0].ok, true);
+  const bad = obsOf(TAILHTML, [sec(), sec({ type: 'nextPage' })], IDX_LAST);
+  assert.equal(sbi.wholeTaskChecks(lastOp('continuous'), bad)[0].ok, false);
+});
+
+// ---- GH #488 U2 v3: the HTML projection serialises the document's LAST paragraph's border style with different keys (LIVE, prod /10, the L3 diagnostic) ----
+// BEFORE (the anchor is the last paragraph) vs AFTER (it no longer is): border-left|top|right|bottom:none  <->  mso-border-left|top|right|bottom-alt:none. A SERIALISATION artefact,
+// not a formatting change -- the L3 body comparison must not call it a body change, for the anchor of a last-content-block insert ONLY; a real border change must still fail.
+const LAST_STYLE = 'margin-top:0pt;margin-bottom:10pt;border:none;border-left:none;border-top:none;border-right:none;border-bottom:none;mso-border-between:none';
+const ALT_STYLE = 'margin-top:0pt;margin-bottom:10pt;border:none;mso-border-left-alt:none;mso-border-top-alt:none;mso-border-right-alt:none;mso-border-bottom-alt:none;mso-border-between:none';
+const styled = (style, text) => `<p style="${style}">${text}</p>`;
+const beforeLive = () => obsOf2(`${styled(ALT_STYLE, OTHER)}${styled(LAST_STYLE, ANCHOR)}`, [sec()], IDX_LAST);
+const afterLive = (anchorStyle = ALT_STYLE, type = 'continuous') => obsOf2(`${styled(ALT_STYLE, OTHER)}${styled(anchorStyle, ANCHOR)}${styled(LAST_STYLE, '')}`, [sec(), sec({ type })], IDX_LAST);
+function obsOf2(html, sections, idx) { return obsOf(html, sections, idx); }
+
+test('LIVE STRINGS L3: the anchor\'s last-paragraph border serialisation moving to the mso-border-*-alt form is NOT a body change (the REAL before / after strings)', () => {
+  const v = sbi.verifyPreservation(lastOp('continuous'), beforeLive(), afterLive());
+  assert.equal(v.ok, true, JSON.stringify(v.evidence));
+});
+
+test('LIVE STRINGS L3 NEG: a REAL border change on the anchor (single instead of none) still FAILS', () => {
+  const real = 'margin-top:0pt;margin-bottom:10pt;border:none;mso-border-left-alt:single;mso-border-top-alt:none;mso-border-right-alt:none;mso-border-bottom-alt:none;mso-border-between:none';
+  assert.equal(sbi.verifyPreservation(lastOp('continuous'), beforeLive(), afterLive(real)).ok, false);
+});
+
+test('LIVE STRINGS L3 NEG: a non-border style change on the anchor still FAILS (only the border-none serialisation is equated)', () => {
+  const other = ALT_STYLE.replace('margin-bottom:10pt', 'margin-bottom:20pt');
+  assert.equal(sbi.verifyPreservation(lastOp('continuous'), beforeLive(), afterLive(other)).ok, false);
+});
+
+test('LIVE STRINGS L3 NEG: a DIFFERENT (non-anchor) block whose style differs the same way still FAILS -- the allowance is for the anchor only', () => {
+  const before = obsOf2(`${styled(LAST_STYLE, OTHER)}${styled(LAST_STYLE, ANCHOR)}`, [sec()], IDX_LAST);
+  assert.equal(sbi.verifyPreservation(lastOp('continuous'), before, afterLive()).ok, false);
+});
+
+test('LIVE STRINGS L3 NEG: for a NON-last anchor the border-serialisation difference is NOT equated (the allowance is only for the last-content-block shape)', () => {
+  const op = sbi.plan({ intent: 'insert_section_break', selector: { afterParagraph: ANCHOR }, type: 'nextPage' }, 0).operation;
+  const before = obsOf2(`${styled(LAST_STYLE, ANCHOR)}${styled(ALT_STYLE, SIBLING)}`, [sec()], { [ANCHOR]: 0, [SIBLING]: 0 });
+  const after = obsOf2(`${styled(ALT_STYLE, ANCHOR)}${styled(ALT_STYLE, SIBLING)}`, [sec(), sec()], { [ANCHOR]: 0, [SIBLING]: 1 });
+  assert.equal(sbi.verifyPreservation(op, before, after).ok, false);
+});
+
+test('LIVE STRINGS L3 NEG: a REAL border present BEFORE (last-paragraph serialisation, solid) and gone AFTER (none) still FAILS -- only `none` is equated', () => {
+  const realBefore = LAST_STYLE.replace('border-left:none', 'border-left:solid');
+  const before = obsOf2(`${styled(ALT_STYLE, OTHER)}${styled(realBefore, ANCHOR)}`, [sec()], IDX_LAST);
+  assert.equal(sbi.verifyPreservation(lastOp('continuous'), before, afterLive()).ok, false);
+});
+
+// ---- GH #455 U2: evenPage / oddPage (LIVE-measured by the u455u1 probe: CreateSection + SetType on the NEW section stores the type) ----
+
+test('GH #455 U2: plan accepts evenPage and oddPage, still refuses the unmeasured ones (nextColumn)', () => {
+  for (const t of ['evenPage', 'oddPage']) {
+    const p = sbi.plan({ intent: 'insert_section_break', selector: { afterParagraph: ANCHOR }, type: t }, 0);
+    assert.equal(p.ok, true, p.detail);
+    assert.equal(p.operation.sectionType, t);
+  }
+  assert.equal(sbi.plan({ intent: 'insert_section_break', selector: { afterParagraph: ANCHOR }, type: 'nextColumn' }, 0).ok, false);
+  assert.deepEqual([...sbi.TYPES], ['nextPage', 'continuous', 'evenPage', 'oddPage']);
+});
+
+test('GH #455 U2: the published input schema enum matches the family TYPES exactly', () => {
+  const { DOCX_STEP_SCHEMAS_ALL } = require('../../src/server/docx-write-tools.cjs');
+  assert.deepEqual([...DOCX_STEP_SCHEMAS_ALL.insert_section_break.properties.type.enum], [...sbi.TYPES]);
+});
+
+test('GH #455 U2: classify/verify treat evenPage like any other type (SATISFIED when the next section already carries it, FAIL_CLOSED on a different one)', () => {
+  const op = sbi.plan({ intent: 'insert_section_break', selector: { afterParagraph: ANCHOR }, type: 'evenPage' }, 0).operation;
+  const idx = { [OTHER]: 0, [ANCHOR]: 0, [SIBLING]: 1 };
+  const html = `<p>${OTHER}</p><p>${ANCHOR}</p><p>${SIBLING}</p>`;
+  assert.equal(sbi.classify(obsOf(html, [sec(), sec({ type: 'evenPage' })], idx).primary, op).state, 'SATISFIED');
+  assert.equal(sbi.classify(obsOf(html, [sec(), sec({ type: 'oddPage' })], idx).primary, op).state, 'FAIL_CLOSED');
 });

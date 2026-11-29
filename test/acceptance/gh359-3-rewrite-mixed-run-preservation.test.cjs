@@ -54,7 +54,7 @@ function multirun3Doc() {
   return [{ text: OLD, runs: [{ text: 'RW8Mix_', props: run1 }, { text: 'A', props: run2 }, { text: 'B', props: run3 }], props: topProps }];
 }
 
-/** 85b2b2b9 (GH #359 kovetes), MERT (7d827dcf #ref, prod DS cell /26): a VEGYES BETUMERET eset --
+/** 85b2b2b9 (GH #359 kovetes), MERT (ref #ref, prod DS cell /26): a VEGYES BETUMERET eset --
  * a run-format fontSize PONTBAN jon, a blokk-props (target.props) FELPONTBAN ugyanarra az ertekre --
  * a fallback elotti verzio a KONVERTALATLAN run-format erteket irta az expected-be, es a tarolt/after
  * target.props a FELPONTOS nyers erteket hordozza, tehat egy VALODI egyezes is hamis L3 FAIL-t adott.
@@ -138,7 +138,7 @@ test('GH #359 (3/3) regression: a single-run paragraph (no mixing possible) is u
   assert.deepEqual(l3.evidence.evidence.expected, PLAIN);
 });
 
-test('GH #359 kovetes (85b2b2b9) MULTIRUN_SIZE: a vegyes betumeret run-format(pt)/blokk-props(felpont) '
+test('GH #359 kovetes (ref) MULTIRUN_SIZE: a vegyes betumeret run-format(pt)/blokk-props(felpont) '
   + 'egysegatvaltasa a fallback-ben -- a fix elott egy VALODI egyezes is hamis FAIL lett volna', async () => {
   const paragraphs = multirunSizeDoc();
   const { result } = await run(createStore(paragraphs), rewriteTask(selectorFrom(paragraphs)), { fault: 'rewrite-collapses-to-first-run' });
@@ -153,7 +153,7 @@ test('GH #359 kovetes (85b2b2b9) MULTIRUN_SIZE: a vegyes betumeret run-format(pt
   assert.equal(l3.evidence.evidence.after.fontSize, 22);
 });
 
-test('GH #359 kovetes (85b2b2b9) NEG. KONTROLL: ha az engine a MASODIK run meretet adja, L3 FAIL marad '
+test('GH #359 kovetes (ref) NEG. KONTROLL: ha az engine a MASODIK run meretet adja, L3 FAIL marad '
   + '-- a javitas nem fogad el akarmilyen erteket, csak a (konvertalt) ELSO run meretet', async () => {
   const paragraphs = multirunSizeDoc();
   const { result } = await run(createStore(paragraphs), rewriteTask(selectorFrom(paragraphs)), { fault: 'rewrite-collapses-to-second-run' });

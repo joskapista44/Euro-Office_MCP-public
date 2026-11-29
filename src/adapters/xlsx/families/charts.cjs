@@ -194,7 +194,7 @@ const LINE_STYLE_SMOOTH_CHART_TYPES = Object.freeze(['lineNormal']);
  * X-O08's measured sizes) is never exact-compared, while every OTHER drawing's full identity
  * (size included) stays exactly compared, unchanged.
  *
- * X-O04/1+2 chart STYLE (1bafc2ca, a LIVE measurement round): `set_chart_style { sheet, name,
+ * X-O04/1+2 chart STYLE (a LIVE measurement round): `set_chart_style { sheet, name,
  * target, fill, outline, seriesIndex, dataPointIndex }` -- WRITE-ONLY, by design: `ApiChart` has
  * NO public getter for any of these fields (confirmed, X-O04/1's exhaustive Get-/Set-prefixed
  * enumeration of the full prototype chain). Six targets, each with a measured-working fill+outline setter
@@ -261,7 +261,7 @@ const LINE_STYLE_SMOOTH_CHART_TYPES = Object.freeze(['lineNormal']);
  * at all) -- a retry re-dispatches the SAME idempotent setter call every time, and the RECEIPT must
  * not claim the field verified: `wholeTaskChecks` names every written field in `notProven` (e.g.
  * `chart-style-plotarea-fill`), threaded into `operations[i].semanticsNotProven` by
- * `write-tools.cjs`'s `mapExecutionResult` (16fd90b9's own mechanism, reused unchanged here -- NOT
+ * `write-tools.cjs`'s `mapExecutionResult` (the earlier insert_shape mechanism, reused unchanged here -- NOT
  * re-derived, NOT a second notProven axis).
  *
  * *** SUPERSEDED for `dataPoint`, GH #346 AUTO-REPAIR Egyseg 3 (design docs/
@@ -1073,7 +1073,7 @@ function styleBridgeMatches(op, now) {
   return true;
 }
 
-/** X-O04/1+2 (1bafc2ca): the six ORIGINAL targets are WRITE-ONLY, by design -- no getter exists
+/** X-O04/1+2: the six ORIGINAL targets are WRITE-ONLY, by design -- no getter exists
  * for any of those style fields, so this NEVER returns SATISFIED for them (unlike every other
  * postCreate classifier above, which reads-and-compares first). `seriesIndex` IS bounds-checked
  * here, against `GetAllSeries()`'s own count -- an EXISTING, already-read field
@@ -1458,7 +1458,7 @@ const PRIMITIVE = {
     const kept = before === null || old.length !== 1 || same(fingerprint(hits[0] || {}), fingerprint(old[0]));
     return hits.length === 1 && hits[0].legend === op.legend && kept;
   },
-  // X-O04/1+2 (1bafc2ca): the six ORIGINAL targets are WRITE-ONLY -- identity is the ONLY thing this
+  // X-O04/1+2: the six ORIGINAL targets are WRITE-ONLY -- identity is the ONLY thing this
   // can confirm (the style field itself has no getter). Everything ELSE this family already reads
   // (type/title/series/axis titles/labels via fingerprint(), PLUS legend -- the one field
   // fingerprint() excludes) must stay exactly as before; the setter's own return value was already
@@ -1566,7 +1566,7 @@ function verifyPreservation(op, before, after) {
   return { ok: rest.ok && chartsKept && draw.length === 0, evidence: { ...rest.evidence, otherChartsAndPivotsKept: chartsKept, drawingsKept: draw.length === 0, drawingDiffs: draw } };
 }
 
-// X-O04/1+2 (1bafc2ca): the written style field(s), named the SAME way 16fd90b9's
+// X-O04/1+2: the written style field(s), named the SAME way the earlier insert_shape
 // COLOUR_NOT_PROVEN already does for drawings-insert.cjs -- 'chart-style-<target-lowercase>-fill'
 // / '-outline', capability-specific, never folded into `ok`.
 function styleNotProven(op) {

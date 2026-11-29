@@ -31,6 +31,7 @@ const MAX_DATA_ROWS = 50;
 const FIELDS = ['intent', 'id', 'name', 'sheet', 'range', 'rows', 'columns', 'sum', 'pivotSheet', 'at'];
 
 const oneLine = x => typeof x === 'string' && x !== '' && !/[\r\n]/.test(x);
+const without = (o, keys) => Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k)));
 
 /** The plan's measured-shape checks, in order: [refused?, why]. */
 const PLAN_CHECKS = Object.freeze([
@@ -217,7 +218,11 @@ function verifyPreservation(op, before, after) {
   if (m.why) return { ok: false, evidence: { reason: m.why } };
   const rest = cells.verifyPreservation({ ...op, selector: { ...op.selector, sheet: op.pivotSheet }, cells: cellsOf(m.extent).map(a => ({ a })) }, before, after);
   if (!rest.ok && rest.evidence && rest.evidence.reason) return rest;
-  const others = p => JSON.stringify(Object.fromEntries(Object.entries(p.objects || {}).map(([s, o]) => [s, o && Array.isArray(o.pivots) ? { ...o, pivots: o.pivots.filter(x => x.name !== op.name) } : o])));
+  // GH #514 (KNOWN-7): `pivotDetails` (GH #302 G2, added only when every pivot on the sheet has a read `axes`
+  // -- the measured legacy shape's case) carries op.name's own row too, and a spread `...o` let it through
+  // unfiltered: the new pivot's detail row exists in `after` and not in `before`, so the comparison always
+  // disagreed on the one shape whose axes read cleanly. Mirror pivots-v2.cjs's own `others()`.
+  const others = p => JSON.stringify(Object.fromEntries(Object.entries(p.objects || {}).map(([s, o]) => [s, o && typeof o === 'object' ? { charts: o.charts, names: o.names, pivots: Array.isArray(o.pivotDetails) ? o.pivotDetails.filter(x => x.name !== op.name).map(x => without(x, ['source', 'dataRef'])) : (Array.isArray(o.pivots) ? o.pivots.filter(x => x.name !== op.name) : o.pivots) } : o])));
   const kept = others(before.primary) === others(after.primary);
   return { ok: rest.ok && kept, evidence: { ...rest.evidence, otherObjectsKept: kept } };
 }

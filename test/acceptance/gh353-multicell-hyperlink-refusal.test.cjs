@@ -22,30 +22,28 @@ const setStep = (extra = {}) => ({ intent: 'set_hyperlink', id: 's0', sheet: 'Sh
 const removeStep = (extra = {}) => ({ intent: 'remove_hyperlink', id: 's0', sheet: 'Sheet1', cell: 'B2', ...extra });
 const RANGES = ['A1:B2', 'B2:B9', 'A1:A1'];
 
-test('GH #353: the PRODUCT surface (validateWriteRequest) refuses a range for both intents with the NAMED code, not the anonymous schema-pattern error', () => {
+// GH #509: set_hyperlink on a range is PLANNED per cell (test/acceptance/gh509-range-hyperlink.test.cjs); remove_hyperlink on a range stays refused.
+test('GH #353: the PRODUCT surface (validateWriteRequest) refuses a remove_hyperlink range with the NAMED code, not the anonymous schema-pattern error', () => {
   for (const cell of RANGES) {
-    for (const step of [setStep({ cell }), removeStep({ cell })]) {
-      const v = W.validateWriteRequest(req([step]));
-      assert.equal(v.ok, false, `${step.intent} ${cell}`);
-      const text = `${v.reason || ''} ${v.detail || ''}`;
-      assert.ok(text.includes(CODE), `${step.intent} ${cell}: expected ${CODE}, got: ${text}`);
-    }
+    const v = W.validateWriteRequest(req([removeStep({ cell })]));
+    assert.equal(v.ok, false, `remove_hyperlink ${cell}`);
+    const text = `${v.reason || ''} ${v.detail || ''}`;
+    assert.ok(text.includes(CODE), `remove_hyperlink ${cell}: expected ${CODE}, got: ${text}`);
   }
   assert.equal(W.validateWriteRequest(req([setStep()])).ok, true, 'a single cell still validates');
   assert.equal(W.validateWriteRequest(req([removeStep()])).ok, true);
 });
 
-test('GH #353: set_hyperlink / remove_hyperlink on a multi-cell range -> NAMED family refusal (code + the measured reason), nothing planned', () => {
+test('GH #353: remove_hyperlink on a multi-cell range -> NAMED family refusal (code + the measured reason), nothing planned', () => {
   for (const cell of RANGES) {
-    for (const step of [setStep({ cell }), removeStep({ cell })]) {
-      const p = fam.plan(step, 0);
-      assert.equal(p.ok, false, `${step.intent} ${cell}`);
-      assert.ok(p.detail.includes(CODE), `${step.intent} ${cell}: the refusal must carry ${CODE}, got: ${p.detail}`);
-      assert.ok(/silent no-op/i.test(p.detail), `${step.intent} ${cell}: the refusal states the measured reason, got: ${p.detail}`);
-      const t = planOperations({ id: 'gh353', steps: [step] });
-      assert.equal(t.ok, false);
-      assert.ok(t.detail.includes(CODE), t.detail);
-    }
+    const step = removeStep({ cell });
+    const p = fam.plan(step, 0);
+    assert.equal(p.ok, false, `${step.intent} ${cell}`);
+    assert.ok(p.detail.includes(CODE), `${step.intent} ${cell}: the refusal must carry ${CODE}, got: ${p.detail}`);
+    assert.ok(/silent no-op/i.test(p.detail), `${step.intent} ${cell}: the refusal states the measured reason, got: ${p.detail}`);
+    const t = planOperations({ id: 'gh353', steps: [step] });
+    assert.equal(t.ok, false);
+    assert.ok(t.detail.includes(CODE), t.detail);
   }
 });
 

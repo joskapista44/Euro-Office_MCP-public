@@ -139,32 +139,147 @@ test('driver second line: dispatch refuses a command naming an internal dependen
   }
 });
 
-test('driver gate: the gate key is the Word manifest runtime id (the URL cache key is diagnostic only); B18 = B21 = S4 = L7 = the single accepted 9.3.5.0/5 identity (DS9346 + the GH #292 S4 D-state: every older word revision is retired)', () => {
+test('driver gate: the gate key is the Word manifest runtime id (the URL cache key is diagnostic only); B18 = B21 = S4 = L7 = [9.3.5.0/5, 9.3.5.0/6, 9.3.5.0/7, 9.3.5.0/8] (DS9346 + the GH #292 S4 D-state: every older word revision is retired; GH #378 U2b-2 review fix #ref point 2: /6 widened onto all four; GH #428 B6: /7 widened onto the same four; GH #470: /8 widened onto the same six, all byte-identity warrants)', () => {
   assert.equal(cacheKeyOf('https://eurooffice.example.org/9.3.4-94bc577ecccd9583be1b130bd5a6b407/web-apps/apps/documenteditor/main/index.html?x=1'), '9.3.4-94bc577ecccd9583be1b130bd5a6b407');
   assert.equal(VERIFIED, '9.3.5|euro-office-bridge-word-v1/9.3.5.0/5');
   // DS9346 (owner D5=B, docs/DS9346-RUNTIME-RETIREMENT.md): the historical word /2 /3 9.3.4.60 chain is retired.
   // GH #292 S4 D-state (owner GO 2026-10-24): word /3 and /4 are retired too (with their DS rollback points) -- /5 (= /4 + the
   // GH #293 L7 list members READ / list detach WRITE; every /3 and /4 handler byte-identical, the handler-identity tests) is
   // the single accepted Word runtime, and every Bridge gate list collapses to it.
+  // GH #378 U2b-2 review fix (point 2): /6 = /5 + docx.hyperlink.remove.write/v1, every /5 handler
+  // (including B18/B21/S4/L7's own) proven byte-identical (test/static/docx-gh378-hyperlink-remove-bridge-
+  // handler.test.cjs + docx-gh378-bridge-runtime-widen.test.cjs) -- without widening these four, a /5 -> /6 live
+  // apply would FAIL_CLOSED all four capabilities (the same outage class the XLSX /18 and /21 widenings avoid).
+  const WORD6 = '9.3.5|euro-office-bridge-word-v1/9.3.5.0/6';
+  // GH #428 B6 (compatibility-only release): /7 = /6 + docx.document.protection.read/v1 (its own
+  // product wiring lands in B7), every /6 handler (including these four's own) proven byte-identical
+  // (docx-gh428-protection-bridge-handler.test.cjs + docx-gh428-bridge-runtime-widen.test.cjs) --
+  // widened onto all four on the SAME warrant the /5 -> /6 step used.
+  const WORD7 = '9.3.5|euro-office-bridge-word-v1/9.3.5.0/7';
   const OLD3 = '9.3.5|euro-office-bridge-word-v1/9.3.5.0/3';
   const OLD4 = '9.3.5|euro-office-bridge-word-v1/9.3.5.0/4';
-  assert.deepEqual([...driverModule.B18_BRIDGE_WRITE_RUNTIMES], [VERIFIED]);
+  // GH #470 (card comment #ref, LIVE finding on the the production host rev8-candidate): /8 widens onto these
+  // same six pre-existing lists too, not just the general accepted list -- build-rev8.py's own
+  // additive-substitution construction proves every earlier handler stays byte-identical, the
+  // SAME warrant GH #378's /6 and GH #428's /7 widenings used (docx-gh470-runtime8-capability-
+  // widening.test.cjs). Without this, every one of these capabilities looked unproven on /8.
+  const WORD8 = '9.3.5|euro-office-bridge-word-v1/9.3.5.0/8';
+  // GH #486 U2a: /9 widens onto these same six pre-existing lists too --
+  // build-rev9.py's own additive-substitution construction (a difflib opcode diff against the rev8
+  // input confirms it) proves every handler OTHER than hyperlink-remove's own is byte-identical,
+  // the SAME warrant GH #470's /8 widening used.
+  const WORD9 = '9.3.5|euro-office-bridge-word-v1/9.3.5.0/9';
+  // GH #485 U3 Unit C (owner GO for development): /10 widens onto these same six pre-existing
+  // lists too -- build-rev10.py's own additive-substitution construction proves every earlier
+  // handler stays byte-identical, the SAME warrant GH #470's /8 and GH #486 U2a's /9 widenings used.
+  const WORD10 = '9.3.5|euro-office-bridge-word-v1/9.3.5.0/10';
+  // GH #488: /11 widens onto these same six pre-existing lists too -- build-rev11.py's own
+  // additive-substitution construction (FOUR new capabilities, every earlier handler byte-
+  // identical against a SHA-pinned /10 input) proves the SAME warrant GH #470's /8, GH #486
+  // U2a's /9 and GH #485 U3's /10 widenings used.
+  const WORD11 = '9.3.5|euro-office-bridge-word-v1/9.3.5.0/11';
+  // GH #443 U2: /12 widens the SAME six pre-existing lists onto an eighth entry (build-rev12.py
+  // adds exactly ONE new capability, docx.shape.lineEnds.write/v1, every earlier handler byte-
+  // identical against a SHA-pinned /11 input), the SAME warrant every prior widening used.
+  const WORD12 = '9.3.5|euro-office-bridge-word-v1/9.3.5.0/12';
+  // GH #453 "B": /13 widens the SAME six pre-existing lists onto a NINTH entry (build-rev13.py
+  // adds exactly ONE new capability, docx.chart.lineChart.showMarker.write/v1, every earlier
+  // handler byte-identical against a SHA-pinned /12 input), the SAME warrant every prior
+  // widening used. NOT YET LIVE on a real DS -- the entry exists so the gate is ready the moment
+  // the the production host round confirms it.
+  const WORD13 = '9.3.5|euro-office-bridge-word-v1/9.3.5.0/13';
+  // GH #424 WRITE: /14 widens the SAME six pre-existing lists onto a TENTH entry (build-rev14.py
+  // adds exactly ONE new capability, docx.section.pageNumbering.write/v1, every earlier handler
+  // byte-identical against a SHA-pinned /13 input), the SAME warrant every prior widening used.
+  // NOT YET LIVE on a real DS -- the entry exists so the gate is ready the moment the the production host round
+  // confirms it.
+  const WORD14 = '9.3.5|euro-office-bridge-word-v1/9.3.5.0/14';
+  const WORD15 = '9.3.5|euro-office-bridge-word-v1/9.3.5.0/15';
+  const WORD16 = '9.3.5|euro-office-bridge-word-v1/9.3.5.0/16';
+  // GH #441 U-AF2: /17 widens the SAME pre-existing lists onto a further entry (build-rev17.py
+  // adds exactly ONE new capability, docx.shape.textbox.autofit.write/v1, every earlier handler
+  // byte-identical against a SHA-pinned /16 input), the SAME warrant every prior widening used.
+  const WORD17 = '9.3.5|euro-office-bridge-word-v1/9.3.5.0/17';
+  const WORD18 = '9.3.5|euro-office-bridge-word-v1/9.3.5.0/18';
+  // GH #453 D U2: /18 widens the SAME pre-existing lists onto a further entry (build-rev18.py adds
+  // docx.chart.data.write/v1, every earlier handler byte-identical), the SAME warrant used above.
+  // GH #507 U19: /19 widens the SAME pre-existing lists onto a further entry (build-rev19.py adds
+  // docx.style.nextLink.clear/v1 and fixes two unrelated numbering handlers -- GH #508 -- every
+  // OTHER handler byte-identical by its own additive-substitution construction).
+  const WORD19 = '9.3.5|euro-office-bridge-word-v1/9.3.5.0/19';
+  assert.deepEqual([...driverModule.B18_BRIDGE_WRITE_RUNTIMES], [VERIFIED, WORD6, WORD7, WORD8, WORD9, WORD10, WORD11, WORD12, WORD13, WORD14, WORD15, WORD16, WORD17, WORD18, WORD19]);
   assert.ok(Object.isFrozen(driverModule.B18_BRIDGE_WRITE_RUNTIMES));
-  assert.deepEqual([...DOCX_RUNTIME_IDS], [VERIFIED]);
+  assert.deepEqual([...DOCX_RUNTIME_IDS], [VERIFIED, WORD6, WORD7, WORD8, WORD9, WORD10, WORD11, WORD12, WORD13, WORD14, WORD15, WORD16, WORD17, WORD18, WORD19]);
   assert.equal(driverModule.internalGateOf(VERIFIED_V1).numberingRemoveBridge, false, 'retired word /1: no longer accepted at all');
   assert.equal(driverModule.internalGateOf(VERIFIED_V2).numberingRemoveBridge, false, 'retired word /2');
   assert.equal(driverModule.internalGateOf(VERIFIED_V3).numberingRemoveBridge, false, 'retired word /3');
   const ok = driverModule.internalGateOf(VERIFIED);
-  assert.deepEqual(Object.keys(ok).sort(), ['listScopeBridge', 'numberingRemoveBridge', 'runtime', 'sectionVariant', 'styleNextLinkBridge']);
-  assert.deepEqual([ok.numberingRemoveBridge, ok.sectionVariant, ok.styleNextLinkBridge, ok.listScopeBridge], [true, true, true, true], 'word /5 carries every Bridge capability');
+  // GH #378 U2b-2: hyperlinkRemoveBridge joins the gate's own key set; word /5 does NOT carry it (its own
+  // capability-specific list, DOCX_GH378_BRIDGE_WRITE_RUNTIME_IDS, is /6-only -- the brand-new capability
+  // itself did NOT widen, only the four PRE-EXISTING ones did).
+  // GH #428 B3: documentProtectionBridge joins the gate's own key set too; word /5 and /6 do NOT carry it
+  // (its own capability-specific list, DOCX_GH428_PROTECTION_BRIDGE_READ_RUNTIME_IDS, is /7-only -- the
+  // brand-new capability itself did not widen onto the earlier revisions either).
+  // GH #470: revisionAcceptBridge joins the gate's own key set too; its own capability-specific
+  // list (DOCX_GH470_BRIDGE_WRITE_RUNTIME_IDS) is /8-ONLY -- the brand-new capability itself did
+  // not widen onto the earlier revisions, the SAME "new capability's own list stays narrower"
+  // rule DOCX_GH378_BRIDGE_WRITE_RUNTIME_IDS and DOCX_GH428_PROTECTION_BRIDGE_READ_RUNTIME_IDS use.
+  // GH #485 U3 Unit C: groupChildImageResizeBridge joins the gate's own key set too; its own
+  // capability-specific list (DOCX_GH485_U3_GROUP_CHILD_IMAGE_WRITE_RUNTIME_IDS) is /10-ONLY --
+  // the brand-new capability itself did not widen onto the earlier revisions, the SAME "new
+  // capability's own list stays narrower" rule DOCX_GH470_BRIDGE_WRITE_RUNTIME_IDS uses.
+  // GH #485 U3 Unit C follow-up: groupChildImageReplaceBridge joins the gate's own key set the
+  // SAME way, on its own /10-ONLY list (DOCX_GH485_U3_GROUP_CHILD_IMAGE_REPLACE_RUNTIME_IDS).
+  // GH #481 U2/U2b (U2c, confirmed on the the production host rev10c LIVE round, #ref): notesNumberingWriteBridge
+  // AND its companion notesNumberingReadBridge join the gate's own key set too, each on its own
+  // /10-ONLY list (DOCX_GH481_U2_NOTES_NUMBERING_WRITE_RUNTIME_IDS /
+  // DOCX_GH481_U2B_NOTES_NUMBERING_READ_RUNTIME_IDS), the SAME pattern as the GH #479 U11.2c pair.
+  // GH #450 U2 (a)/(b): tableExactHeightWriteBridge AND tableGridSyncBridge join the gate's own key set too, each on its own /11-ONLY list. GH #453 U2: chartSeriesMarkerSymbolSizeWriteBridge, the SAME way.
+  // GH #443 U2: lineEndsWriteBridge joins the gate's own key set too, on its own /12-ONLY list (DOCX_GH443_U2_LINE_ENDS_WRITE_RUNTIME_IDS), the SAME way.
+  assert.deepEqual(Object.keys(ok).sort(), ['chartAxisScaleWriteBridge', 'chartBarGapWriteBridge', 'chartDataWriteBridge', 'chartSeriesMarkerSymbolSizeWriteBridge', 'documentProtectionBridge', 'fieldSpansReadBridge', 'groupChildImageReplaceBridge', 'groupChildImageResizeBridge', 'hyperlinkAddTrackedBridge', 'hyperlinkRemoveBridge', 'hyperlinkRemoveFieldBridge', 'hyperlinkRemoveNoteSafeBridge', 'hyperlinkRemoveTrackedBridge', 'imageAltTitleWriteBridge', 'lineChartShowMarkerWriteBridge', 'lineEndsWriteBridge', 'listScopeBridge', 'notesNumberingReadBridge', 'notesNumberingWriteBridge', 'numberingRemoveBridge', 'pageNumberingWriteBridge', 'revisionAcceptBridge', 'runtime', 'sectionColumnsClearStaleWriteBridge', 'sectionVariant', 'styleNextLinkBridge', 'styleNextLinkClearBridge', 'tableExactHeightWriteBridge', 'tableGridSyncBridge', 'tableRowCantSplitWriteBridge', 'textboxAutofitWriteBridge']);
+  assert.equal(ok.revisionAcceptBridge, false, 'word /5 does not carry the GH #470 capability -- that is /8 only');
+  assert.deepEqual([ok.numberingRemoveBridge, ok.sectionVariant, ok.styleNextLinkBridge, ok.listScopeBridge], [true, true, true, true], 'word /5 carries every /5-era Bridge capability');
+  assert.equal(ok.hyperlinkRemoveBridge, false, 'word /5 does not carry the GH #378 U2b-2 capability -- that is /6 only');
+  assert.equal(ok.documentProtectionBridge, false, 'word /5 does not carry the GH #428 capability -- that is /7 only');
+  const ok6 = driverModule.internalGateOf(driverModule.GH378_BRIDGE_RUNTIMES[0]);
+  assert.deepEqual([ok6.numberingRemoveBridge, ok6.sectionVariant, ok6.styleNextLinkBridge, ok6.listScopeBridge, ok6.hyperlinkRemoveBridge], [true, true, true, true, true], 'word /6 carries every /5-era capability too, plus its own');
+  assert.equal(ok6.documentProtectionBridge, false, 'word /6 does not carry the GH #428 capability -- that is /7 only');
+  const ok7 = driverModule.internalGateOf(driverModule.DOCUMENT_PROTECTION_BRIDGE_RUNTIMES[0]);
+  assert.deepEqual([ok7.numberingRemoveBridge, ok7.sectionVariant, ok7.styleNextLinkBridge, ok7.listScopeBridge, ok7.hyperlinkRemoveBridge, ok7.documentProtectionBridge], [true, true, true, true, true, true], 'word /7 carries every /6-era capability too, plus its own');
+  assert.equal(ok7.revisionAcceptBridge, false, 'word /7 does not carry the GH #470 capability -- that is /8 only');
+  // GH #470: word /8 carries every /7-era capability too (the six pre-existing lists widened),
+  // plus its own new one.
+  const ok8 = driverModule.internalGateOf(WORD8);
+  assert.deepEqual([ok8.numberingRemoveBridge, ok8.sectionVariant, ok8.styleNextLinkBridge, ok8.listScopeBridge, ok8.hyperlinkRemoveBridge, ok8.documentProtectionBridge, ok8.revisionAcceptBridge], [true, true, true, true, true, true, true], 'word /8 carries every /7-era capability too, plus its own');
+  // GH #486 U2a: word /9 carries every /8-era capability too (the six pre-existing lists widened
+  // again) -- no NEW gate key, since U2a extends docx.hyperlink.remove.write/v1's own handler
+  // rather than adding a brand-new capability.
+  const ok9 = driverModule.internalGateOf(WORD9);
+  assert.deepEqual([ok9.numberingRemoveBridge, ok9.sectionVariant, ok9.styleNextLinkBridge, ok9.listScopeBridge, ok9.hyperlinkRemoveBridge, ok9.documentProtectionBridge, ok9.revisionAcceptBridge], [true, true, true, true, true, true, true], 'word /9 carries every /8-era capability too');
+  assert.equal(ok9.groupChildImageResizeBridge, false, 'word /9 does not carry the GH #485 U3 Unit C capability -- that is /10 only');
+  assert.equal(ok9.groupChildImageReplaceBridge, false, 'word /9 does not carry the GH #485 U3 Unit C follow-up capability -- that is /10 only');
+  assert.equal(ok9.hyperlinkRemoveTrackedBridge, false, 'word /9 does not carry the GH #479 U11.2c-B tracked link removal -- that is /10 only');
+  assert.equal(ok9.hyperlinkAddTrackedBridge, false, 'word /9 does not carry the GH #479 U11.2c-A tracked link add -- that is /10 only');
+  // GH #485 U3 Unit C (+ its own follow-up): word /10 carries every /9-era capability too (the six
+  // pre-existing lists widened again), plus its own two new ones.
+  const ok10 = driverModule.internalGateOf(WORD10);
+  assert.deepEqual([ok10.numberingRemoveBridge, ok10.sectionVariant, ok10.styleNextLinkBridge, ok10.listScopeBridge, ok10.hyperlinkRemoveBridge, ok10.documentProtectionBridge, ok10.revisionAcceptBridge, ok10.groupChildImageResizeBridge, ok10.groupChildImageReplaceBridge], [true, true, true, true, true, true, true, true, true], 'word /10 carries every /9-era capability too, plus its own two');
+  // GH #481 U2c: notesNumberingWriteBridge AND notesNumberingReadBridge are now /10-only, flipped
+  // true on this exact runtime id by the the production host rev10c LIVE round -- not /5..#9 (checked below).
+  assert.equal(ok10.notesNumberingWriteBridge, true, 'word /10 carries the GH #481 U2 capability, confirmed LIVE on rev10c');
+  assert.equal(ok10.notesNumberingReadBridge, true, 'word /10 carries the GH #481 U2b companion read, confirmed LIVE on rev10c');
+  assert.equal(ok9.notesNumberingWriteBridge, false, 'word /9 does not carry the GH #481 U2 capability -- that is /10 only');
+  assert.equal(ok9.notesNumberingReadBridge, false, 'word /9 does not carry the GH #481 U2b companion read -- that is /10 only');
+  assert.equal(ok.notesNumberingWriteBridge, false, 'word /5 does not carry the GH #481 U2 capability -- that is /10 only');
+  assert.equal(ok.notesNumberingReadBridge, false, 'word /5 does not carry the GH #481 U2b companion read -- that is /10 only');
   for (const old of [OLD3, OLD4]) {
     const g = driverModule.internalGateOf(old);
     assert.deepEqual([g.numberingRemoveBridge, g.sectionVariant, g.styleNextLinkBridge, g.listScopeBridge], [false, false, false, false], `D-state: the retired ${old} carries none`);
   }
-  assert.deepEqual([...driverModule.S4_BRIDGE_WRITE_RUNTIMES], [VERIFIED]);
-  assert.deepEqual([...driverModule.L7_BRIDGE_RUNTIMES], [VERIFIED]);
+  assert.deepEqual([...driverModule.S4_BRIDGE_WRITE_RUNTIMES], [VERIFIED, WORD6, WORD7, WORD8, WORD9, WORD10, WORD11, WORD12, WORD13, WORD14, WORD15, WORD16, WORD17, WORD18, WORD19]);
+  assert.deepEqual([...driverModule.L7_BRIDGE_RUNTIMES], [VERIFIED, WORD6, WORD7, WORD8, WORD9, WORD10, WORD11, WORD12, WORD13, WORD14, WORD15, WORD16, WORD17, WORD18, WORD19]);
   assert.equal(driverModule.internalGateOf(UNKNOWN).numberingRemoveBridge, false);
-  assert.deepEqual([...driverModule.B21_BRIDGE_READ_RUNTIMES], [VERIFIED]);
+  assert.deepEqual([...driverModule.B21_BRIDGE_READ_RUNTIMES], [VERIFIED, WORD6, WORD7, WORD8, WORD9, WORD10, WORD11, WORD12, WORD13, WORD14, WORD15, WORD16, WORD17, WORD18, WORD19]);
   assert.ok(Object.isFrozen(driverModule.B21_BRIDGE_READ_RUNTIMES));
   assert.equal(ok.sectionVariant, true, 'the accepted 9.3.5.0/3 runtime carries the B21 Bridge READ');
   assert.equal(driverModule.internalGateOf(VERIFIED_V1).sectionVariant, false, 'retired word /1');

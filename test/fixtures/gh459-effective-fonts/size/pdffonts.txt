@@ -1,0 +1,4 @@
+# page 1
+name                                 type              encoding         emb sub uni object ID
+------------------------------------ ----------------- ---------------- --- --- --- ---------
+BAAAAA+Liberation Sans               CID TrueType      Identity-H       yes yes yes      8  0

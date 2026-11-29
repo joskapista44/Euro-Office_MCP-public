@@ -90,14 +90,63 @@ test('C5 neighbour: the merge that FACES the removed side (above / left / below 
   }
 });
 
+// ---- 1b. GH #502: SEVERAL merge areas in one write -- two separate merges, two ADJACENT merges, a merge + a plain cell ---------------------------------------------
+
+const MULTI = {
+  'two separate merges (both facing neighbours of the removed top edge)': { merges: ['D1:D2', 'E1:E2'], range: 'D3:E3', edge: { D3: { t: thin }, E3: { t: thin }, D2: { b: thin }, E2: { b: thin } } },
+  'two ADJACENT merges (the target row is itself merged, the facing row is merged)': { merges: ['D3:E3', 'D2:E2'], range: 'D3:E3', edge: { D3: { t: thin }, E3: { t: thin }, D2: { b: thin }, E2: { b: thin } } },
+  'one merge + a plain cell in the same selection': { merges: ['D1:D2'], range: 'D3:E3', edge: { D3: { t: thin }, E3: { t: thin }, D2: { b: thin }, E2: { b: thin } } },
+};
+const multiCells = c => {
+  const cells = grid(['B', 'C', 'D', 'E', 'F', 'G'], [1, 2, 3, 4, 5]);
+  for (const m of c.merges) { const [a] = m.split(':'); cells[a] = { ...cells[a], v: 'm', border: {} }; }
+  for (const [a, b] of Object.entries(c.edge)) cells[a] = { ...cells[a], border: { ...(cells[a].border || {}), ...b } };
+  cells.G5 = { v: 'neighbour', border: { t: thin, l: thin } };
+  return cells;
+};
+
+for (const [name, c] of Object.entries(MULTI)) {
+  test(`GH502 ${name}: APPLIED 1/1, every merge survives, the removed edge is gone, a cell outside is untouched, the retry is SATISFIED 0/0`, async () => {
+    const r = await run(multiCells(c), c.merges, c.range, ['top']);
+    assert.equal(r.result.ok, true, JSON.stringify(r.evidence));
+    assert.deepEqual([r.m.writes, r.m.commands], [1, 1]);
+    assert.deepEqual([...ws(r.store).merges].sort(), [...c.merges].sort(), 'every merge is still there');
+    for (const a of ['D3', 'E3']) assert.deepEqual(ws(r.store).cells[a].border.t, { s: 0, c: 0 }, a);
+    assert.deepEqual(ws(r.store).cells.G5.border, { t: thin, l: thin }, 'the cell outside the edge is untouched');
+    assert.ok(r.body.includes('UnMerge') && r.body.includes('finally'), 'the C5 body');
+    const again = await run(ws(r.store).cells, c.merges, c.range, ['top']);
+    assert.deepEqual([again.m.writes, again.m.commands, again.status], [0, 0, 'SATISFIED'], 'retry');
+  });
+}
+
+test('GH502 the body of a TWO-area write: every area UnMerged first, the composite once, every area re-Merged in the finally; the guard reads the members of BOTH areas', async () => {
+  const c = MULTI['two separate merges (both facing neighbours of the removed top edge)'];
+  const body = (await run(multiCells(c), c.merges, c.range, ['top'])).body;
+  const model = modelApi({ merges: c.merges });
+  assert.deepEqual(exec(body, model), { ok: true });
+  assert.deepEqual(model.log.filter(x => x[0] === 'GetValue').map(x => x[1]).sort(), ['D2', 'E2'], 'the guard reads the non-anchor member of EACH area');
+  assert.deepEqual(model.log.filter(x => x[0] === 'UnMerge').map(x => x[1]).sort(), ['D1:D2', 'E1:E2']);
+  assert.deepEqual(model.log.filter(x => x[0] === 'Merge').map(x => x[1]).sort(), ['D1:D2', 'E1:E2']);
+  const order = names(model.log);
+  assert.ok(order.lastIndexOf('UnMerge') < order.indexOf('ClearFormats') && order.lastIndexOf('ClearFormats') < order.indexOf('Merge'), 'both UnMerges, then the composite, then the Merges');
+  assert.deepEqual([...model.live].sort(), ['D1:D2', 'E1:E2']);
+  // a value in a member of the SECOND area aborts before anything is touched
+  const guard = modelApi({ merges: c.merges, values: { E2: 'hidden' } });
+  const g = exec(body, guard);
+  assert.deepEqual([g.ok, g.stage], [false, 'merge-member-value']);
+  assert.deepEqual(guard.log.filter(x => ['UnMerge', 'ClearFormats', 'Merge'].includes(x[0])), [], 'no write at all');
+  // a throw in the composite re-merges BOTH areas
+  const boom = modelApi({ merges: c.merges, throwOn: 'ClearFormats' });
+  assert.equal(exec(body, boom).ok, false);
+  assert.deepEqual([...boom.live].sort(), ['D1:D2', 'E1:E2'], 'both merges are back');
+});
+
 // ---- 2. what C5 was NOT measured for stays refused, named ------------------------------------------------------------------------------------------------
 
-test('REFUSED, named, 0/0: two merge areas in one write (adjacent merges, M5) | an area too large for the member guard | a merged target that crosses the range', async () => {
+test('REFUSED, named, 0/0: an area too large for the member guard (also when it is the SECOND area) | a merged target that crosses the range', async () => {
   const cells = grid(['C', 'D', 'E', 'F'], [1, 2, 3, 4]);
-  const two = await run({ ...cells, D3: { v: 'm' }, D2: { v: 'n' } }, ['D3:E3', 'D2:E2'], 'D3:E3', ['top']);
-  assert.deepEqual([two.m.writes, two.m.commands], [0, 0]);
-  assert.equal(two.evidence.reason, 'xlsx-format-remove-multi-merge-unmeasured');
-  assert.equal(two.evidence.count, 2);
+  const big2 = await run({ ...cells, D3: { v: 'm' }, D2: { v: 'n' } }, ['D3:E3', 'D2:QZ2'], 'D3:E3', ['top']);
+  assert.deepEqual([big2.m.writes, big2.m.commands, big2.evidence.reason, big2.evidence.mergeArea], [0, 0, 'xlsx-format-remove-merge-too-large', 'D2:QZ2']);
   const big = await run({ ...cells, D2: { v: 'n' } }, ['D2:QZ2'], 'D3:D3', ['top']);
   assert.deepEqual([big.m.writes, big.m.commands], [0, 0]);
   assert.deepEqual([big.evidence.reason, big.evidence.mergeArea, big.evidence.max], ['xlsx-format-remove-merge-too-large', 'D2:QZ2', 400]);

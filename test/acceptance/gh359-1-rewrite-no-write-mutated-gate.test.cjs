@@ -127,6 +127,52 @@ test('every one of REWRITE_NO_WRITE_REASONS suppresses the mutated gate, not jus
   }
 });
 
+// --- core mutationCertainty (an owner-authorized core decision): the SAME gate, generalized to a
+// SECOND family -- set_content_control_value's own commandBody, the real meta lower() attaches
+// (content-control-value.cjs:228). Proves NO_WRITE_REASON_FAMILIES is a real registry, not a
+// rename of the text-only check: this family was NEVER covered before this round. ---
+
+const writeContentControlValue = (d, env, result) => { env.ctl.nextResult = result; return d.dispatch(null, { kind: 'callCommand', body: 'commandBody-source-elided-in-this-fake', meta: { family: 'contentControlValue', action: 'setContentControlValue', tag: 'T', controlType: 'richText', value: 'x' } }); };
+
+test('core mutationCertainty FIX: a set_content_control_value dispatch whose commandBody reports a named no-write reason does NOT demand a save-ack, and the reason reaches dispatchResult.reason', async () => {
+  const env = fakeDriverEnv();
+  const d = await openFakeDriver(env);
+  const dispatchResult = await writeContentControlValue(d, env, 'content-control-value-live-tag-not-unique');
+  assert.equal(dispatchResult.ok, true);
+  assert.equal(dispatchResult.reason, 'content-control-value-live-tag-not-unique');
+  const r = await d.close();
+  assert.deepEqual([r.ok, r.saveAck.state, r.saveAck.reason], [true, 'verified', 'no-save-traffic']);
+});
+
+test('every one of CONTENT_CONTROL_VALUE_NO_WRITE_REASONS suppresses the mutated gate', async () => {
+  const { CONTENT_CONTROL_VALUE_NO_WRITE_REASONS } = require('../../src/adapters/docx/families/content-control-value.cjs');
+  for (const reason of CONTENT_CONTROL_VALUE_NO_WRITE_REASONS) {
+    const env = fakeDriverEnv();
+    const d = await openFakeDriver(env);
+    await writeContentControlValue(d, env, reason);
+    const r = await d.close();
+    assert.deepEqual([r.ok, r.saveAck.reason], [true, 'no-save-traffic'], `reason ${reason} should not have required a save-ack`);
+  }
+});
+
+test("NEGATIVE CONTROL: a set_content_control_value dispatch that reports 'ok' (a real write happened) still mutates -- the lifted reason ('ok' itself, the SAME behaviour the text:rewrite family already has and was never asserted before) never suppresses the gate, only membership in the family's own no-write list does", async () => {
+  const env = fakeDriverEnv();
+  const d = await openFakeDriver(env);
+  const dispatchResult = await writeContentControlValue(d, env, 'ok');
+  assert.equal(dispatchResult.reason, 'ok');
+  const r = await d.close();
+  assert.deepEqual([r.ok, r.saveAck.reason], [false, 'mutated-without-observed-save']);
+});
+
+test('NEGATIVE CONTROL: an UNLISTED family/action (not in NO_WRITE_REASON_FAMILIES) still unconditionally mutates, even when its own result string happens to equal a DIFFERENT family\'s named reason', async () => {
+  const env = fakeDriverEnv();
+  const d = await openFakeDriver(env);
+  env.ctl.nextResult = 'rewrite-live-range-text-mismatch'; // text's own reason, wrong family here
+  await d.dispatch(null, { kind: 'callCommand', body: 'elided', meta: { family: 'something-else', action: 'unrelated' } });
+  const r = await d.close();
+  assert.deepEqual([r.ok, r.saveAck.reason], [false, 'mutated-without-observed-save']);
+});
+
 // --- negative controls on the fix itself: a genuine write, or a post-write rollback failure, must still mutate ---
 
 test("NEGATIVE CONTROL: a rewrite_paragraph dispatch that reports 'ok' (a real write happened) still mutates -- close() still demands a save-ack", async () => {
@@ -205,17 +251,26 @@ test('NEGATIVE CONTROL: an unrecognised result string on a rewrite_paragraph dis
     return withSession(options, docxAdapter, createExecutor(task));
   }
 
-  test('GH #359 (1) review #ref point 1: a no-write reason on dispatch reaches appliedOperations[0].uncertainty.dispatchEvidence.reason through withSession+executor', async () => {
+  // GH #359 (1) review #ref point 1 established that the reason reaches
+  // appliedOperations[0] end-to-end; core mutationCertainty (an owner-authorized core decision)
+  // supersedes the STATUS this scenario produces -- `fault: 'ignore'` means applyRewrite() never
+  // touches the store, so the fresh L1 verify-read genuinely proves `unchanged: true` alongside the
+  // listed reason. Both of NAMED-NO-WRITE CERTAINTY's two conditions hold, so this is now FAILED/
+  // CERTAIN_NONE (e.uncertainty is null for that status; the reason moves to e.evidence.reason,
+  // uncertainty.cjs/executor.cjs's own merge of orchestrate.cjs's L1 evidence with the reason).
+  test('core mutationCertainty: a no-write reason on dispatch, with verify proving the target unchanged, reaches appliedOperations[0] as FAILED/CERTAIN_NONE with the reason on evidence.reason', async () => {
     const result = await runRewrite('rewrite-live-range-text-mismatch');
     const e = result.execution.appliedOperations[0];
-    assert.equal(e.status, OPERATION_STATUS.DISPATCHED_OUTCOME_UNKNOWN);
-    assert.equal(e.uncertainty.dispatchEvidence.reason, 'rewrite-live-range-text-mismatch');
+    assert.equal(e.status, OPERATION_STATUS.FAILED);
+    assert.equal(e.uncertainty, null);
+    assert.equal(e.evidence.reason, 'rewrite-live-range-text-mismatch');
   });
 
   test('NEGATIVE CONTROL: a different named reason propagates as itself, not a fixed string -- the field carries the actual value, not a boolean flag', async () => {
     const result = await runRewrite('rewrite-live-paragraph-text-not-unique');
     const e = result.execution.appliedOperations[0];
-    assert.equal(e.uncertainty.dispatchEvidence.reason, 'rewrite-live-paragraph-text-not-unique');
+    assert.equal(e.status, OPERATION_STATUS.FAILED);
+    assert.equal(e.evidence.reason, 'rewrite-live-paragraph-text-not-unique');
   });
 
   test('NEGATIVE CONTROL: no scripted reason at all (the pre-fix shape) still reaches dispatchEvidence as undefined/absent, not a stale leftover value', async () => {
@@ -228,5 +283,45 @@ test('NEGATIVE CONTROL: an unrecognised result string on a rewrite_paragraph dis
     const e = result.execution.appliedOperations[0];
     assert.equal(e.status, OPERATION_STATUS.DISPATCHED_OUTCOME_UNKNOWN);
     assert.equal(e.uncertainty.dispatchEvidence.reason, undefined);
+  });
+
+  // RED CONTROL (review, pre-LIVE, on internal tracker comment #ref): a TWIN occurrence of oldText
+  // elsewhere in the document, left untouched, keeps an after-only "oldCount>=1, newCount===0"
+  // read satisfied even while the ACTUAL target was corrupted into a third, unrelated text.
+  // `unchanged` must compare the BEFORE and AFTER occurrence counts, not read AFTER alone.
+  //
+  // This is a DIRECT unit test of text.cjs's exported `verifyPrimitive`, not a full
+  // withSession+executor run: a genuine exact-text twin ALSO trips a separate, pre-existing,
+  // unrelated guard at classify() time (classifyResolvedTarget's attachTo()-uniqueness check,
+  // `field-state-unobservable` -- inventory.cjs's live-node-to-parsed-node text match is
+  // non-unique for either twin, so BOTH get `inline: null` and classify() refuses before any
+  // dispatch). That guard is correct and untouched by this review; it simply makes the twin-text
+  // shape unreachable through the FULL pipeline, so the regression under review (in verifyPrimitive
+  // itself) is tested at the layer it actually lives in, exactly as this file's other
+  // content-control-branch RED controls already do.
+  test('RED CONTROL (review #ref), direct verifyPrimitive: a twin occurrence of oldText elsewhere must not mask the targeted paragraph actually changing -- unchanged:false', () => {
+    const { verifyPrimitive } = require('../../src/adapters/docx/families/text.cjs');
+    const TARGET_TEXT = 'TWIN-REVIEW target paragraph text';
+    const blockWith = text => ({ kind: 'paragraph', text, locator: { context: { before: '', after: '' } } });
+    const before = { primary: { blocks: [
+      blockWith('Intro.'),
+      { ...blockWith(TARGET_TEXT), locator: { context: { before: 'Intro.', after: 'Middle.' } } }, // dispatch target
+      blockWith('Middle.'),
+      { ...blockWith(TARGET_TEXT), locator: { context: { before: 'Middle.', after: 'Closing.' } } }, // untouched twin
+      blockWith('Closing.'),
+    ] } };
+    // the write did not land as requested, but it DID touch the live document -- a real failure
+    // mode (e.g. a run-boundary miscalculation), not a true no-op. The untouched twin keeps an
+    // after-only count read fooled (oldCount(after) stays >=1, newCount(after) stays 0).
+    const after = { primary: { blocks: [
+      blockWith('Intro.'),
+      blockWith('CORRUPTED BY A FAILED WRITE'),
+      blockWith('Middle.'),
+      blockWith(TARGET_TEXT),
+      blockWith('Closing.'),
+    ] } };
+    const op = { selector: { text: TARGET_TEXT, kind: 'paragraph', before: 'Intro.', after: 'Middle.' }, text: 'REPLACEMENT TEXT' };
+    const r = verifyPrimitive(op, before, after);
+    assert.equal(r.evidence.unchanged, false, JSON.stringify(r.evidence));
   });
 }

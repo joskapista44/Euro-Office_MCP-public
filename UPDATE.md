@@ -4,7 +4,8 @@ An update installs a new release directory next to the old one and switches one 
 place for [rollback](ROLLBACK.md).
 
 1. Read the [CHANGELOG](CHANGELOG.md) entry: it names any Document Server block, config or broker change the new
-   release requires.
+   release requires. From 1.x to 2.0, read [docs/MIGRATION-2.0.md](docs/MIGRATION-2.0.md) first: no config, broker or
+   Document Server change is required, and a few writes are now refused by name.
 2. **Document Server first, if the release changes a block.** The order is always compatibility-first: the served
    Document Server blocks must be the ones the new release accepts BEFORE the new release serves, and the running
    release must accept them too. A release needs no outage window unless its CHANGELOG entry names one (1.0.x ->

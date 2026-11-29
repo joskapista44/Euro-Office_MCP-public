@@ -1,0 +1,38 @@
+{
+ "pages": [
+  {
+   "page": 1,
+   "frame": {
+    "widthPt": 612,
+    "heightPt": 792
+   },
+   "wordCount": 44
+  }
+ ],
+ "pageIndex": [
+  {
+   "page": 1,
+   "elements": [
+    1,
+    2,
+    3,
+    4
+   ],
+   "pictures": [],
+   "drawings": []
+  }
+ ],
+ "pictures": [
+  {
+   "element": 0,
+   "docPr": 1,
+   "placement": "anchor",
+   "status": "UNPAIRED",
+   "flags": [
+    "NOT_RENDERED"
+   ]
+  }
+ ],
+ "drawings": [],
+ "unpairedRenderImages": []
+}

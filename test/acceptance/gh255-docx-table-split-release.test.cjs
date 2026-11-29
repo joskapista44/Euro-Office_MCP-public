@@ -63,7 +63,7 @@ test('SCHEMA: a missing anchor / splitRows / splitCols, blank texts, a value out
   const bad = [
     sp('GH255 r1c1', undefined, 1, 2), { ...ok, splitRows: undefined }, { ...ok, splitCols: undefined }, { ...ok, selector: {} }, { ...ok, selector: { tableCell: { tableAnchor: 'GH255 r0c0' } } },
     { ...ok, splitRows: 0 }, { ...ok, splitRows: 5 }, { ...ok, splitRows: 20 }, { ...ok, splitRows: 1.5 }, { ...ok, splitRows: '1' }, { ...ok, splitRows: -1 },
-    { ...ok, splitCols: 0 }, { ...ok, splitCols: 7 }, { ...ok, splitCols: 20 }, { ...ok, splitCols: 2.5 }, { ...ok, splitCols: '2' },
+    { ...ok, splitCols: 0 }, { ...ok, splitCols: 11 }, { ...ok, splitCols: 20 }, { ...ok, splitCols: 2.5 }, { ...ok, splitCols: '2' },
     sp('GH255 r1c1', 'GH255 r0c0', 1, 1),
     sp('   ', 'GH255 r0c0', 1, 2), sp('', 'GH255 r0c0', 1, 2), sp('GH255 r1c1', '   ', 1, 2), sp('GH255 r1c1', 'GH255 r1c1', 1, 2),
   ];
@@ -110,8 +110,7 @@ test('WHY ONE STEP (the measured hazard, run BELOW the product validation): a sp
 test('ALLOWLIST: every OTHER routed docx intent is still REFUSED_NOT_ALLOWLISTED pre-dispatch, even next to a valid split (formatting #256-#258)', () => {
   const others = D.docxRoutedIntents();
   for (const i of W.DOCX_WRITE_ALLOWLIST) others.delete(i);
-  assert.equal(others.size, 0); // GH #308: insert_table joined the allowlist too -- the array is current, nothing withheld
-  assert.deepEqual([...others].sort(), []);
+  assert.deepEqual([...others].sort(), []); // GH #480 U4b kor6 (owner "ami kesz azt zarjuk", the owner): accept_change/reject_change RELEASED -- nothing routed remains outside the allowlist
   for (const intent of others) {
     const v = D.validateDocxWriteRequest(req([sp('GH255 r1c1', 'GH255 r0c0', 1, 2), { intent }]));
     assert.equal(v.code, 'REFUSED_NOT_ALLOWLISTED', `${intent}: ${v.code}`);
@@ -120,14 +119,18 @@ test('ALLOWLIST: every OTHER routed docx intent is still REFUSED_NOT_ALLOWLISTED
   }
 });
 
-test('SCHEMA: the published inputSchema carries the split step: selector.tableCell with text AND tableAnchor required, splitRows / splitCols required integers whose MAXIMA are the adapter\'s measured sets, nothing else', () => {
+test('SCHEMA: the published inputSchema carries the split step: selector.tableCell with text AND tableAnchor required, splitRows required integer whose maximum IS the adapter\'s measured set; splitCols\' schema maximum is WIDER than its unconditional measured set (GH #504: 8..10 only APPLY on a target table whose stored layout is fixed, classifySplit\'s own splitColsCapGuard), nothing else', () => {
   const s = D.inputSchema().properties.task.properties.steps.items.oneOf.find(x => x.properties.intent.const === 'split_table_cell');
   assert.deepEqual(s.required, ['intent', 'selector', 'splitRows', 'splitCols']);
   assert.deepEqual(Object.keys(s.properties).sort(), ['id', 'intent', 'selector', 'splitCols', 'splitRows']);
   assert.deepEqual(s.properties.selector.properties.tableCell.required, ['text', 'tableAnchor']);
   assert.deepEqual(s.properties.splitRows, { type: 'integer', minimum: 1, maximum: Math.max(...MS.SPLIT_ROWS_MEASURED) }, 'the schema maximum IS the adapter\'s measured set');
-  assert.deepEqual(s.properties.splitCols, { type: 'integer', minimum: 1, maximum: Math.max(...MS.SPLIT_COLS_MEASURED) });
-  assert.deepEqual([...MS.SPLIT_ROWS_MEASURED], [1, 2, 3, 4]); assert.deepEqual([...MS.SPLIT_COLS_MEASURED], [1, 2, 3, 4, 5, 6]); // GH #291 S2 / S2x
+  // GH #504, final round: deliberately NOT Math.max(...MS.SPLIT_COLS_MEASURED) any more -- the
+  // schema admits 8..10 so a fixed-layout table can use them; splitColsCapGuard refuses them
+  // pre-dispatch (named, never a guess) on any table whose BEFORE package does not store a fixed
+  // layout.
+  assert.deepEqual(s.properties.splitCols, { type: 'integer', minimum: 1, maximum: 10 });
+  assert.deepEqual([...MS.SPLIT_ROWS_MEASURED], [1, 2, 3, 4]); assert.deepEqual([...MS.SPLIT_COLS_MEASURED], [1, 2, 3, 4, 5, 6, 7]); // GH #291 S2 / S2x; GH #504 LIVE-confirmed 7, 8/10 did not land on an AUTO-LAYOUT cell (prod DS /18, 2026-11-26) -- this unconditional set is unchanged
   assert.equal(s.additionalProperties, false);
   assert.match(D.createDocxWriteTool({}).description, /split_table_cell/);
 });

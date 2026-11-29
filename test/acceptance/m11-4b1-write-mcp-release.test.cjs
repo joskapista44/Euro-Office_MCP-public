@@ -28,7 +28,7 @@ const { BROKER } = require('../fakes/read-editors.cjs');
 const EVIDENCE = {};
 test.after(() => { if (process.env.M11_4B1_EVIDENCE) fs.writeFileSync(process.env.M11_4B1_EVIDENCE, `${JSON.stringify(EVIDENCE, null, 1)}\n`); });
 
-const EXACT = ['product_status', 'xlsx_read', 'docx_read', 'xlsx_execute_task', 'docx_execute_task', 'document_create'];  // GH #228 (PROPOSED): + docx_execute_task
+const EXACT = ['product_status', 'xlsx_read', 'docx_read', 'xlsx_execute_task', 'docx_execute_task', 'document_create', 'docx_render_pdf', 'pdf_render_pages', 'pdf_page_geometry', 'pdf_compare_pages', 'pdf_graphics_inventory', 'pdf_table_geometry', 'pdf_chart_semantics', 'docx_table_render_geometry', 'docx_rendered_objects', 'docx_rendered_lines', 'docx_reference_map', 'docx_effective_fonts', 'docx_editable_objects'];  // GH #228 (PROPOSED): + docx_execute_task
 const STEP = Object.freeze({
   write_range: { intent: 'write_range', sheet: 'Budget', range: 'F1:G2', values: [['x', 1], ['y', 2]] },
   insert_rows: { intent: 'insert_rows', sheet: 'Budget', at: 3, count: 2, anchor: { column: 'A', value: 'pear' } },

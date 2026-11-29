@@ -232,7 +232,8 @@ test('fault at L3: a link that swallows the target\'s existing note reference ->
   ), { fault: 'link-swallows-reference', faultOn: [2] });
   assert.equal(status(x, 0), OPERATION_STATUS.APPLIED);
   assert.equal(x.primitiveVerification[1].verdict, 'PASS', 'the link itself is there');
-  assert.equal(x.preservationVerification[0].verdict, 'FAIL', 'but the reference on the target is gone');
+  assert.equal(x.preservationVerification[1].verdict, 'FAIL', 'but the reference on the target is gone (the add_endnote step has its own, passing L3 at index 0 since GH #479 U10.10)');
+  assert.equal(x.preservationVerification[0].verdict, 'PASS');
   assert.equal(x.appliedOperations[1].uncertainty.reason, UNCERTAINTY_REASON.INTEGRAL_PRESERVATION_NOT_PROVEN);
 });
 

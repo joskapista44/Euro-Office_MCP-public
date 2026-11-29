@@ -126,8 +126,29 @@ test('a paragraph whose text spans more range positions (a link, a reopened two-
   }
 });
 
-test('NEG: no exact text range within the element bound -> props unread, never a prefix', () => {
+// GH #422 (U7): updated for the whole-range LAST-RESORT fallback. The precision
+// guarantee this test names ("never a prefix") still holds -- a wrong, truncated PREFIX read is
+// never returned -- but "no exact text range within the element bound" is no longer the end of
+// the road: the paragraph's WHOLE range (GetRange() with no arguments, markMixed in this fake)
+// is read instead of giving up with props: null. The accepted cost (a mark-mixed value instead
+// of the text's own) is the SAME one the pre-existing 'paragraph-range' branch (Search throws)
+// already pays; see the dedicated fallback test below for the propsVia contract.
+test('NEG (updated): no exact text range within the element bound -> the whole-range last resort reads the MARK, never a truncated prefix', () => {
   const r = run(makeFakeApi([{ text: 'Far ZQ', bold: undefined, prefixBold: true, shift: 9, elements: 1 }, { text: 'Far ZQ more', bold: false }]));
+  const far = para(r, 'Far ZQ');
+  assert.notEqual(far.props, null, 'the whole-range fallback reads something, rather than giving up');
+  assert.notEqual(far.format.bold, true, 'never the prefixBold prefix value -- that would be the bug this test originally caught');
+  assert.equal(far.propsVia, 'paragraph-whole-range-fallback');
+});
+
+test('RED CONTROL 4: without the whole-range last resort, the SAME no-exact-range case reads props: null (the pre-U7 behavior)', () => {
+  const cur = propertyQuery({});
+  const noFallback = cur.replace(
+    "if (p) { propsVia = 'paragraph-text-range'; } else {",
+    "if (p) { propsVia = 'paragraph-text-range'; } else if (false) {",
+  );
+  assert.notEqual(noFallback, cur, 'the control must actually rewrite the query');
+  const r = run(makeFakeApi([{ text: 'Far ZQ', bold: undefined, prefixBold: true, shift: 9, elements: 1 }, { text: 'Far ZQ more', bold: false }]), noFallback);
   assert.equal(para(r, 'Far ZQ').props, null);
 });
 

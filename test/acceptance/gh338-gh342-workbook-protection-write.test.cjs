@@ -3,7 +3,7 @@
 /**
  * GH #338-#342 remainder (W3) product side over the Bridge /24 workbook.protection.write/v1: protect_workbook /
  * unprotect_workbook (workbook-protection-write.cjs). Offline: the fake driver models the handler's verdict
- * (62133fca's security fix included -- unprotect on a currently LOCKED workbook is ALWAYS refused
+ * (ref's security fix included -- unprotect on a currently LOCKED workbook is ALWAYS refused
  * credential-unobservable, by design, until a future unit sources a real credential detector); this proves the
  * PRODUCT logic -- the engine side is LIVE-proven by gate G1 on the the production host /24 disposable DS.
  */
@@ -23,7 +23,7 @@ const { req } = require('../fakes/write-wiring.cjs');
 const RT23 = '9.3.5|euro-office-bridge-v1/9.3.5.0/23';
 const RT24 = '9.3.5|euro-office-bridge-v1/9.3.5.0/24';
 const RT25 = '9.3.5|euro-office-bridge-v1/9.3.5.0/25'; // W2 regression fix (workbook.protection.read/v1 null branch) -- workbook.protection.write/v1 byte-identical to /24
-const RT26 = '9.3.5|euro-office-bridge-v1/9.3.5.0/26'; // review fix (f0451f47, the two guard change) -- workbook.protection.write/v1 untouched, byte-identical to /25
+const RT26 = '9.3.5|euro-office-bridge-v1/9.3.5.0/26'; // review fix (ref, the two guard change) -- workbook.protection.write/v1 untouched, byte-identical to /25
 const RT27 = '9.3.5|euro-office-bridge-v1/9.3.5.0/27'; // GH #346 AUTO-REPAIR 1. egyseg (chart.series.style.read/v1 dataPoint only) -- workbook.protection.write/v1 byte-identical to /26
 const RT28 = '9.3.5|euro-office-bridge-v1/9.3.5.0/28'; // GH #361/#363 pre-install readiness gate (internal tracker) -- byte-identical warrant, ds935-bridge28-table-autofilter-criteria-write-handler-identity.test.cjs
 const RT29 = '9.3.5|euro-office-bridge-v1/9.3.5.0/29'; // GH #365 option C U1 (internal tracker) -- byte-identical warrant, ds935-bridge29-veryhidden-write-handler-identity.test.cjs

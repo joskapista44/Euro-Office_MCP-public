@@ -1,0 +1,20 @@
+Creator:         Euro Office/2.5.565.0
+Producer:        Euro Office/2.5.565.0
+CreationDate:    Tue Nov 24 18:38:51 2026 CET
+ModDate:         Tue Nov 24 18:38:51 2026 CET
+Custom Metadata: no
+Metadata Stream: yes
+Tagged:          no
+UserProperties:  no
+Suspects:        no
+Form:            none
+JavaScript:      no
+Pages:           2
+Encrypted:       no
+Page    1 size:  612 x 792 pts (letter)
+Page    1 rot:   0
+Page    2 size:  612 x 792 pts (letter)
+Page    2 rot:   0
+File size:       34398 bytes
+Optimized:       no
+PDF version:     1.7

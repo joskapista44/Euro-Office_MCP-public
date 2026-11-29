@@ -45,9 +45,18 @@ test('set_image_size schema: index + paragraph together, or ordinal with no para
   assert.equal(problem('set_image_size', sizeStep({ selector: { ordinal: 2 } })), null);
 });
 
-test('set_image_wrap schema: well-formed passes, and ONLY \'square\' is in the enum', () => {
-  assert.equal(problem('set_image_wrap', wrapStep()), null);
-  for (const wrap of ['tight', 'through', 'topAndBottom', 'behind', 'inFront', 'inline', 'none']) {
+// GH #426 U1 LIVE (prod /7): +tight/through/topAndBottom/behind/inFront, called directly on the
+// engine on an already-anchored source too -- position and the four wrap distances survive every
+// one. 'inline'/'none' (and anything else) stay outside the enum -- no supported value ever asks
+// to revert anchor -> inline, and 'none' is never a value the setter itself takes.
+test('set_image_wrap schema: well-formed passes for all six GH #426-measured wrap values', () => {
+  for (const wrap of ['square', 'tight', 'through', 'topAndBottom', 'behind', 'inFront']) {
+    assert.equal(problem('set_image_wrap', wrapStep({ wrap })), null, `wrap:'${wrap}' must pass the schema`);
+  }
+});
+
+test('set_image_wrap schema: RED -- a wrap value outside the six GH #426-measured ones still fails', () => {
+  for (const wrap of ['inline', 'none', 'wrapSquare', '']) {
     assert.ok(problem('set_image_wrap', wrapStep({ wrap })), `wrap:'${wrap}' must fail the schema -- NEM-MÉRT, not assumed`);
   }
 });

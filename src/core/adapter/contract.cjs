@@ -36,6 +36,11 @@ const OPTIONAL = Object.freeze([
   // M3, additive. Lower several independent operations into ONE physical dispatch. Without it the
   // batch strategy still groups reads and verification, but dispatches per operation.
   'executePrimitiveBatch',
+  // Additive (an owner-authorized core decision, NAMED-NO-WRITE CERTAINTY): the dispatched op's
+  // own family/module no-write-reason list, or null when the op's family defines none. Without
+  // it, classifyDispatchAttempt's own named-no-write branch is simply never reachable for this
+  // adapter -- the existing DISPATCHED_OUTCOME_UNKNOWN fail-safe path is unchanged.
+  'noWriteReasonsFor',
 ]);
 
 /**

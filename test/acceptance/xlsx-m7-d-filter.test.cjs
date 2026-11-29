@@ -169,7 +169,7 @@ test('values3plus RED->GREEN: a 3+ value list beside an ACTIVE other field refus
 });
 
 test('values3plus: with NO other active field, the write proceeds exactly as before (R19 unaffected)', async () => {
-  // fa7244ac/2 (c19b1065 Q2 MEASURED, landed in filter.cjs's allValuesInColumn): VALUES3 ['1','2','3'] happens to
+  // fa7244ac/2 (ref Q2 MEASURED, landed in filter.cjs's allValuesInColumn): VALUES3 ['1','2','3'] happens to
   // equal book()'s own field-1 FULL distinct set on its 3-row fixture -- a fixture-size coincidence, not a real
   // conflict between the two measured findings. A locally widened, 4-distinct-value row keeps this test's own
   // intent (3+ values, no other field, proceeds) a genuine SUBSET, so it no longer collides with the new

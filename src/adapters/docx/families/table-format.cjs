@@ -1,6 +1,8 @@
 'use strict';
 
 const { norm, textUnits } = require('../inventory.cjs');
+const { pendingRevisionTargetGate } = require('./doc-level-revision-exemption.cjs');
+const { PENDING_REVISIONS_EXEMPT_OBJECT_INTENTS, withPendingRevisionPreservation } = require('./doc-level-revision-exemption.cjs');
 const { UNRESOLVED } = require('./text.cjs');
 const { tableReadWithVerticalMerges, cellSelector, scopeOf } = require('./table.cjs');
 
@@ -24,7 +26,15 @@ const { tableReadWithVerticalMerges, cellSelector, scopeOf } = require('./table.
 
 const BORDER_EDGES = Object.freeze(['top', 'bottom', 'left', 'right', 'insideH', 'insideV']);
 const MARGIN_EDGES = Object.freeze(['top', 'right', 'bottom', 'left']);
-const FIELDS = Object.freeze(['borders', 'shading', 'cellMargins', 'indent', 'width', 'style']);
+// GH #466 U1-G7: `alignment` (left | center | right -> <w:tblPr><w:jc>) and `cellSpacingTwips` (the STORED per-side <w:tblCellSpacing w:w>, twips) -- both have NO live read (the table's ToJSON format does not carry them), so they are STORED-ONLY:
+// classify always APPLYs them, L1 / L2 do not look at them, and the saved package is the proof (storedTablePropsVerify below, run by docx-write-tools.cjs). LIVE (prod DS, GH #466 U1-G7 probe): table.SetJc center / right store; `left` is the OOXML
+// default and the engine writes NO w:jc for it (the effective left = the element absent OR "left"); table.SetCellSpacing(2n) stores w = n (the engine writes HALF of what it is given: the OOXML value is PER SIDE, Word's "spacing between cells" is twice it).
+const FIELDS = Object.freeze(['borders', 'shading', 'cellMargins', 'indent', 'width', 'style', 'alignment', 'cellSpacingTwips']);
+const STORED_ONLY_FIELDS = Object.freeze(['alignment', 'cellSpacingTwips']);
+const ALIGNMENT_VALUES = Object.freeze(['left', 'center', 'right']);
+// GUARDS, not measurements: the engine receives 2 x the request, and the schema TWIPS range tops out at 31680 -> the stored per-side value is 1..15840
+const CELL_SPACING_MIN = 1;
+const CELL_SPACING_MAX = 15840;
 // format_table is a NEW_INTENTS capability, not one of the 28 migrated intents -- it is
 // deliberately NOT added to field-contract.cjs's STEP_KEYS, for the SAME reason page-setup.cjs
 // states (that table's own acceptance test asserts Object.keys(STEP_KEYS) equals the 28-intent
@@ -99,6 +109,12 @@ function validateWidth(v, index) {
   // the unit argument ('twips') is a FIXED internal constant (v2) -- only the numeric value is exposed.
   return isPosInt(v) ? { ok: true, value: v } : { ok: false, detail: `step ${index}: format_table width must be a positive integer (twips)` };
 }
+function validateAlignment(v, index) {
+  return ALIGNMENT_VALUES.includes(v) ? { ok: true, value: v } : { ok: false, detail: `step ${index}: format_table alignment must be one of ${ALIGNMENT_VALUES.join(', ')}` };
+}
+function validateCellSpacing(v, index) {
+  return Number.isInteger(v) && v >= CELL_SPACING_MIN && v <= CELL_SPACING_MAX ? { ok: true, value: v } : { ok: false, detail: `step ${index}: format_table cellSpacingTwips must be an integer between ${CELL_SPACING_MIN} and ${CELL_SPACING_MAX} (the stored per-side value, twips)` };
+}
 function validateStyle(v, index) {
   return (typeof v === 'string' && norm(v)) ? { ok: true, value: v } : { ok: false, detail: `step ${index}: format_table style must be a non-empty style name` };
 }
@@ -121,6 +137,8 @@ function plan(step, index) {
   if (step.indent !== undefined) { const v = validateIndent(step.indent, index); if (!v.ok) return v; fields.indent = v.value; }
   if (step.width !== undefined) { const v = validateWidth(step.width, index); if (!v.ok) return v; fields.width = v.value; }
   if (step.style !== undefined) { const v = validateStyle(step.style, index); if (!v.ok) return v; fields.style = v.value; }
+  if (step.alignment !== undefined) { const v = validateAlignment(step.alignment, index); if (!v.ok) return v; fields.alignment = v.value; }
+  if (step.cellSpacingTwips !== undefined) { const v = validateCellSpacing(step.cellSpacingTwips, index); if (!v.ok) return v; fields.cellSpacingTwips = v.value; }
   return {
     ok: true,
     operation: {
@@ -238,15 +256,20 @@ function tableFormatState(primary, op) {
     expectedStyleId = s.styleId;
   }
   const fieldNames = Object.keys(op.fields);
-  const matches = fieldNames.map(f => fieldMatches(format, f, op.fields[f], expectedStyleId));
-  const done = matches.length > 0 && matches.every(Boolean);
+  // GH #466 U1-G7: the stored-only fields have no live read -- they never decide `done` (a request of ONLY those is never SATISFIED-before-dispatch: the saved package is the proof)
+  const liveNames = fieldNames.filter(f => !STORED_ONLY_FIELDS.includes(f));
+  const matches = liveNames.map(f => fieldMatches(format, f, op.fields[f], expectedStyleId));
+  const liveDone = matches.length > 0 && matches.every(Boolean);
+  // a request that names a stored-only field is NEVER satisfied-before-dispatch: the live read cannot tell whether that field is stored, so the (idempotent) write is repeated and the saved package judges it
+  const storedOnlyAsked = liveNames.length !== fieldNames.length;
+  const done = liveDone && !storedOnlyAsked;
   const unobservable = unobservableFields(format, op.fields);
-  return { ok: true, tableIndex, format, done, fields: fieldNames, unobservable, expectedStyleId, grid };
+  return { ok: true, tableIndex, format, done, liveDone, storedOnlyAsked, fields: fieldNames, liveFields: liveNames, unobservable, expectedStyleId, grid };
 }
 
 // ---- classify / resolve -------------------------------------------------------------------------
 
-function classify(primary, op) {
+function classifyCore(primary, op) {
   const s = tableFormatState(primary, op);
   if (!s.ok) return { state: 'FAIL_CLOSED', evidence: { reason: s.reason } };
   if (s.done) {
@@ -255,6 +278,20 @@ function classify(primary, op) {
   }
   if (s.unobservable.length) return { state: 'FAIL_CLOSED', evidence: { reason: `FAIL_CLOSED_UNSUPPORTED_SHAPE:table-format-field-unobservable:${s.unobservable.join(',')}` } };
   return { state: 'APPLY', evidence: { table: s.tableIndex, fields: op.fields } };
+}
+
+/**
+ * GH #479 U10.v3: format_table on a document with a pending change located in the target table's block, or one that cannot be
+ * located at all, is refused BEFORE dispatch, named. See pendingRevisionTargetGate.
+ */
+function classify(primary, op) {
+  const result = classifyCore(primary, op);
+  if (result.state !== 'APPLY') return result;
+  // the host is the target table's own block (the n-th `table` block); a pending change located there, or one that cannot be located at all, refuses
+  const s = tableFormatState(primary, op);
+  const tableBlocks = ((primary && primary.blocks) || []).map((b, i) => (b.kind === 'table' ? i : -1)).filter(i => i >= 0);
+  const hosts = s.ok && Number.isInteger(s.tableIndex) && tableBlocks[s.tableIndex] !== undefined ? [tableBlocks[s.tableIndex]] : [];
+  return pendingRevisionTargetGate(primary, op, hosts) || result;
 }
 
 function resolve(primary, selector, ctx = {}) {
@@ -286,6 +323,9 @@ function loweredFields(fields, expectedStyleId) {
   if (fields.indent !== undefined) out.indent = fields.indent;
   if (fields.width !== undefined) out.width = fields.width;
   if (fields.style !== undefined) out.style = { name: fields.style, expectedStyleId };
+  if (fields.alignment !== undefined) out.alignment = fields.alignment;
+  // the engine writes HALF of what it is given (GH #466 U1-G7 LIVE): the per-side stored value n is requested as 2n
+  if (fields.cellSpacingTwips !== undefined) out.cellSpacing = fields.cellSpacingTwips * 2;
   return out;
 }
 
@@ -335,6 +375,8 @@ try {
   }
   if (m.fields.indent !== undefined && typeof table.SetTableInd !== 'function') return;
   if (m.fields.width !== undefined && typeof table.SetWidth !== 'function') return;
+  if (m.fields.alignment !== undefined && typeof table.SetJc !== 'function') return;
+  if (m.fields.cellSpacing !== undefined && typeof table.SetCellSpacing !== 'function') return;
   let matchedStyle = null;
   if (m.fields.style) {
     if (typeof doc.GetAllStyles !== 'function' || typeof table.SetStyle !== 'function') return;
@@ -360,6 +402,8 @@ try {
   if (m.fields.indent !== undefined) table.SetTableInd(m.fields.indent);
   if (m.fields.width !== undefined) table.SetWidth('twips', m.fields.width);
   if (m.fields.style) table.SetStyle(matchedStyle);
+  if (m.fields.alignment !== undefined) table.SetJc(m.fields.alignment);
+  if (m.fields.cellSpacing !== undefined) table.SetCellSpacing(m.fields.cellSpacing);
 } catch (_) {}
 `;
 }
@@ -382,8 +426,9 @@ function verifyPrimitive(op, before, after) {
   if (!b.ok) return { ok: false, evidence: { reason: `before-${b.reason}` } };
   const a = tableFormatState(after && after.primary, op);
   if (!a.ok) return { ok: false, evidence: { reason: `after-${a.reason}` } };
-  const ok = !b.done && a.done;
-  return { ok, evidence: { table: a.tableIndex, fields: op.fields, formatReadAfter: a.format } };
+  // GH #466 U1-G7: a request of ONLY stored-only fields has nothing the live read can prove -- the saved-package verify decides
+  const ok = a.liveFields.length === 0 ? true : (a.storedOnlyAsked ? a.liveDone : (!b.done && a.done));
+  return { ok, evidence: { table: a.tableIndex, fields: op.fields, formatReadAfter: a.format, storedOnly: a.liveFields.length === 0 } };
 }
 
 /**
@@ -394,7 +439,7 @@ function verifyPrimitive(op, before, after) {
  * verifyPreservation, reused by analogy -- a shading-only step must leave borders/cellMargins/
  * indent/width/style exactly as read before the step).
  */
-function verifyPreservation(op, before, after) {
+function verifyPreservationCore(op, before, after) {
   const b = tableFormatState(before && before.primary, op);
   const a = tableFormatState(after && after.primary, op);
   if (!b.ok || !a.ok) return { ok: false, evidence: { reason: !b.ok ? `before-${b.reason}` : `after-${a.reason}` } };
@@ -418,12 +463,17 @@ function verifyPreservation(op, before, after) {
 /** L2: the final table holds exactly the requested fields. */
 function wholeTaskChecks(op, finalObservation) {
   const s = tableFormatState(finalObservation.primary, op);
-  return [{ name: `${op.id}: table format matches ${Object.keys(op.fields).join('+')}`, ok: s.ok && s.done }];
+  return [{ name: `${op.id}: table format matches ${Object.keys(op.fields).join('+')}`, ok: s.ok && (s.liveFields.length === 0 || s.liveDone) }];
 }
 
 // refs: none -- a table-format value is not a body text unit a later step can name by reference.
 function producedText() {
   return null;
+}
+
+function verifyPreservation(op, before, after) {
+  const core = verifyPreservationCore(op, before, after);
+  return PENDING_REVISIONS_EXEMPT_OBJECT_INTENTS.includes(op.intent) ? withPendingRevisionPreservation(core, before, after) : core;
 }
 
 module.exports = {

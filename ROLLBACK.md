@@ -11,6 +11,10 @@ ln -sfn releases/<previous ARTIFACT_VERSION> /opt/euro-office-mcp/current
 
 Then the same smoke as after an update. No data migration is involved: apart from its own log file the server keeps no state.
 
+From 2.0 back to 1.x: 1.x accepts only the word (DOCX) Bridge `/5`. If a later word revision was installed for 2.0,
+restore the word `/5` bundle first (below), then switch the product back. If you installed the agent skills of 2.0,
+remove or restore them as well; 1.x ships none.
+
 ## Document Server blocks
 
 Restore the bundle copy kept before the install ([INSTALL.md](INSTALL.md) §1) atomically, keeping owner, group and

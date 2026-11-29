@@ -84,7 +84,7 @@ test('vm: the REAL PROPERTY_QUERY reads a style via its ToJSON() (a STRING) -- t
   assert.ok(st, 'the style must be keyed by its NAME, not a styleId');
   assert.deepEqual(st.identity, { name: 'W10VmStyle', basedOn: null, next: null, link: null, styleType: 'paragraph', basedOnName: null, nextName: null, linkName: null });
   assert.deepEqual(st.text, { bold: true, size: 26, color: '2255AA', italic: 'inherited', underline: 'inherited', strike: 'inherited', fontFamily: 'inherited', language: 'inherited' }); // GH #292/#324: the further keys, absent here
-  assert.deepEqual(st.paragraph, { align: 'center', indentLeft: 12, spacingAfter: 6, spacingBefore: 'inherited', indentRight: 'inherited', indentFirstLine: 'inherited', keepNext: 'inherited', keepLines: 'inherited', pageBreakBefore: 'inherited' }); // 240/20, 120/20 twips->pt
+  assert.deepEqual(st.paragraph, { align: 'center', indentLeft: 12, spacingAfter: 6, spacingBefore: 'inherited', indentRight: 'inherited', indentFirstLine: 'inherited', keepNext: 'inherited', keepLines: 'inherited', pageBreakBefore: 'inherited', lineSpacing: 'inherited', lineSpacingRule: 'inherited', lineHeight: 'inherited' }); // 240/20, 120/20 twips->pt
 });
 
 test('vm: the SAME fixture with ToJSON returning a plain OBJECT (not a string) reads identically -- the W07-6 guard accepts either shape', () => {
@@ -100,7 +100,7 @@ test('vm: color.auto === true reads "auto", never a guessed hex', () => {
 test('vm, NEGATIVE: a key ABSENT from rPr/pPr reads "inherited" -- never a guessed default, never UNOBSERVABLE (a read that succeeded is not a read failure)', () => {
   const r = runPropertyQuery(makeFakeApi({ tojsonPayload: { name: 'W10VmStyle', basedOn: null, styleType: 'paragraph', rPr: {}, pPr: {} } }));
   assert.deepEqual(r.document.styles.W10VmStyle.text, { bold: 'inherited', size: 'inherited', color: 'inherited', italic: 'inherited', underline: 'inherited', strike: 'inherited', fontFamily: 'inherited', language: 'inherited' });
-  assert.deepEqual(r.document.styles.W10VmStyle.paragraph, { align: 'inherited', indentLeft: 'inherited', spacingAfter: 'inherited', spacingBefore: 'inherited', indentRight: 'inherited', indentFirstLine: 'inherited', keepNext: 'inherited', keepLines: 'inherited', pageBreakBefore: 'inherited' });
+  assert.deepEqual(r.document.styles.W10VmStyle.paragraph, { align: 'inherited', indentLeft: 'inherited', spacingAfter: 'inherited', spacingBefore: 'inherited', indentRight: 'inherited', indentFirstLine: 'inherited', keepNext: 'inherited', keepLines: 'inherited', pageBreakBefore: 'inherited', lineSpacing: 'inherited', lineSpacingRule: 'inherited', lineHeight: 'inherited' });
 });
 
 test('vm, NEGATIVE: rPr/pPr themselves absent from ToJSON reads "inherited" too (not a read failure -- the TOP-level shape still parsed)', () => {
@@ -276,7 +276,7 @@ test('GH #292 S1 / S2: both style reads read italic / underline / strike / font 
   for (const read of [api => runPropertyQuery(api).document.styles.W10VmStyle, api => runTargetedQuery(api, ['W10VmStyle']).W10VmStyle]) {
     const st = read(makeFakeApi({ tojsonPayload: payload }));
     assert.deepEqual(st.text, { bold: 'inherited', size: 'inherited', color: 'inherited', italic: true, underline: true, strike: true, fontFamily: 'Courier New', language: 'hu-HU' }); // GH #324: rPr.lang.val
-    assert.deepEqual(st.paragraph, { align: 'inherited', indentLeft: 'inherited', spacingAfter: 'inherited', spacingBefore: 12, indentRight: 36, indentFirstLine: -18, keepNext: true, keepLines: true, pageBreakBefore: true });
+    assert.deepEqual(st.paragraph, { align: 'inherited', indentLeft: 'inherited', spacingAfter: 'inherited', spacingBefore: 12, indentRight: 36, indentFirstLine: -18, keepNext: true, keepLines: true, pageBreakBefore: true, lineSpacing: 'inherited', lineSpacingRule: 'inherited', lineHeight: 'inherited' }); // GH #466 U1-G10: the three line keys read 'inherited' when no w:line is stored
   }
 });
 

@@ -3,7 +3,7 @@
 /**
  * The runtime-identity migration (owner decision (B), internal tracker, fca99fc -- "migrate the
  * LIVE harnesses to the manifest runtime identity") removed `buildOf` from
- * `src/drivers/eurooffice/xlsx-driver.cjs`. Six X-O08 probes (16fd90b9, a maintainer's own LIVE run:
+ * `src/drivers/eurooffice/xlsx-driver.cjs`. Six X-O08 probes (ref, a maintainer's own LIVE run:
  * "LIVE r1 ERROR -- buildOf is not a function") were made on a pre-migration base and landed on
  * this branch WITHOUT migration -- `xlsx-x-o08-1a/-1b/-2/-3/-4/-5`, every one still importing
  * `buildOf` from the removed export, none of them runnable today. They are migrated in the SAME

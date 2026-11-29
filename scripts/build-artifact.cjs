@@ -20,7 +20,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 const PRODUCT = 'Euro-Office_MCP';
-const RUNTIME_PATHS = ['bin', 'src', 'config', 'package.json', 'package-lock.json'];
+const RUNTIME_PATHS = ['bin', 'src', 'config', 'skills', 'package.json', 'package-lock.json'];
 
 function fail(code, msg) { process.stderr.write(`build-artifact: ${msg}\n`); process.exit(code); }
 

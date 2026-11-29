@@ -115,8 +115,7 @@ test('WHY ONE STEP (the measured hazard, run BELOW the product validation): a de
 test('ALLOWLIST: every OTHER routed docx intent is still REFUSED_NOT_ALLOWLISTED pre-dispatch, even next to a valid column delete (merge / split #254-#255)', () => {
   const others = D.docxRoutedIntents();
   for (const i of W.DOCX_WRITE_ALLOWLIST) others.delete(i);
-  assert.equal(others.size, 0); // GH #308: insert_table joined the allowlist too -- the array is current, nothing withheld
-  assert.deepEqual([...others].sort(), []);
+  assert.deepEqual([...others].sort(), []); // GH #480 U4b kor6 (owner "ami kesz azt zarjuk", the owner): accept_change/reject_change RELEASED -- nothing routed remains outside the allowlist
   for (const intent of others) {
     const v = D.validateDocxWriteRequest(req([del('GH253 C0', 2, 'GH253 A0'), { intent }]));
     assert.equal(v.code, 'REFUSED_NOT_ALLOWLISTED', `${intent}: ${v.code}`);

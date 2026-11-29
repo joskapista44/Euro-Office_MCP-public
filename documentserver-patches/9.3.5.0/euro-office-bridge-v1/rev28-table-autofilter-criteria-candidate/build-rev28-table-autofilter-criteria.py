@@ -39,7 +39,7 @@ emits `operatorName` when that lookup actually succeeds; otherwise `operatorName
 returned, and the gap is the ABSENCE of a name, never an invented one.
 
 CAPABILITY 2 (added, same /28 candidate -- EXTENDED, not a new rev29): "sheet.cells.compiledStyle.read/v1"
-(GH #363 2nd unit, card an internal branch, kioszto zero).
+(GH #363 2nd unit, card an internal branch, internal assignment).
 
 THE MEASURED FACT THIS CAPABILITY STARTS FROM (card ALAP, LIVE on main 5954de37, docs/GH363-CF-EFFECTIVE-
 READBACK-MEASUREMENT-20261105.md "2. egyseg", docs/evidence/gh363-cf-effective-readback-live-20261105/

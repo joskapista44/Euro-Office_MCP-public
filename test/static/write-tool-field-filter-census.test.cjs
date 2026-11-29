@@ -86,10 +86,11 @@ function extractFields(src) {
 const REAL_INTENTS = Object.freeze({
   cells: ['write_range'], clear: ['clear_range'], format: ['format_range'], 'format-run': ['format_run'],
   layout: ['layout_range'], merge: ['merge_range', 'unmerge_range'], 'pivot-refresh': ['refresh_pivot'],
-  pivots: ['create_pivot'], 'pivots-v2': ['create_pivot'], 'shape-text': ['set_shape_text'], 'chart-point-labels': ['set_chart_point_data_label'], 'shape-rotation': ['set_shape_rotation'], 'sheet-visibility': ['set_sheet_visibility'], sort: ['sort_range'], page: ['set_page_layout'],
+  pivots: ['create_pivot'], 'pivots-v2': ['create_pivot'], 'shape-text': ['set_shape_text'], 'shape-text-replace': ['replace_shape_text'], 'chart-point-labels': ['set_chart_point_data_label'], 'shape-rotation': ['set_shape_rotation'], 'sheet-visibility': ['set_sheet_visibility'], sort: ['sort_range'], page: ['set_page_layout'],
   structure: ['insert_rows', 'delete_rows', 'insert_columns', 'delete_columns'],
-  numbering: ['set_numbering'], 'page-setup': ['set_page_setup'], 'table-format': ['format_table'], comments: ['resolve_comment'],
-  'delete-cells': ['delete_cells'], 'tables-write': ['create_table'],
+  numbering: ['set_numbering'], 'page-setup': ['set_page_setup'], 'core-properties': ['set_core_properties'], 'table-format': ['format_table'], 'table-cell-format': ['format_table_cell'], 'table-dimensions': ['set_table_dimensions'], comments: ['resolve_comment'],
+  'note-numbering-write': ['set_note_numbering'], 'image-alt-text-write': ['set_image_alt_text'],
+  'delete-cells': ['delete_cells'], 'tables-write': ['create_table'], 'replace-text': ['replace_cell_text'],
 });
 
 // Six families keep their allowlist as a LOCAL (often per-intent, conditional) variable instead of

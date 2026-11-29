@@ -233,10 +233,13 @@ const readOf = doc => { const info = {}; readChartsInto(doc, info); return info.
 test('readChartsInto: one primitive row per CHART (class "chart" only) -- type, EMU size, its own (empty) paragraph, the element before it, series / categories as JSON strings (values as numbers)', () => {
   const rows = readOf(docOf([para(OTHER), para(ANCHOR), para('', [{ GetClassType: () => 'image' }, chartObj('bar', W, H, chartJson(SERIES, CATS))])]));
   assert.equal(rows.length, 1);
-  assert.deepEqual({ ...rows[0], seriesJson: undefined, categoriesJson: undefined }, { index: 0, type: 'bar', cx: W, cy: H, paragraph: '', previous: ANCHOR, seriesJson: undefined, categoriesJson: undefined });
+  // GH #379: the fixture's chartObj carries no GetTitle -- title is therefore the SAME named gap a real chart with no
+  // GetTitle would read (never a guessed value); chartJson carries no `legend` key, so legend reads as present:false.
+  assert.deepEqual({ ...rows[0], seriesJson: undefined, categoriesJson: undefined }, { index: 0, type: 'bar', cx: W, cy: H, paragraph: '', previous: ANCHOR, seriesJson: undefined, categoriesJson: undefined, title: 'UNOBSERVABLE:no-GetTitle', legend: { present: false, position: null } });
   assert.deepEqual(JSON.parse(rows[0].seriesJson), SERIES);
   assert.deepEqual(JSON.parse(rows[0].categoriesJson), CATS);
-  assert.ok(Object.values(rows[0]).every(v => v === null || ['string', 'number'].includes(typeof v)), 'every field is a primitive');
+  // GH #379: `legend` is deliberately OBJECT-valued ({present, position}), every other field stays a primitive.
+  assert.ok(Object.entries(rows[0]).every(([k, v]) => k === 'legend' || v === null || ['string', 'number'].includes(typeof v)), 'every non-legend field is a primitive');
 });
 
 test('readChartsInto: points land by their own idx (a missing idx stays null, never shifted); series whose categories differ, or more than one plot-area chart, read as a NAMED gap', () => {
@@ -260,6 +263,73 @@ test('readChartsInto: a failed read is NAMED -- throwing ToJSON / size / type, m
   assert.equal(r.previous, null);
   assert.deepEqual(readOf(docOf([para(ANCHOR)])), []);
   const info = {}; readChartsInto({}, info); assert.equal(info.charts, 'UNOBSERVABLE:no-GetAllCharts');
+});
+
+// ---- GH #379 U2b: title (ApiChart.GetTitle() cross-checked against the SAME ToJSON tx.rich tree) + legend -------
+
+// the SAME chartJson() shape plus graphic.chart.title / graphic.chart.legend (WriterToJSON.SerChart carries both
+// alongside plotArea -- the fixture adds them at the same level, never a separate call).
+const chartJsonWith = (series, cats, { titleRich, legendPos } = {}) => {
+  const j = JSON.parse(chartJson(series, cats));
+  if (titleRich !== undefined) j.graphic.chart.title = { tx: { rich: titleRich } };
+  if (legendPos !== undefined) j.graphic.chart.legend = { legendPos };
+  return JSON.stringify(j);
+};
+const chartObjWithTitle = (type, w, h, json, title) => ({ ...chartObj(type, w, h, json), GetTitle: () => title });
+// GH #379 U2b r1 LIVE review (on the real ToJSON output): rich.content is an OBJECT
+// (SerDrawingDocContent {content:[...]}), that content[] holds a PARAGRAPH (content:[...] of RUNS),
+// and a RUN's own content[] holds the literal text as a bare STRING ARRAY ELEMENT -- the measured
+// shape this fixture must reproduce, not a guessed {text:...} leaf (see the RED control below).
+const richOf = text => ({ content: [{ type: 'paragraph', pPr: {}, content: [{ type: 'run', rPr: {}, content: [text], footnotes: [], endnotes: [] }] }] });
+
+// GH #379 r1 LIVE review: GetTitle() carries a TRAILING \r\n (the SAME paragraph-mark convention
+// every other text getter in this product uses) -- every chartObjWithTitle below reproduces that.
+test('readChartsInto: title is GetTitle()\'s plain string (its trailing \\r\\n stripped, the SAME paragraph-mark convention textOf uses), cross-checked against the SAME ToJSON tx.rich tree (the MEASURED shape: string-as-array-element, not {text}) -- agreement passes through, disagreement is a NAMED gap, never a guessed value', () => {
+  const agree = chartObjWithTitle('bar', W, H, chartJsonWith(SERIES, CATS, { titleRich: richOf('My Title') }), 'My Title\r\n');
+  const [rAgree] = readOf(docOf([para(ANCHOR), para('', [agree])]));
+  assert.equal(rAgree.title, 'My Title');
+
+  const disagree = chartObjWithTitle('bar', W, H, chartJsonWith(SERIES, CATS, { titleRich: richOf('Something Else') }), 'My Title\r\n');
+  const [rDisagree] = readOf(docOf([para(ANCHOR), para('', [disagree])]));
+  assert.equal(rDisagree.title, 'UNOBSERVABLE:title-sources-disagree', 'GetTitle() and the rich-text walk differ -- never trust either alone');
+
+  const noTitle = chartObjWithTitle('bar', W, H, chartJson(SERIES, CATS), null);
+  assert.equal(readOf(docOf([para(ANCHOR), para('', [noTitle])]))[0].title, null);
+
+  const noGetTitle = chartObj('bar', W, H, chartJson(SERIES, CATS)); // no GetTitle method at all
+  assert.equal(readOf(docOf([para(ANCHOR), para('', [noGetTitle])]))[0].title, 'UNOBSERVABLE:no-GetTitle');
+});
+
+// GH #379 r1 LIVE review: the FIRST fix compared GetTitle()'s RAW value (with its trailing \r\n)
+// against the rich-text walk's result (never a \r\n) -- every titled chart disagreed in production
+// even after the tree-shape fix above. RED CONTROL: an UNSTRIPPED comparison (the pre-fix behaviour,
+// reproduced here literally) would read this exact fixture as a disagreement; the CURRENT code must not.
+test('RED CONTROL: comparing GetTitle()\'s RAW (untrimmed) value against the rich-text walk is the trailing-CRLF regression -- the CURRENT code strips it and agrees', () => {
+  const raw = 'My Title\r\n';
+  const cross = 'My Title'; // what richTextOf would extract from richOf('My Title')
+  assert.notEqual(raw, cross, 'sanity: the untrimmed comparison the pre-fix code used really would disagree');
+  const fixture = chartObjWithTitle('bar', W, H, chartJsonWith(SERIES, CATS, { titleRich: richOf(cross) }), raw);
+  const [r] = readOf(docOf([para(ANCHOR), para('', [fixture])]));
+  assert.equal(r.title, 'My Title', 'the current code trims the trailing CRLF before comparing -- it must not report a disagreement here');
+});
+
+// GH #379 U2b r1 LIVE review: the FIRST version of this walk only ever read a string under a `.text`
+// key, which no level of the MEASURED tree carries -- every titled chart would have come back as
+// UNOBSERVABLE:title-sources-disagree in production. RED CONTROL: lock that regression in by proving
+// the OLD, wrong-shaped fixture ({text:...} leaves) does NOT agree with GetTitle() on the CURRENT code.
+test('RED CONTROL: a {text:...}-shaped rich-text fixture (the shape the FIRST, broken walk assumed) does NOT match GetTitle() -- proves the walk reads the MEASURED tree, not a guessed one', () => {
+  const oldShapedRich = { content: [{ content: [{ text: 'My Title' }] }] };
+  const wrong = chartObjWithTitle('bar', W, H, chartJsonWith(SERIES, CATS, { titleRich: oldShapedRich }), 'My Title');
+  const [r] = readOf(docOf([para(ANCHOR), para('', [wrong])]));
+  assert.equal(r.title, 'UNOBSERVABLE:title-sources-disagree', 'a {text} leaf is invisible to the measured-shape walk -- the cross-check correctly refuses to agree');
+});
+
+test('readChartsInto: legend is {present, position} read off graphic.chart.legend -- present:true + the legendPos code when written, present:false + position:null when the JSON carries no legend key at all', () => {
+  const withLegend = chartObjWithTitle('bar', W, H, chartJsonWith(SERIES, CATS, { legendPos: 'b' }), null);
+  assert.deepEqual(readOf(docOf([para(ANCHOR), para('', [withLegend])]))[0].legend, { present: true, position: 'b' });
+
+  const noLegend = chartObjWithTitle('bar', W, H, chartJson(SERIES, CATS), null);
+  assert.deepEqual(readOf(docOf([para(ANCHOR), para('', [noLegend])]))[0].legend, { present: false, position: null });
 });
 
 test('the page body: CHARTS_READ_CALL is self-contained, holds no backtick / dollar-brace / backslash, and sits in the driver\'s readLive body; the body still compiles', () => {

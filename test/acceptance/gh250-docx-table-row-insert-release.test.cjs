@@ -117,8 +117,7 @@ test('WHY ONE STEP (the measured hazard, run BELOW the product validation): a ro
 test('ALLOWLIST: every OTHER routed docx intent is still REFUSED_NOT_ALLOWLISTED pre-dispatch, even next to a valid row insert (merge / split #254-#255; delete_table_row joined with #251)', () => {
   const others = D.docxRoutedIntents();
   for (const i of W.DOCX_WRITE_ALLOWLIST) others.delete(i);
-  assert.equal(others.size, 0); // GH #308: insert_table joined the allowlist too -- the array is current, nothing withheld
-  assert.deepEqual([...others].sort(), []);
+  assert.deepEqual([...others].sort(), []); // GH #480 U4b kor6 (owner "ami kesz azt zarjuk", the owner): accept_change/reject_change RELEASED -- nothing routed remains outside the allowlist
   for (const intent of others) {
     const v = D.validateDocxWriteRequest(req([row('after', 'GH250 A0', 5), { intent }]));
     assert.equal(v.code, 'REFUSED_NOT_ALLOWLISTED', `${intent}: ${v.code}`);
@@ -127,15 +126,17 @@ test('ALLOWLIST: every OTHER routed docx intent is still REFUSED_NOT_ALLOWLISTED
   }
 });
 
-test('SCHEMA: the published inputSchema carries both row steps: selector.tableCell and terminalRowCount (integer 2..1000) required, optional extendMerge (only true, GH #291 T-05), nothing else', () => {
+test('SCHEMA: the published inputSchema carries both row steps: selector.tableCell and terminalRowCount (integer 2..1000) required, optional extendMerge (only true, GH #291 T-05) and cellTexts (GH #434), nothing else', () => {
   const items = D.inputSchema().properties.task.properties.steps.items;
   for (const intent of ['insert_table_row_before', 'insert_table_row_after']) {
     const s = items.oneOf.find(x => x.properties.intent.const === intent);
     assert.deepEqual(s.required, ['intent', 'selector', 'terminalRowCount']);
-    assert.deepEqual(Object.keys(s.properties).sort(), ['extendMerge', 'id', 'intent', 'selector', 'terminalRowCount']); // GH #291 T-05: the explicit merge-extending mode
+    assert.deepEqual(Object.keys(s.properties).sort(), ['cellTexts', 'extendMerge', 'id', 'intent', 'selector', 'terminalRowCount']); // GH #291 T-05: the explicit merge-extending mode; GH #434: cellTexts
     assert.deepEqual(s.properties.extendMerge, { const: true });
     assert.deepEqual(s.properties.terminalRowCount, { type: 'integer', minimum: 2, maximum: 1000 });
     assert.deepEqual(s.properties.selector.required, ['tableCell']);
+    // GH #434: the row shape is NOT widened to accept the position-form -- insert stays text-only.
+    assert.equal(Boolean(s.properties.selector.properties.tableCell.anyOf), false, `${intent}: selector stays text-only (CELL_TARGET, not CELL_TARGET_OR_POSITION)`);
     assert.equal(s.additionalProperties, false);
   }
   assert.match(D.createDocxWriteTool({}).description, /insert_table_row_before, insert_table_row_after/);

@@ -210,6 +210,24 @@ test('the command finds the table by its anchor and the cell by its full text, t
   assert.doesNotMatch(body, /\.Search\(|evaluate|asc_|addRowAbove|remRow/);
 });
 
+test('GH #434 v3/v4: the command never silently swallows a throw -- every exit (guard miss, API call, the cellTexts fill loop) is a named { ok, stage } return, never a bare `catch (_) {}`', () => {
+  const addBody = row.commandBody({ family: 'table', action: 'row', rowAction: 'add', before: true, targetText: 'x', tableAnchor: 'a', cellTexts: ['A', 'B'] });
+  assert.doesNotMatch(addBody, /catch \(_\) \{\}/, 'no bare silent catch anywhere in the body');
+  // GH #434 v4 (LIVE finding): the target row's index is captured at the SAME scan that finds the
+  // target cell, not re-found by a second identity-comparing scan afterward -- so 'target-row-not-found'
+  // is no longer a reachable exit (it named a lookup that never matched on the real engine, see the
+  // commandBody doc comment above) and must NOT reappear in the generated source.
+  assert.doesNotMatch(addBody, /stage: 'target-row-not-found'/, 'the identity re-scan this stage named is gone, not just hidden');
+  for (const stage of ['table-identity', 'target-identity', 'addrow-threw', 'new-row-index-out-of-range', 'getrow-threw', 'getcell-threw', 'getcontent-threw', 'getelement-threw', 'no-default-paragraph', 'addtext-threw', 'threw']) {
+    assert.match(addBody, new RegExp(`stage: '${stage}'`), stage);
+  }
+  const removeBody = row.commandBody({ family: 'table', action: 'row', rowAction: 'remove', before: null, targetText: 'x', tableAnchor: 'a' });
+  assert.doesNotMatch(removeBody, /catch \(_\) \{\}/);
+  for (const stage of ['table-identity', 'target-identity', 'removerow-threw', 'threw']) assert.match(removeBody, new RegExp(`stage: '${stage}'`), stage);
+  // the outer try/catch reports the error text, it does not discard it
+  assert.match(addBody, /catch \(err\) \{ return \{ ok: false, stage: 'threw', error: String\(err\) \}; \}/);
+});
+
 test('mixed: a partial first run (the 2nd operation did not happen) -> the retry SATISFIES the 1st and APPLIES the rest', async () => {
   const s = store([grid('M', 4)]);
   const t = task(ins('before', 'M r1c0', 5, 'M r0c0'), ins('after', 'M r2c0', 6, 'M r0c0'), del('M r3c0', 5, 'M r0c0'));

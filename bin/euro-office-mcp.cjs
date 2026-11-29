@@ -4,7 +4,7 @@
 /**
  * Euro-Office_MCP product entrypoint (owner decision, owner channel 2026-10-08) -- stdio MCP, no daemon, no port.
  *
- *   euro-office-mcp [--config <path>]              serve MCP on stdin/stdout
+ *   euro-office-mcp [--config <path>] [--profile full|core|docx|xlsx]              serve MCP on stdin/stdout
  *   euro-office-mcp --identity [--config <path>]   print the product/runtime identity (KEY=VALUE) and exit
  *   euro-office-mcp --check-config [--config <p>]  validate the config and exit
  *
@@ -15,9 +15,29 @@
 const { DEFAULT_CONFIG_PATH, loadConfig } = require('../src/server/config.cjs');
 const { createLogger } = require('../src/server/log.cjs');
 const { createMcpServer } = require('../src/server/mcp.cjs');
+// R1b heap-order compatibility: the FULL/default entrypoint intentionally retains the
+// original eager adapter load order BEFORE product-status imports the exposure catalogue.
+// A controlled stdio comparison isolated a 7-8 MiB V8 heapTotal regression when these imports
+// happened later inside writeReleaseGate. Narrow profiles keep the lazy behaviour.
+// This is a load-order preload only: it does not instantiate tools or bypass release gates.
+// R3b U4: the DOCX profile no longer preloads the XLSX adapter. Since the DOCX WRITE tool stopped importing
+// write-tools.cjs (R3b U3) nothing in that profile loads it, and measured over 7 interleaved cold starts the
+// DOCX profile without it is smaller (RSS, heapTotal) and loads 0 XLSX adapters.
+// R3b U4b: FULL/default also preload the XLSX WRITE graph (write-tools.cjs and its shared modules). The FULL heapTotal
+// is bimodal (~62 or ~68 MiB, decided by when V8's first incremental mark-compact lands during module loading); in
+// two independent 15-round interleaved measurements the high mode fell from 12/30 and 18/30 (R3a) to 1/30 and 3/30.
+// Match parseArgs: repeated --profile uses the last occurrence.
+const cliProfileIndex = process.argv.lastIndexOf('--profile');
+const cliProfileForPreload = cliProfileIndex < 0 ? 'full' : process.argv[cliProfileIndex + 1];
+if (cliProfileForPreload === 'full' || cliProfileForPreload === 'docx') {
+  require('../src/adapters/docx/intents.cjs');
+  require('../src/adapters/docx/capabilities.cjs');
+  if (cliProfileForPreload === 'full') { require('../src/adapters/xlsx/adapter.cjs'); require('../src/server/write-tools.cjs'); }
+}
 const { productStatus, identityLines } = require('../src/server/product-status.cjs');
 const { buildServerTools } = require('../src/server/server-tools.cjs');
 const { releaseIdentity } = require('../src/server/identity.cjs');
+const { validProfile } = require('../src/server/profiles.cjs');
 
 const EX_USAGE = 64;
 const EX_CONFIG = 78;
@@ -26,11 +46,12 @@ const SHUTDOWN_TIMEOUT_MS = 10000;
 const SHUTDOWN_GRACE_MS = 2000;
 
 function parseArgs(argv) {
-  const out = { mode: 'serve', config: null };
+  const out = { mode: 'serve', config: null, profile: 'full' };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     if (a === '--identity') out.mode = 'identity';
     else if (a === '--check-config') out.mode = 'check-config';
+    else if (a === '--profile') { out.profile = argv[i + 1]; i += 1; if (!validProfile(out.profile)) return { error: '--profile requires full, core, docx or xlsx' }; }
     else if (a === '--config') { out.config = argv[i + 1]; i += 1; if (!out.config) return { error: '--config needs a path' }; }
     else return { error: `unknown argument: ${a}` };
   }
@@ -64,9 +85,9 @@ async function main() {
   const rel = releaseIdentity();
   log.info('starting', { product: rel.PRODUCT, sourceCommit: rel.SOURCE_COMMIT, artifactVersion: rel.ARTIFACT_VERSION, configIdentity: cfg.identity, pid: process.pid });
 
-  // every tool is built; only the exposure gate's subset is served (M11.3b.2: product_status + xlsx_read + docx_read)
-  const { tools, gate, sessions } = buildServerTools({ config: cfg.config, configIdentity: cfg.identity, log });
-  const server = createMcpServer({ tools, info: { version: rel.ARTIFACT_VERSION }, log });
+  // The selected profile exposes only release-gated tools; handler factories are memoized and lazy.
+  const { tools, gate, sessions } = buildServerTools({ config: cfg.config, configIdentity: cfg.identity, log, profile: args.profile });
+  const server = createMcpServer({ tools, info: { version: rel.ARTIFACT_VERSION }, log, profile: args.profile });
   let shuttingDown = false;
   for (const sig of ['SIGTERM', 'SIGINT']) {
     process.on(sig, () => {

@@ -1,6 +1,7 @@
 'use strict';
 
 const { textUnits, norm, tablesContent } = require('../inventory.cjs');
+const { withPendingRevisionPreservation } = require('./doc-level-revision-exemption.cjs');
 const { UNRESOLVED } = require('./text.cjs');
 
 /**
@@ -66,7 +67,14 @@ const TEXT_FIELDS = Object.freeze(['bold', 'size', 'color', 'italic', 'underline
 // private-use/extension subtags) -- a GUARD, not a measurement, the same discipline fontSize's
 // 1638pt ceiling and STYLE_NAME's control-character exclusion already use.
 const LANGUAGE_PATTERN = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/;
-const PARAGRAPH_FIELDS = Object.freeze(['align', 'indentLeft', 'spacingAfter', 'spacingBefore', 'indentRight', 'indentFirstLine', 'keepNext', 'keepLines', 'pageBreakBefore']);
+const PARAGRAPH_FIELDS = Object.freeze(['align', 'indentLeft', 'spacingAfter', 'spacingBefore', 'indentRight', 'indentFirstLine', 'keepNext', 'keepLines', 'pageBreakBefore', 'lineSpacing', 'lineSpacingRule', 'lineHeight']);
+// GH #466 U1-G10 (LIVE, prod DS, docs/evidence/gh466-u1g10-style-line-spacing-live-20261125.json): ApiStyle.GetParaPr().SetSpacingLine(value, rule) on an EXISTING style stores w:spacing w:line / w:lineRule, MERGES with the style's other
+// pPr (before / after / ind / keepNext / outlineLvl stay), REPLACES a previous rule / value cleanly (the last one wins), is idempotent, and works on a built-in style (Heading 1). The engine does NOT validate (an unknown rule is a
+// silent no-op, 0 / a negative value / a multiple passed as the raw unit are STORED as given) -- so the pairing, the rule and the ranges are checked HERE, before any write. The ParaPr getters (GetSpacingLineValue / GetSpacingLineRule)
+// THROW on a style (`this.Parent.private_GetImpl is not a function`); the style's ToJSON pPr.spacing reads (in-session observation), and the VERDICT is the SAVED styles.xml (families/paragraph-props-stored.cjs storedStyleParagraphVerify).
+// Units are format_text's: `lineSpacing` a MULTIPLE (1.15 -> w:line 276, rule auto), `lineHeight` POINTS (-> twentieths) with `lineSpacingRule` exact | atLeast. Both intents: define_style too (the GH #292 S2 probe measured SetSpacingLine on a FRESH style: auto 360 / exact 300 / atLeast 300, reopen included; the SAME stored verify judges it, the new style being the only one that may appear).
+const LINE_SPACING_RULES = Object.freeze(['exact', 'atLeast']);
+const LINE_KEYS = Object.freeze(['lineSpacing', 'lineSpacingRule', 'lineHeight']);
 // GH #292 S8 (LIVE, docs/evidence/gh292s8-style-unset-probe-20261022.json): false persists too -- an EXPLICIT off (saved w:i w:val="0",
 // w:u w:val="none", w:keepNext w:val="false"; ToJSON false), on a fresh style and after a true. It is NOT a removal: the style's
 // TextPr / ParaPr has no Clear / Remove / Reset method, so a field cannot go back to 'inherited' through the public API.
@@ -87,8 +95,22 @@ const STEP_KEYS = Object.freeze(['intent', 'id', 'dependsOn', 'name', 'type', 'b
 // modify_style `next` / `link` = the NAME of another style. No public setter exists -- the write is ONE word /4 Bridge WRITE
 // docx.style.nextLink.write/v1 per field (the editor's Set_Next / Set_Link; the handler resolves both names, checks the types and sets
 // BOTH sides of a link). next: paragraph -> paragraph; link: a paragraph and a character style; a style already linked to a third style
-// is refused, never re-pointed. Clearing either is not offered (not measured).
+// is refused, never re-pointed. Clearing either is NOT offered on write/v1 -- GH #507 MEASURED this directly from the handler's own
+// shipped source (documentserver-patches/9.3.5.0/euro-office-bridge-word-v1/*-candidate/bridge-block.js, test/static/docx-gh292-style-
+// next-link-bridge-handler.test.cjs): its FIRST check is `typeof args.target !== 'string' || args.target === ''` -> `bad-args`, before
+// any style lookup -- there is no clear code path at all to reach, for either field, byte-identical from the capability's rev4
+// introduction through the latest pre-/19 candidate (rev18) in this repo. This is a source fact, not a live behaviour that could later
+// change on its own; write/v1's own semantics stay UNCHANGED.
+// GH #507 U19: modify_style `next` / `link` = `null` CLEARS the field -- a SEPARATE word /19 Bridge WRITE
+// docx.style.nextLink.clear/v1. The LIVE technique probe above (test/live/docx-gh507-style-next-link-clear-technique-probe.live.cjs)
+// ran on prod DS and found CLEARS_AND_PERSISTS on the engine's own internal setters for BOTH fields -- the measured
+// basis for building this capability. next: cleared on the named style alone. link: BOTH sides of the pair are cleared
+// (the handler resolves the partner internally; the product never supplies a target name for a clear). A field already null/unset
+// needs no gate at all -- classify() reports SATISFIED straight from the read, the SAME as an already-matching write. `next`/`link`
+// can mix set (a name) and clear (`null`) in one call.
 const NEXT_LINK = Object.freeze(['next', 'link']);
+const needsBridgeWrite = fields => (fields.next !== undefined && fields.next !== null) || (fields.link !== undefined && fields.link !== null);
+const needsBridgeClear = fields => fields.next === null || fields.link === null;
 
 const isPosNum = v => typeof v === 'number' && Number.isFinite(v) && v > 0;
 const isNonNegNum = v => typeof v === 'number' && Number.isFinite(v) && v >= 0;
@@ -127,11 +149,22 @@ function validateText(text, index) {
   return { ok: true, fields };
 }
 
-function validateParagraph(paragraph, index) {
+function validateParagraph(paragraph, index, action) {
   if (!paragraph || typeof paragraph !== 'object') return { ok: false, detail: `step ${index}: paragraph requires an object` };
   for (const k of Object.keys(paragraph)) if (!PARAGRAPH_FIELDS.includes(k)) return { ok: false, detail: `field-unsupported: step ${index} (style).paragraph.${k}` };
   if (Object.keys(paragraph).length === 0) return { ok: false, detail: `step ${index}: paragraph requires at least one of ${PARAGRAPH_FIELDS.join(', ')}` };
   const fields = {};
+  if (paragraph.lineSpacing !== undefined) {
+    if (paragraph.lineSpacingRule !== undefined || paragraph.lineHeight !== undefined) return { ok: false, detail: `step ${index}: paragraph.lineSpacing cannot be combined with lineSpacingRule / lineHeight -- they set the same property with a different rule` };
+    if (typeof paragraph.lineSpacing !== 'number' || !Number.isFinite(paragraph.lineSpacing) || paragraph.lineSpacing < 0.1 || paragraph.lineSpacing > 10) return { ok: false, detail: `step ${index}: paragraph.lineSpacing must be a multiple between 0.1 and 10 (1.5 = one and a half lines; it is converted to 240ths, never stored raw)` };
+    fields.lineSpacing = paragraph.lineSpacing;
+  } else if (paragraph.lineSpacingRule !== undefined || paragraph.lineHeight !== undefined) {
+    if (paragraph.lineSpacingRule === undefined || paragraph.lineHeight === undefined) return { ok: false, detail: `step ${index}: paragraph.lineSpacingRule and paragraph.lineHeight must be given together` };
+    if (!LINE_SPACING_RULES.includes(paragraph.lineSpacingRule)) return { ok: false, detail: `step ${index}: paragraph.lineSpacingRule must be one of ${LINE_SPACING_RULES.join(', ')}` };
+    if (typeof paragraph.lineHeight !== 'number' || !Number.isFinite(paragraph.lineHeight) || paragraph.lineHeight < 1 || paragraph.lineHeight > 1000) return { ok: false, detail: `step ${index}: paragraph.lineHeight must be a number of points between 1 and 1000` };
+    fields.lineSpacingRule = paragraph.lineSpacingRule;
+    fields.lineHeight = paragraph.lineHeight;
+  }
   if (paragraph.align !== undefined) {
     if (!ALIGNMENTS.includes(paragraph.align)) return { ok: false, detail: `step ${index}: paragraph.align must be one of ${ALIGNMENTS.join(', ')}` };
     fields.align = paragraph.align;
@@ -179,7 +212,8 @@ function plan(step, index) {
   for (const f of NEXT_LINK) {
     if (step[f] === undefined) continue;
     if (action === 'define') return { ok: false, detail: `step ${index}: define_style.${f} is not offered -- define the style, then modify_style.${f}` };
-    if (typeof step[f] !== 'string' || step[f].trim() === '') return { ok: false, detail: `step ${index}: modify_style.${f} must be a non-empty style name` };
+    if (step[f] === null) continue; // GH #507 U19: null = clear
+    if (typeof step[f] !== 'string' || step[f].trim() === '') return { ok: false, detail: `step ${index}: modify_style.${f} must be a non-empty style name or null (clear)` };
     if (f === 'link' && step[f] === step.name) return { ok: false, detail: `step ${index}: modify_style.link names the style itself` };
   }
   const present = ['text', 'paragraph', ...(action === 'define' ? ['basedOn'] : NEXT_LINK)].filter(f => step[f] !== undefined);
@@ -193,7 +227,7 @@ function plan(step, index) {
     fields.text = v.fields;
   }
   if (step.paragraph !== undefined) {
-    const v = validateParagraph(step.paragraph, index); if (!v.ok) return v;
+    const v = validateParagraph(step.paragraph, index, action); if (!v.ok) return v;
     fields.paragraph = v.fields;
   }
   const selector = Object.freeze({ name: step.name });
@@ -222,6 +256,8 @@ function fieldMatches(st, group, key, want) {
   if (!st || !st[group]) return false;
   const have = st[group][key];
   if (isUnobservable(have)) return false;
+  // GH #466 U1-G10: the live style read gives the multiple / points back from the stored twips -- compared in twips, so 1.333 (written 320 / 240) is a match, never a float accident
+  if (group === 'paragraph' && (key === 'lineSpacing' || key === 'lineHeight')) return typeof have === 'number' && Math.round(have * (key === 'lineSpacing' ? 240 : 20)) === Math.round(want * (key === 'lineSpacing' ? 240 : 20));
   return have === want;
 }
 
@@ -240,9 +276,13 @@ function typeMatches(st, want) {
   return !!st && !!st.identity && st.identity.styleType === STYLE_TYPES[want].styleType;
 }
 
-/** GH #292 S4: the style's next / linked style, by NAME (identity.nextName / linkName); an unresolved one never matches. */
+/** GH #292 S4: the style's next / linked style, by NAME (identity.nextName / linkName); an unresolved one never matches.
+ * GH #507 U19: `want === null` means "cleared" -- matches when the read is EXACTLY null (never unset/UNOBSERVABLE,
+ * both of which the driver also reads as null today, but neither IS a cleared field; this family treats only the
+ * driver's own null read, docx-driver.cjs's `nameOf(id, why) = id === null ? null : ...`, as a match). */
 function nameFieldMatches(st, key, want) {
   const have = st && st.identity ? st.identity[key] : undefined;
+  if (want === null) return have === null;
   return typeof have === 'string' && !isUnobservable(have) && have === want;
 }
 
@@ -305,27 +345,31 @@ function classify(primary, op) {
   if (op.fields.paragraph && s.st.identity && s.st.identity.styleType === STYLE_TYPES.character.styleType) return { state: 'FAIL_CLOSED', evidence: { reason: `modify_style-paragraph-fields-on-a-character-style:${op.name}` } };
   const nl = nextLinkRefusal(s.styles, s.st, op);
   if (nl) return { state: 'FAIL_CLOSED', evidence: { reason: nl } };
-  // a link is a PAIR: matched only when the target points back too
-  if (allRequestedMatch(s.st, op.fields) && (op.fields.link === undefined || nameFieldMatches(s.styles[op.fields.link], 'linkName', op.name))) {
+  // a SET link is a PAIR: matched only when the target points back too. A CLEARED link (null) has no target
+  // name to re-check here -- allRequestedMatch already requires THIS style's own linkName to read null.
+  if (allRequestedMatch(s.st, op.fields) && (!op.fields.link || nameFieldMatches(s.styles[op.fields.link], 'linkName', op.name))) {
     if (op.recovery === UNRESOLVED) return { state: 'FAIL_CLOSED', evidence: { reason: 'preservation-baseline-unavailable' } };
     return { state: 'SATISFIED', evidence: { name: op.name, fields: op.fields, proof: 'fresh-live-style-matches-every-requested-field' } };
   }
-  if ((op.fields.next !== undefined || op.fields.link !== undefined) && !runtimeVerified(primary, 'styleNextLinkBridge')) return { state: 'FAIL_CLOSED', evidence: { reason: 'docx-style-next-link-bridge-write-runtime-not-proven' } };
+  if (needsBridgeWrite(op.fields) && !runtimeVerified(primary, 'styleNextLinkBridge')) return { state: 'FAIL_CLOSED', evidence: { reason: 'docx-style-next-link-bridge-write-runtime-not-proven' } };
+  if (needsBridgeClear(op.fields) && !runtimeVerified(primary, 'styleNextLinkClearBridge')) return { state: 'FAIL_CLOSED', evidence: { reason: 'docx-style-next-link-bridge-clear-runtime-not-proven' } };
   return { state: 'APPLY', evidence: { name: op.name, fields: op.fields, unobservable: unobservableRequestedFields(s.st, op.fields) } };
 }
 
 const runtimeVerified = (primary, dependency) => !!(primary && primary.internalGate && primary.internalGate[dependency] === true);
 const styleTypeOf = st => (st && st.identity ? st.identity.styleType : null);
 
-/** GH #292 S4: a next / link the Bridge handler would refuse is refused here first, named (the handler stays the second line). */
+/** GH #292 S4: a next / link the Bridge handler would refuse is refused here first, named (the handler stays the second line).
+ * GH #507 U19: a CLEAR (null) has no target name to validate -- the name/type/pair checks below are SET-only; the Bridge
+ * clear handler's own refusals (style-not-found, target-not-found for an unresolvable link partner, ...) are the second line. */
 function nextLinkRefusal(styles, st, op) {
   const P = STYLE_TYPES.paragraph.styleType, C = STYLE_TYPES.character.styleType;
-  if (op.fields.next !== undefined) {
+  if (op.fields.next !== undefined && op.fields.next !== null) {
     const t = styles[op.fields.next];
     if (!t) return `modify_style-next-style-does-not-exist:${op.fields.next}`;
     if (styleTypeOf(st) !== P || styleTypeOf(t) !== P) return `modify_style-next-type-mismatch:${op.name}:${op.fields.next}`;
   }
-  if (op.fields.link !== undefined) {
+  if (op.fields.link !== undefined && op.fields.link !== null) {
     const t = styles[op.fields.link];
     if (!t) return `modify_style-link-style-does-not-exist:${op.fields.link}`;
     const pair = [styleTypeOf(st), styleTypeOf(t)].sort().join(',');
@@ -344,13 +388,16 @@ function resolve(primary, selector, ctx = {}) {
   if (!s.ok) return { ok: false, target: null, selector, ambiguity: s.reason.toUpperCase().replace(/-/g, '_') };
   // GH #264: a define on an EXISTING name is no longer an ambiguity here -- classify() decides SATISFIED (every requested field matches) vs FAIL_CLOSED (named, with the differing fields)
   if (op.action === 'modify' && s.st === null) return { ok: false, target: null, selector, ambiguity: 'MODIFY_STYLE_NAME_DOES_NOT_EXIST' };
-  return { ok: true, target: { kind: 'style_definition', name: op.name, action: op.action, fields: op.fields, styleNextLinkBridge: runtimeVerified(primary, 'styleNextLinkBridge') }, selector, ambiguity: null };
+  return { ok: true, target: { kind: 'style_definition', name: op.name, action: op.action, fields: op.fields,
+    styleNextLinkBridge: runtimeVerified(primary, 'styleNextLinkBridge'),
+    styleNextLinkClearBridge: runtimeVerified(primary, 'styleNextLinkClearBridge') }, selector, ambiguity: null };
 }
 
 function preDispatchCheck(op, target) {
   const same = target && target.kind === 'style_definition' && target.name === op.name && target.action === op.action;
   if (!same) return { ok: false, dispatched: false, detail: 'style-definition-target-unresolved' };
-  if ((op.fields.next !== undefined || op.fields.link !== undefined) && target.styleNextLinkBridge !== true) return { ok: false, dispatched: false, detail: 'docx-style-next-link-bridge-write-runtime-not-proven' };
+  if (needsBridgeWrite(op.fields) && target.styleNextLinkBridge !== true) return { ok: false, dispatched: false, detail: 'docx-style-next-link-bridge-write-runtime-not-proven' };
+  if (needsBridgeClear(op.fields) && target.styleNextLinkClearBridge !== true) return { ok: false, dispatched: false, detail: 'docx-style-next-link-bridge-clear-runtime-not-proven' };
   return { ok: true };
 }
 
@@ -362,7 +409,8 @@ function lower(op, target) {
   // OWN sub-choice, not the dispatcher's.
   const meta = Object.freeze({ family: 'styleDefinition', action: 'styleDefinition', mode: target.action, name: target.name, fields: target.fields,
     ...(target.fields.type ? { styleType: STYLE_TYPES[target.fields.type] } : {}),
-    ...(target.fields.next !== undefined || target.fields.link !== undefined ? { bridgeStyleNextLink: true } : {}) });
+    ...(needsBridgeWrite(target.fields) ? { bridgeStyleNextLink: true } : {}),
+    ...(needsBridgeClear(target.fields) ? { bridgeStyleNextLinkClear: true } : {}) });
   return { kind: 'callCommand', body: commandBody(meta), meta };
 }
 
@@ -402,9 +450,11 @@ try {
   } else {
     if (!style) return;
   }
-  // GH #292 S4: the Bridge gate BEFORE any public setter -- a gate refusal writes nothing at all (the driver prepends __eoS4Gate / __eoS4Write)
-  let s4 = null;
+  // GH #292 S4 / GH #507 U19: the Bridge gate(s) BEFORE any public setter -- a gate refusal writes nothing at all
+  // (the driver prepends __eoS4Gate/__eoS4Write and/or __eoS19Gate/__eoS19Clear, whichever this command needs).
+  let s4 = null, s19 = null;
   if (m.bridgeStyleNextLink === true) { s4 = __eoS4Gate(); if (!s4.ok) return { ok: false, stage: 'bridge-write-gate', reason: s4.reason, mutation: 'NONE' }; }
+  if (m.bridgeStyleNextLinkClear === true) { s19 = __eoS19Gate(); if (!s19.ok) return { ok: false, stage: 'bridge-clear-gate', reason: s19.reason, mutation: 'NONE' }; }
   if (m.fields.text) {
     const tp = typeof style.GetTextPr === 'function' ? style.GetTextPr() : null;
     if (tp) {
@@ -440,13 +490,21 @@ try {
       if (m.fields.paragraph.keepNext !== undefined && typeof pp.SetKeepNext === 'function') pp.SetKeepNext(m.fields.paragraph.keepNext);
       if (m.fields.paragraph.keepLines !== undefined && typeof pp.SetKeepLines === 'function') pp.SetKeepLines(m.fields.paragraph.keepLines);
       if (m.fields.paragraph.pageBreakBefore !== undefined && typeof pp.SetPageBreakBefore === 'function') pp.SetPageBreakBefore(m.fields.paragraph.pageBreakBefore);
+      // GH #466 U1-G10 (LIVE): the SAME SetSpacingLine call format_text uses -- a multiple in 240ths with 'auto', points in twentieths with exact / atLeast
+      if (m.fields.paragraph.lineSpacing !== undefined && typeof pp.SetSpacingLine === 'function') pp.SetSpacingLine(Math.round(m.fields.paragraph.lineSpacing * 240), 'auto');
+      if (m.fields.paragraph.lineSpacingRule !== undefined && typeof pp.SetSpacingLine === 'function') pp.SetSpacingLine(Math.round(m.fields.paragraph.lineHeight * 20), m.fields.paragraph.lineSpacingRule);
     }
   }
-  if (s4) {
+  if (s4 || s19) {
     for (const f of ['next', 'link']) {
       if (m.fields[f] === undefined) continue;
-      const w = __eoS4Write(s4.bridge, { style: m.name, field: f, target: m.fields[f] });
-      if (!w.ok) return Object.assign({ stage: 'bridge-write', field: f }, w);
+      if (m.fields[f] === null) {
+        const w = __eoS19Clear(s19.bridge, { style: m.name, field: f });
+        if (!w.ok) return Object.assign({ stage: 'bridge-clear', field: f }, w);
+      } else {
+        const w = __eoS4Write(s4.bridge, { style: m.name, field: f, target: m.fields[f] });
+        if (!w.ok) return Object.assign({ stage: 'bridge-write', field: f }, w);
+      }
     }
     return { ok: true };
   }
@@ -478,7 +536,9 @@ function verifyPrimitive(op, before, after) {
   if (!a.ok) return { ok: false, evidence: { reason: `after-${a.reason}` } };
   if (a.st === null) return { ok: false, evidence: { reason: 'style-not-found-after-write' } };
   const unobs = unobservableRequestedFields(a.st, op.fields);
-  const pairOk = op.fields.link === undefined || nameFieldMatches(a.styles[op.fields.link], 'linkName', op.name);
+  // a SET link re-checks the target's own pointer-back; a CLEARED link (null) has no target name here --
+  // allRequestedMatch already required THIS style's own linkName to read null, which is the whole of it.
+  const pairOk = !op.fields.link || nameFieldMatches(a.styles[op.fields.link], 'linkName', op.name);
   const ok = (op.action === 'define' ? b.st === null : true) && allRequestedMatch(a.st, op.fields) && unobs.length === 0 && pairOk;
   return { ok, evidence: { name: op.name, fields: op.fields, unobservableAfter: unobs, styleReadAfter: a.st } };
 }
@@ -492,20 +552,29 @@ function verifyPrimitive(op, before, after) {
  * every OTHER style's own fields, and the body's own pStyle/direct-formatting, unchanged --
  * never a guessed claim about the rendered APPEARANCE of paragraphs using the modified style.
  */
-function verifyPreservation(op, before, after) {
+function verifyPreservationCore(op, before, after) {
   const b = styleAt(before && before.primary, op.name);
   const a = styleAt(after && after.primary, op.name);
   if (!b.ok || !a.ok) return { ok: false, evidence: { reason: !b.ok ? `before-${b.reason}` : `after-${a.reason}` } };
-  const sameOtherStyles = otherStylesKey(b.styles, op.name, op.fields.link) === otherStylesKey(a.styles, op.name, op.fields.link);
+  // GH #507 U19: a CLEARED link (null) ALSO clears the partner's own link, server-side (the handler clears both
+  // sides of the pair). The partner's NAME is never surfaced to the product -- it is read here from the
+  // BEFORE-snapshot's own identity (the style this op.name pointed to just before the clear ran), the only
+  // place this family can learn it, and exempted the SAME way a SET link's target already is.
+  const linkExempt = op.fields.link === null ? (b.st && b.st.identity ? b.st.identity.linkName : null) : op.fields.link;
+  const sameOtherStyles = otherStylesKey(b.styles, op.name, linkExempt) === otherStylesKey(a.styles, op.name, linkExempt);
   const sameBody = bodyKey(before.primary) === bodyKey(after.primary);
   const ok = sameOtherStyles && sameBody;
   return { ok, evidence: { otherStylesUnchanged: sameOtherStyles, bodyUnchanged: sameBody } };
 }
 
+function verifyPreservation(op, before, after) {
+  return withPendingRevisionPreservation(verifyPreservationCore(op, before, after), before, after);
+}
+
 /** L2: the final style holds exactly the requested fields. */
 function wholeTaskChecks(op, finalObservation) {
   const s = styleAt(finalObservation.primary, op.name);
-  const ok = s.ok && s.st !== null && allRequestedMatch(s.st, op.fields) && (op.fields.link === undefined || nameFieldMatches(s.styles[op.fields.link], 'linkName', op.name));
+  const ok = s.ok && s.st !== null && allRequestedMatch(s.st, op.fields) && (!op.fields.link || nameFieldMatches(s.styles[op.fields.link], 'linkName', op.name));
   return [{ name: `${op.id}: style '${op.name}' (${op.action}) matches ${Object.keys(op.fields).join('+')}`, ok }];
 }
 
@@ -534,7 +603,7 @@ function styleNamesOf(task) {
 }
 
 module.exports = {
-  TEXT_FIELDS, PARAGRAPH_FIELDS, ALIGNMENTS, STEP_KEYS, STYLE_TYPES, LANGUAGE_PATTERN,
+  TEXT_FIELDS, PARAGRAPH_FIELDS, LINE_KEYS, ALIGNMENTS, STEP_KEYS, STYLE_TYPES, LANGUAGE_PATTERN,
   plan, classify, resolve, preDispatchCheck, lower, commandBody,
   verifyPrimitive, verifyPreservation, wholeTaskChecks, producedText,
   styleAt, fieldMatches, groupMatches, allRequestedMatch, basedOnMatches, typeMatches, unobservableRequestedFields, otherStylesKey, bodyKey,

@@ -151,7 +151,7 @@ test('driver: the drawing read is generated only when asked, each getter on its 
   };
   const q = () => readQuery([], { drawingSheets: ['*'] });
   const out = new Function('Api', q())(mkApi()).drawingReads;
-  // X-O08-7 (16fd90b9, LIVE r3): `d` has no GetLine -- strokeWidth is 'UNOBSERVABLE:no-GetLine', the
+  // X-O08-7 (ref, LIVE r3): `d` has no GetLine -- strokeWidth is 'UNOBSERVABLE:no-GetLine', the
   // same unconditional-field shape width/height/rotation already use, never a gap by itself.
   // DS9346 (owner D5=B, docs/DS9346-RUNTIME-RETIREMENT.md): the fake bridge (test/fakes/ds-bridge-runtime.cjs)
   // now loads the 9.3.5.0 block directly -- that block carries the FULL capability set (including

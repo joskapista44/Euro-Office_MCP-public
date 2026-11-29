@@ -33,7 +33,7 @@ const XLSX_RUNTIME_24_ID = '9.3.5|euro-office-bridge-v1/9.3.5.0/24';
 // (the engine's null shape -- an empty <workbookProtection/> element -- now answers {lockStructure:false}); no
 // capability added or removed, every other handler byte-identical (test/static/ds935-bridge25-write-handler-identity.test.cjs)
 const XLSX_RUNTIME_25_ID = '9.3.5|euro-office-bridge-v1/9.3.5.0/25';
-// Review fix (internal tracker, f0451f47): /26 = /25 + ONE guard change in TWO existing handlers (worksheet.copy/v1,
+// Review fix (internal tracker): /26 = /25 + ONE guard change in TWO existing handlers (worksheet.copy/v1,
 // sheet.table.write/v1 -- the SAME workbook.protection.read/v1 getter, not asc_isProtectedWorkbook()); no capability
 // added or removed, every other handler byte-identical (test/acceptance/ds935-bridge26-worksheet-copy-table-write-protection.test.cjs)
 const XLSX_RUNTIME_26_ID = '9.3.5|euro-office-bridge-v1/9.3.5.0/26';

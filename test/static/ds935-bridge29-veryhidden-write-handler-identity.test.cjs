@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * GH #365 option C, U1 (card an internal branch, kioszto zero): the /29-veryhidden CANDIDATE
+ * GH #365 option C, U1 (card an internal branch, internal assignment): the /29-veryhidden CANDIDATE
  * (documentserver-patches/9.3.5.0/euro-office-bridge-v1/rev29-veryhidden-candidate/bridge-block.js,
  * NOT installed anywhere) CARRIES EVERY /28 HANDLER BYTE-IDENTICAL, with EXACTLY ONE NEW
  * capability added: "sheet.veryHidden.read/v1". No existing capability is removed or modified.

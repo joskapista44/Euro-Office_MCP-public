@@ -57,7 +57,7 @@ const drawings = require('../drawings.cjs');
  * family's own correctness since size is never exact-matched either way, but the gap is named,
  * not glossed over. Flagged as a LIVE acceptance question, not resolved by this patch.
  *
- * v2 (16fd90b9, a LIVE measurement round): `insert_shape` gains an OPTIONAL `stroke: { width,
+ * v2 (a LIVE measurement round): `insert_shape` gains an OPTIONAL `stroke: { width,
  * color }`. WIDTH is the measured READABLE axis -- `shape.SetLine(Api.CreateStroke(...))`
  * written AFTER creation (the exact mechanism LIVE-measured, not AddShape's own stroke argument,
  * which was never independently re-measured for readback), then `shape.GetLine().GetWidth()`

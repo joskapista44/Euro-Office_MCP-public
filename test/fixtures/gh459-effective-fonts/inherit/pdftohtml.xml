@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE pdf2xml SYSTEM "pdf2xml.dtd">
+
+<pdf2xml producer="poppler" version="26.01.0">
+<page number="1" position="absolute" top="0" left="0" height="792" width="612">
+	<fontspec id="0" size="11" family="BAAAAA+Caladea" color="#000000"/>
+	<fontspec id="1" size="11" family="CAAAAA+Liberation Sans" color="#000000"/>
+<text top="74" left="72" width="292" height="11" font="0">INH the quick brown fox jumps over the lazy dog 0123456789</text>
+<text top="84" left="72" width="303" height="16" font="1">STY the quick brown fox jumps over the lazy dog 0123456789</text>
+<text top="96" left="72" width="305" height="16" font="1">THM the quick brown fox jumps over the lazy dog 0123456789</text>
+</page>
+</pdf2xml>

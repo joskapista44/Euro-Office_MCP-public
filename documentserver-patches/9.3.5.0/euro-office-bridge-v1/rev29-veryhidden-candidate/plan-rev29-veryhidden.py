@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-GH #365 option C, U1 (card an internal branch, kioszto zero, OWNER-GO: the owner "C GO" owner channel,
+GH #365 option C, U1 (card an internal branch, internal assignment, OWNER-GO: the owner "C GO" owner channel,
 rogzitve 2026-11-06 07:59, valasz 49439) -- derive the euro-office-bridge-v1 /29 fresh-install PLAN
 for DS 9.3.5, EXTENDING the /28 Bridge block (this directory's own bridge-block.js, built by the
 sibling build-rev29-veryhidden.py) with THREE engine REPLACE steps, in the SAME plan (ONE

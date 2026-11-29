@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE pdf2xml SYSTEM "pdf2xml.dtd">
+
+<pdf2xml producer="poppler" version="26.01.0">
+<page number="1" position="absolute" top="0" left="0" height="792" width="612">
+	<fontspec id="0" size="11" family="BAAAAA+Liberation Sans" color="#000000"/>
+	<fontspec id="1" size="14" family="BAAAAA+Liberation Sans" color="#000000"/>
+	<fontspec id="2" size="11" family="CAAAAA+Liberation Sans" color="#000000"/>
+	<fontspec id="3" size="11" family="DAAAAA+Liberation Sans" color="#000000"/>
+	<fontspec id="4" size="11" family="EAAAAA+Liberation Sans-Italic" color="#000000"/>
+<text top="71" left="72" width="309" height="16" font="0">AR11 the quick brown fox jumps over the lazy dog 0123456789</text>
+<text top="83" left="72" width="393" height="20" font="1">AR14 the quick brown fox jumps over the lazy dog 0123456789</text>
+<text top="100" left="72" width="323" height="16" font="2"><b>ARB the quick brown fox jumps over the lazy dog 0123456789</b></text>
+<text top="112" left="72" width="300" height="16" font="3"><i>ARI the quick brown fox jumps over the lazy dog 0123456789</i></text>
+<text top="125" left="72" width="326" height="16" font="4"><i><b>ARBI the quick brown fox jumps over the lazy dog 0123456789</b></i></text>
+</page>
+</pdf2xml>

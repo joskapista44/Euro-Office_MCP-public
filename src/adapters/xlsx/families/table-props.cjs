@@ -61,7 +61,7 @@ const B25_BRIDGE_WRITE_RUNTIMES = XLSX_B25_BRIDGE_WRITE_RUNTIME_IDS;
 // (test/static/ds935-bridge24-write-handler-identity.test.cjs's byte-identity warrant names sheet.table.write/v1
 // as the ONE exception on /24, the totalsRow branch); /25 (the W2 regression fix) carries the SAME handler
 // byte-identical (test/static/ds935-bridge25-write-handler-identity.test.cjs names workbook.protection.read/v1 as
-// /25's ONE exception, not this one), so it accepts value:false too. /26 (review fix, f0451f47: the two handler
+// /25's ONE exception, not this one), so it accepts value:false too. /26 (review fix: the two handler
 // guards switch to the workbook.protection.read/v1 getter) touches sheet.table.write/v1's PROTECTION GUARD only --
 // the totalsRow value:false branch it checks here is outside that guard and stays byte-identical
 // (test/acceptance/ds935-bridge26-worksheet-copy-table-write-protection.test.cjs), so it accepts value:false too.

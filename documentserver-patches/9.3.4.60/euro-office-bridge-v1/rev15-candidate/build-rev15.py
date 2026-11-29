@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-X-O05/5-B (card an internal branch, kioszto zero;
+X-O05/5-B (card an internal branch, internal assignment;
 owner-GO the owner, owner channel/36664, relayed comment #ref: "B: DS Bridge iras, UJ
 DS-revizio") -- OFFLINE build of the euro-office-bridge-v1 patchVersion /15 CANDIDATE.
 

@@ -1,0 +1,7 @@
+word/document.xml
+word/endnotes.xml
+word/footer1.xml
+word/footer2.xml
+word/footnotes.xml
+word/_rels/document.xml.rels
+word/settings.xml

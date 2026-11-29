@@ -109,12 +109,16 @@ function c5Areas(op, readOf) {
   return [...out];
 }
 const C5_MAX_CELLS = 400;
-/** What C5 was NOT measured for stays refused, named: more than one merge area in one write (adjacent merges), and an area too large for the in-body member guard. */
+/** What C5 was NOT measured for stays refused, named: an area too large for the in-body member guard. GH #502: SEVERAL merge areas in one write (separate or adjacent) are no longer
+ * refused here -- c5Wrap already UnMerges every area first, runs the composite once and re-Merges every area in the `finally`, and the member guard reads the members of ALL of them;
+ * the size limit applies to EACH area. Whether the engine keeps every merge is decided by the stored-content LIVE harness (test/live/xlsx-gh502-*), not assumed here. */
 function c5Gap(areas) {
-  if (areas.length > 1) return { reason: 'xlsx-format-remove-multi-merge-unmeasured', areas: areas.slice(0, 5), count: areas.length };
-  const m = areas.length ? parseRange(areas[0]) : null;
-  const size = m ? cellsOf(m).length : 0;
-  return size > C5_MAX_CELLS ? { reason: 'xlsx-format-remove-merge-too-large', mergeArea: areas[0], cells: size, max: C5_MAX_CELLS } : null;
+  for (const area of areas) {
+    const m = parseRange(area);
+    const size = m ? cellsOf(m).length : 0;
+    if (size > C5_MAX_CELLS) return { reason: 'xlsx-format-remove-merge-too-large', mergeArea: area, cells: size, max: C5_MAX_CELLS };
+  }
+  return null;
 }
 
 /** [key, isBad, why] rows -- table-driven (review, point 3), so `unrestorable`'s own body is a

@@ -30,10 +30,32 @@ const { PRESERVATION_MODE } = require('./plan.cjs');
  *   verification                         the L1 verdict object, if verification ran
  *   preservationMode                     the operation's declared placement (plan.cjs)
  *   integralPreservation                 the L3 verdict object, when the mode is PRIMITIVE_INTEGRAL
+ *   noWriteReasons                       the dispatched op's own family's exported no-write-reason
+ *                                        list (its module's `noWriteReasons`), or null/absent when
+ *                                        the family does not define one
  *
  * PRIMITIVE_INTEGRAL: a passing L1 is not enough -- APPLIED also needs a PASSING integral
  * preservation verdict. A missing one is treated as not proven, so an executor that forgot to run
  * it cannot produce a verified write for such an operation.
+ *
+ * NAMED-NO-WRITE CERTAINTY (an owner-authorized core decision, after a LIVE finding: a family's
+ * own commandBody can refuse, named, strictly BEFORE its first mutating engine call -- yet the
+ * generation bump above still happens, because it is a SESSION-level artifact of calling the
+ * driver at all, never proof that the driver's own script attempted a mutation). The generation
+ * check alone therefore cannot distinguish "the script never touched anything" from "the script
+ * touched something and we cannot tell what" -- TWO INDEPENDENT facts are required before this
+ * is treated as certain, neither sufficient alone:
+ *   (1) the dispatch's own lifted reason (`dispatchResult.reason`) is a member of the family's
+ *       OWN exported `noWriteReasons` -- a name the family itself vouches for as pre-mutation;
+ *   (2) the ALREADY-RUN fresh verify-read (`verification`, L1) proves the target's value never
+ *       actually moved (`verification.evidence.unchanged === true`) -- a generic, family-agnostic
+ *       signal every family's own verifyPrimitive sets, independent of `ok` (which answers "is it
+ *       the REQUESTED value", not "did it change at all").
+ * Either fact missing on its own (an unlisted/absent reason, or a verify read that disagrees or
+ * never ran) falls through to the EXISTING, unchanged VERIFY_CANNOT_PROVE_TERMINAL_STATE path --
+ * the fail-safe direction, exactly as before this decision. A reason the family deliberately
+ * EXCLUDED from its own list (e.g. every "...-rolled-back" shape, which mutated before failing)
+ * is, by that same exclusion, never a member of (1) -- no separate check needed here for it.
  */
 function classifyDispatchAttempt({
   generationBefore,
@@ -44,6 +66,7 @@ function classifyDispatchAttempt({
   operationIndex = null,
   preservationMode = PRESERVATION_MODE.NONE,
   integralPreservation = null,
+  noWriteReasons = null,
 }) {
   if (!Number.isInteger(generationBefore) || !Number.isInteger(generationAfter)) {
     // Without the generation pair nothing can be proven either way: that is a caller error.
@@ -85,6 +108,27 @@ function classifyDispatchAttempt({
   }
   if (dispatchResult.partiallyApplied === true) {
     return uncertain(UNCERTAINTY_REASON.ADAPTER_REPORTED_PARTIALLY_APPLIED);
+  }
+  // NAMED-NO-WRITE CERTAINTY (see header comment): checked BEFORE the generic verify-gate below,
+  // since it is a MORE CERTAIN outcome than "cannot prove" when both its conditions hold -- and a
+  // guard, never assumed from either fact alone, that it is checked against a FAILING verify
+  // (never a PASS, which would mean the write landed, contradicting "unchanged").
+  const dispatchReason = typeof dispatchResult.reason === 'string' ? dispatchResult.reason : null;
+  const reasonIsNamedNoWrite = Array.isArray(noWriteReasons) && dispatchReason !== null && noWriteReasons.includes(dispatchReason);
+  // `verification` is orchestrate.cjs's own L1 envelope -- its `.evidence` is `{ ok, evidence,
+  // operationId }`, where the INNER `evidence` is the family's own verifyPrimitive() return
+  // (runHook's `{ ...out, ...context }` spread, orchestrate.cjs). The family's `unchanged` flag
+  // therefore lives at `verification.evidence.evidence.unchanged`, never one level shallower.
+  const familyEvidence = verification && verification.evidence ? verification.evidence.evidence : null;
+  const verifyProvesUnchanged = !!(verification && verification.verdict !== VERDICT.PASS && familyEvidence && familyEvidence.unchanged === true);
+  if (reasonIsNamedNoWrite && verifyProvesUnchanged) {
+    return Object.freeze({
+      certainty: 'CERTAIN_NONE',
+      status: OPERATION_STATUS.FAILED,
+      verification: VERIFICATION.DISPATCH_ONLY,
+      uncertainty: null,
+      noWriteReason: dispatchReason,
+    });
   }
   if (!verification || verification.verdict !== VERDICT.PASS) {
     return uncertain(UNCERTAINTY_REASON.VERIFY_CANNOT_PROVE_TERMINAL_STATE);

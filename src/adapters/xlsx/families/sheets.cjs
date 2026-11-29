@@ -45,6 +45,8 @@ const drawings = require('../drawings.cjs');
  */
 
 const INTENTS = Object.freeze(['create_sheet', 'rename_sheet', 'delete_sheet', 'move_sheet', 'copy_sheet']);
+/** GH #501: the conditional-format types a copied sheet may host. xlExpression: W3f. The other four are the types the reader reads in full; each needs its own LIVE pass (test/live/xlsx-gh501-*) -- a type that fails there is REMOVED from this list, nothing else changes. */
+const COPY_MEASURED_CF_TYPES = Object.freeze(['xlExpression', 'xlCellValue', 'xlAboveAverageCondition', 'xlTop10', 'xlUniqueValues', 'xlColorScale', 'xlDatabar', 'xlIconSets']);
 
 /**
  * M11.5c.4 (owner: M11.5 continuous mandate, internal tracker): copy_sheet writes ONLY through the DS Bridge WRITE
@@ -235,8 +237,13 @@ function copyBlocked(primary, s, available) {
   const selfRules = selfReferencingRules(primary, s.sheet);
   if (selfRules.length) return fail('xlsx-copy-rule-self-reference-not-mapped', { sheet: s.sheet, rules: selfRules.slice(0, 10), count: selfRules.length });
   // M7 S1 made an xlCellValue rule OBSERVABLE (the read), not copyable: what asc_copyWorksheet does with one hosted on
-  // the copied sheet is not measured -> still refused before the write (only xlExpression was measured in W3f)
-  const unmeasuredCopy = (primary.rules.bySheet[s.sheet] || []).filter(r => r.kind === 'conditional' && r.type !== 'xlExpression');
+  // the copied sheet was not measured (only xlExpression, W3f) -> refused before the write. GH #500-series (#501): the four
+  // OTHER types the whole-sheet reader reads in full (COPY_MEASURED_CF_TYPES) are released for the copy; the copy's own rules are
+  // proven by copyMatches (kind, type, operator, range, formulas), so a type the engine does not carry over fails L1, not silently.
+  // GH #501 part 2: xlColorScale / xlDatabar / xlIconSets are observable now (their thresholds and looks are read, dependencies.cjs),
+  // so a rule of those types on ANY sheet no longer makes the rules axis incomplete; on the copied sheet the copy is proven by
+  // copyMatches (type, thresholds incl. formula-typed ones, colours / icons) -- a miss fails L1 with the named diff.
+  const unmeasuredCopy = (primary.rules.bySheet[s.sheet] || []).filter(r => r.kind === 'conditional' && !COPY_MEASURED_CF_TYPES.includes(r.type));
   if (unmeasuredCopy.length) return fail('xlsx-copy-conditional-type-not-measured-for-copy', { sheet: s.sheet, rules: unmeasuredCopy.slice(0, 10), count: unmeasuredCopy.length });
   if (!objectsComplete(primary.objects[s.sheet])) return fail('xlsx-copy-source-objects-unobservable', { objects: primary.objects[s.sheet] || null });
   // the defined names must be observable, and nothing on the source may be unresolvable
@@ -513,4 +520,4 @@ const liveExtras = op => {
   return { drawingSheets: ['*'], workbookProtection: true };
 };
 
-module.exports = { INTENTS, B03_BRIDGE_WRITE_RUNTIMES, liveExtras, plan, classify, resolve, lower, verifyPrimitive, verifyPreservation, wholeTaskChecks, windowsOf, nameProblem, referencesTo };
+module.exports = { INTENTS, COPY_MEASURED_CF_TYPES, B03_BRIDGE_WRITE_RUNTIMES, liveExtras, plan, classify, resolve, lower, verifyPrimitive, verifyPreservation, wholeTaskChecks, windowsOf, nameProblem, referencesTo };

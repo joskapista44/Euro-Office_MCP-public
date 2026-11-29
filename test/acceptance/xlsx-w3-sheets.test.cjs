@@ -270,7 +270,7 @@ test('delete_sheet UNOBSERVABLE -> refused before any write (0 command): a reade
   const variants = [
     ['name on a missing sheet', b => { b[1].objects = { charts: [], pivots: [], names: [{ name: 'Gone', refersTo: '=Nowhere!$A$1' }] }; }, /missing-sheet:Nowhere/],
     ['unknown name in a formula', b => { b[1].cells.D1 = { v: 1, f: '=NoSuchName*2' }; }, /unknown-name:NoSuchName/],
-    ['unmeasured conditional type', b => { b[1].rules = [{ kind: 'conditional', type: 'xlColorScale', range: 'F1', formula: '' }]; }, /conditional-type-not-measured/],
+    ['unmeasured conditional type', b => { b[1].rules = [{ kind: 'conditional', type: 'xlTextString', range: 'F1', formula: '' }]; }, /conditional-type-not-measured/],
     ['a structured reference', b => { b[1].cells.D1 = { v: 1, f: '=SUM(Table1[Col])' }; }, /external-or-structured-reference/],
     ['a literal chart series name (unmeasured shape)', b => { b[0].objects = { charts: [{ type: 'bar', series: [{ name: 'Revenue', values: '=Data!$B$2', cat: '', x: '' }] }], pivots: [], names: [] }; }, /series-shape-not-measured/],
   ];

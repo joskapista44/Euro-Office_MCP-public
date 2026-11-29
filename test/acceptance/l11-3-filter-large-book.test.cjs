@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * L-11/3 (kiosztó: zero, kártya an internal branch; the owner 36660
+ * L-11/3 (internal assignment, an internal branch; the owner
  * kérdésének a válasza): a leltár L-11 megjegyzése ">5000 cella tiltva"-t mond -- MA MÁR HAMIS. A read
  * bound owner-dontés C (PR #160) 5000-ről 45000-re emelte (xlsx-driver.cjs MAX_READ_CELLS), ÉS
  * filter_range NEM tiered (nincs a TIERED_INTENTS-ben, a saját `layout` extrája nincs a
@@ -9,7 +9,7 @@
  * HATÁRT, ezt a fájlt NEM lazítja). A nem-tiered refúzió (refusalOf, xlsx-driver.cjs ~1104.sor) a read
  * bound FÖLÖTT jön -- tehát a határ filter_range-re MA 45000/45001, nem 5000/5001.
  *
- * REVIEW/LIVE FIX (a maintainer, kártya-komment #ref): a filter_range saját X-L05 kapuja (a kézzel elrejtett
+ * REVIEW/LIVE FIX (a maintainer, komment #ref): a filter_range saját X-L05 kapuja (a kézzel elrejtett
  * sorok felismerése) a driver `layout` olvasatát kéri a CÉL LAPRA -- és annak a lapnak a SAJÁT
  * maxCol+maxRow összege a driver EGY MÁSIK, FÜGGETLEN határa alá esik: xlsx-driver.cjs
  * MAX_LAYOUT_ITEMS = 2000. A megosztott fake driver (test/fakes/fake-xlsx-driver.cjs) ezt a 2000-es

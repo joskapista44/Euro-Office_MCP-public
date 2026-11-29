@@ -3,10 +3,10 @@
 const { BRIDGE_CAPABILITIES, BRIDGE_CLIENT_SRC, BRIDGE_HYDRATIONS, BRIDGE_HYDRATE_CLIENT_SRC, BRIDGE_WRITES, BRIDGE_WRITE_CLIENT_SRC, BRIDGE_SERIES_STYLE_WRITE_CLIENT_SRC, BRIDGE_COPY_WRITE_CLIENT_SRC, BRIDGE_CHART_DELETE_WRITE_CLIENT_SRC, BRIDGE_DATA_POINT_STYLE_WRITE_CLIENT_SRC, BRIDGE_TABLE_WRITE_CLIENT_SRC, BRIDGE_PROTECTION_WRITE_CLIENT_SRC, BRIDGE_WORKBOOK_PROTECTION_WRITE_CLIENT_SRC } = require('./ds-bridge.cjs');
 const { ACCEPTED_RUNTIMES, XLSX_RUNTIME_IDS, XLSX_B05_BRIDGE_WRITE_RUNTIME_ENTRIES, XLSX_B05_BRIDGE_WRITE_RUNTIME_IDS, XLSX_B10_BRIDGE_WRITE_RUNTIME_ENTRIES, XLSX_B10_BRIDGE_WRITE_RUNTIME_IDS, XLSX_B03_BRIDGE_WRITE_RUNTIME_ENTRIES, XLSX_B03_BRIDGE_WRITE_RUNTIME_IDS, XLSX_B22_BRIDGE_WRITE_RUNTIME_ENTRIES, XLSX_B22_BRIDGE_WRITE_RUNTIME_IDS, XLSX_B23_BRIDGE_WRITE_RUNTIME_ENTRIES, XLSX_B23_BRIDGE_WRITE_RUNTIME_IDS, XLSX_B24_BRIDGE_WRITE_RUNTIME_ENTRIES, XLSX_B24_BRIDGE_WRITE_RUNTIME_IDS, XLSX_B25_BRIDGE_WRITE_RUNTIME_ENTRIES, XLSX_B25_BRIDGE_WRITE_RUNTIME_IDS, XLSX_B26_BRIDGE_WRITE_RUNTIME_ENTRIES, XLSX_B26_BRIDGE_WRITE_RUNTIME_IDS, XLSX_B27_BRIDGE_WRITE_RUNTIME_ENTRIES, XLSX_B27_BRIDGE_WRITE_RUNTIME_IDS, XLSX_B28_BRIDGE_WRITE_RUNTIME_ENTRIES, XLSX_B28_BRIDGE_WRITE_RUNTIME_IDS, XLSX_B29_BRIDGE_WRITE_RUNTIME_ENTRIES, XLSX_B29_BRIDGE_WRITE_RUNTIME_IDS, cacheKeyOf, HANDSHAKE_BODY, classifyHandshake } = require('../../core/runtime-identity.cjs');
 
-const { startConfigHost, readDsOpenState, openWaitFailureDetail } = require('./config-host.cjs');
+const { startConfigHost, readDsOpenState, openWaitFailureDetail, attachOpenDiagnostics, buildOpenDiagnostics, runOpenWithShortRetry } = require('./config-host.cjs');
 const { observePage, settleSaveAck, dsIdentity, confirmForceSave, closeResult } = require('./save-ack.cjs');
 const { defaultWait } = require('../../core/session/open.cjs');
-const { resolveConfigSource } = require('./config-source.cjs');
+const { resolveConfigSource, sessionUserOf } = require('./config-source.cjs');
 const { wireBody, decodeWire } = require('./wire-codec.cjs');
 
 /**
@@ -33,12 +33,6 @@ const MAX_READ_CELLS = 45000;
 const MAX_COMMENT_SCAN_CELLS = 20000;
 const MAX_COMMENTS = 1000;
 
-// The driver's OWN literal detail string for a wait that saw NEITHER __ready NOR __error NOR any onWarning/onInfo
-// (config-host.cjs openWaitFailureDetail) -- anchored at the START so it matches only that unwrapped detail, never
-// a mention of the phrase inside a DIFFERENT wrapped message (e.g. the model-ready loop's own "live spreadsheet
-// model not ready (no-ds-event: ...)").
-const NO_DS_EVENT_PATTERN = /^no-ds-event:/;
-
 /**
  * M7 S32 slice 1 (owner GO 2026-10-03, owner channel; contract docs/evidence/M7-S32-TIERED-CONTRACT.md): above
  * MAX_READ_CELLS and up to MAX_TIERED_CELLS used cells, a write_range / clear_range task is observed in TIERS -- every
@@ -56,7 +50,7 @@ const MAX_TIERED_CELLS = 50000;
 const MAX_FORMULA_INDEX = 5000;
 /** The extras a tiered request may carry (slice 2): the dependency readers and the AutoFilter read of named sheets. */
 // X-T01b: formatSheets too -- on a tiered read the digest (T2) carries each cell's number format on those sheets
-// X-L13/6 (fdb66c26's code-level survey): runCells (keyed by the exact requested sheet+cell pair), panes +
+// X-L13/6 (code-level survey): runCells (keyed by the exact requested sheet+cell pair), panes +
 // sheetVisibility (per-SHEET, not per-cell), cfRanges and validationRanges (each keyed by the exact requested
 // sheet+range pair) -- none of the four scans the used range; their cost is bounded by the TASK's own request
 // shape, not by the workbook's used-cell count.
@@ -276,11 +270,38 @@ const chartStyleDispatchResult = r => b05DispatchResult(r, 'chartStyle');
  * a script's own controlled, named failure (e.g. comments.cjs's `add-returned-null`) was silently
  * reported as a successful dispatch, leaving the later observeFresh/verify read to (fail to) prove
  * what actually happened -- the DISPATCHED_OUTCOME_UNKNOWN shape measured throughout this card.
+ *
+ * GH #433 U2 v2's own LIVE finding: the family's named `res.stage` was only reachable
+ * one level down, inside `evidence.stage` -- it was promoted into `outcome` (prefixed `script-`)
+ * but never carried at this object's OWN top level, so write-tools.cjs's failureOf(), which reads
+ * uncertainty.dispatchEvidence.stage directly (classifyDispatchAttempt passes this return value
+ * through verbatim as dispatchEvidence), never saw it. Additive: a top-level `stage` appears only
+ * when the script's own result carried one; `outcome`/`evidence`/`error` are unchanged, so an
+ * existing caller reading any of those is unaffected.
  */
+/**
+ * GH #510: poll a family's read-only settle probe (a callCommand body returning { ok:true, settled:boolean }) until it settles or the family's timeout
+ * elapses. Condition-based, never a fixed sleep standing in for the condition; the deadline counts polls (injectable wait, like the other barriers).
+ */
+async function settleDispatchProbe(runInEditor, st, { pollMs, wait }) {
+  const every = Number.isInteger(st.pollMs) && st.pollMs > 0 ? st.pollMs : pollMs;
+  const limit = Number.isInteger(st.timeoutMs) && st.timeoutMs > 0 ? st.timeoutMs : 15000;
+  let attempts = 0;
+  let last = null;
+  for (;;) {
+    const r = await runInEditor(st.probe);
+    attempts += 1;
+    last = r && r.result && typeof r.result === 'object' ? r.result : null;
+    if (last && last.ok === true && last.settled === true) return { settled: true, attempts, expectedCells: st.expectedCells };
+    if (attempts * every >= limit) return { settled: false, attempts, expectedCells: st.expectedCells, remaining: last && typeof last.remaining === 'number' ? last.remaining : null, probeOk: !!(last && last.ok === true) };
+    await wait(every);
+  }
+}
+
 function plainDispatchResult(r) {
   const res = r && r.result;
   if (res && typeof res === 'object' && res.ok === false) {
-    return { ok: false, dispatched: true, outcome: res.stage ? `script-${res.stage}` : 'script-reported-failure', evidence: res, error: res.error || (r && r.error) || null };
+    return { ok: false, dispatched: true, outcome: res.stage ? `script-${res.stage}` : 'script-reported-failure', evidence: res, error: res.error || (r && r.error) || null, ...(typeof res.stage === 'string' ? { stage: res.stage } : {}) };
   }
   return { ok: r && r.ok === true, dispatched: true, outcome: r && r.outcome, error: (r && r.error) || null };
 }
@@ -897,8 +918,14 @@ ${PIVOT_READ}  for (const n of objectSheets) {
   // GH #141 (docs/GH141-CF-DEPENDENCY-OBSERVABILITY-20261018.md): aboveAverage/top10/unique have no
   // formula concept at all (their Formula1/Formula2 getters throw), so only GetAppliesTo is called for
   // them -- already LIVE-measured safe for every CF type via cf.cjs's deleteBody re-identification.
-  // colorScale/databar/iconSet (their CFVO stops can be formula-typed, never read here) stay bare.
+  // GH #501 (LIVE MEASURED, zero cfvo-probe run3, in session and after two reopens): colorScale/databar/iconSet are read in full --
+  // colour-scale / icon-set criteria through GetType/GetValue (+ GetColor | GetIcon + GetOperator), the databar through
+  // GetMinPointType/Value + GetMaxPointType/Value; a formula-typed stop reads as type xlConditionValueFormula + value "$B$1".
+  // The criteria objects also carry ACCESSOR properties (Type/Value/Color/...): only the Get* METHODS are called, never the properties.
   const conditional = ${conditional ? '{}' : 'undefined'};
+  const rgbOf = v => (v && typeof v.GetRGB === 'function' ? v.GetRGB() : null);
+  const txtOrNull = v => (v === null || v === undefined ? null : String(v));
+  const cfvoOf = c => ({ type: c.GetType(), value: txtOrNull(c.GetValue()) });
   if (conditional) for (const s of sheets) {
     conditional[s.row.name] = axis(() => {
       const fc = s.ws.GetRange('A1:XFD1048576').GetFormatConditions();
@@ -912,7 +939,18 @@ ${PIVOT_READ}  for (const n of objectSheets) {
         if (type === 'xlExpression') out.push({ type, appliesTo: addr(x.GetAppliesTo()), formula1: x.GetFormula1(), formula2: x.GetFormula2() });
         else if (type === 'xlCellValue') out.push({ type, operator: x.GetOperator(), appliesTo: addr(x.GetAppliesTo()), formula1: x.GetFormula1(), formula2: x.GetFormula2() });
         else if (type === 'xlAboveAverageCondition' || type === 'xlTop10' || type === 'xlUniqueValues') out.push({ type, appliesTo: addr(x.GetAppliesTo()), formula1: null, formula2: null });
-        else out.push({ type });
+        else if (type === 'xlColorScale') {
+          const cr = x.GetColorScaleCriteria();
+          out.push({ type, appliesTo: addr(x.GetAppliesTo()), formula1: null, formula2: null, cfvos: cr.map(cfvoOf), look: JSON.stringify(cr.map(c => rgbOf(c.GetColor()))) });
+        } else if (type === 'xlDatabar') {
+          out.push({ type, appliesTo: addr(x.GetAppliesTo()), formula1: null, formula2: null,
+            cfvos: [{ type: x.GetMinPointType(), value: txtOrNull(x.GetMinPointValue()) }, { type: x.GetMaxPointType(), value: txtOrNull(x.GetMaxPointValue()) }],
+            look: JSON.stringify([rgbOf(x.GetBarColor()), x.GetBarFillType(), x.GetDirection(), x.GetAxisPosition(), rgbOf(x.GetNegativeBarColor())]) });
+        } else if (type === 'xlIconSets') {
+          const cr = x.GetIconCriteria();
+          out.push({ type, appliesTo: addr(x.GetAppliesTo()), formula1: null, formula2: null, cfvos: cr.map(cfvoOf),
+            look: JSON.stringify([x.GetIconSet(), x.GetReverseOrder(), x.GetShowIconOnly(), cr.map(c => [c.GetIcon(), c.GetOperator()])]) });
+        } else out.push({ type });
       }
       return out;
     });
@@ -1362,7 +1400,7 @@ ${drawingAnchor === true ? `  const danchor = (d, n, names) => dbyName(d, n, nam
         const pos = dget(d, 'GetPosition');
         const ps = dget(d, 'GetParentSheet');
         const kind = dget(d, 'GetClassType');
-        // X-O08-7 (16fd90b9, LIVE r3): a shape's GetLine().GetWidth() is PUBLIC-readable, same session
+        // X-O08-7 (LIVE r3): a shape's GetLine().GetWidth() is PUBLIC-readable, same session
         // AND after reopen -- GetLine().GetFill() colour is NOT (opaque UniFill, never go past GetType).
         const line = kind === 'shape' ? dget(d, 'GetLine') : 'UNOBSERVABLE:no-public-content-getter';
         return { kind, name: dget(d, 'GetName'), parent: typeof ps === 'string' ? ps : dget(ps, 'GetName'),
@@ -1735,19 +1773,6 @@ function tieredPayload(p, g, tier, runtime) {
   return out;
 }
 
-/**
- * GH #300 K2: the session's comment author -- the editor config's editorConfig.user, which Nextcloud signs for the
- * requester's OWN credential (the broker route) and the editor session itself runs as (K2 LIVE probe: DocInfo / User
- * equal the config's id / name). `id` is the stable, instance-prefixed Nextcloud uid; `name` the display name derived
- * from it. Never a tool argument. null when either is missing or empty: no reliable identity -> no comment.
- */
-function sessionUserOf(config) {
-  const u = config && config.editorConfig && config.editorConfig.user;
-  const id = u && typeof u.id === 'string' ? u.id.trim() : '';
-  const name = u && typeof u.name === 'string' ? u.name.trim() : '';
-  return id && name ? Object.freeze({ id, name }) : null;
-}
-
 function createEuroOfficeXlsxDriver({ url, user, pass, loadPlaywright, timeoutMs = 90000, pollMs = 100, commandTimeoutMs = 15000,
   // The open() wait's FIRST attempt on the exact no-ds-event failure (NO_DS_EVENT_PATTERN) is bounded short rather
   // than the full timeoutMs -- measured live, the close-transition race this guards against (a prior editor
@@ -1768,7 +1793,11 @@ function createEuroOfficeXlsxDriver({ url, user, pass, loadPlaywright, timeoutMs
   readTransport = 'wire',
   // M11.2: the editor-config source (config-source.cjs). The PRODUCT passes the broker source and NO user/pass;
   // absent = the legacy Basic-auth source built from url/user/pass (test/harness only)
-  configSource = null }) {
+  configSource = null,
+  // GH #431 U2: attaches the three new page-level listeners (console/pageerror/requestfailed) an open() call
+  // builds its OPEN_FAILED `diagnostics` from. Default ON; the LIVE A/B overhead measurement (the review
+  // decision #4) constructs a SECOND driver with this `false` on the SAME file, never a runtime env toggle inside open().
+  diagnosticsEnabled = true }) {
   const source = resolveConfigSource({ configSource, url, user, pass });
   const state = { browser: null, page: null, frame: null, host: null, config: null, runtimeId: null, cacheKey: null, runtimeRefusal: null, fileId: null, saveAck: null, mutated: false, forceSaveOp: null };
 
@@ -1860,11 +1889,74 @@ function createEuroOfficeXlsxDriver({ url, user, pass, loadPlaywright, timeoutMs
     });
   }
 
+  // GH #478b U7: baseEditorsApi.prototype._autoSave never sends on its own when the session
+  // is single-person (canUnlockDocument false) AND autoSaveGap is 0 (the user/instance's autosave
+  // setting is OFF) -- a WRITE's own precondition wait can then time out with
+  // editor-has-unsent-changes and zero saveLock requests, matching a measured LIVE diagnostic
+  // run exactly. These five scalars (no content, no names) let confirmForceSave's own
+  // precondition name WHY the send never started, instead of just THAT it did not. Each field
+  // read on its own, defensively -- a missing/throwing getter never drags another field down
+  // (same discipline as canSaveNow above).
+  async function readEditorState() {
+    const pageState = await inEditor(() => {
+      const e = window.editor || (window.Asc || {}).editor;
+      const safe = v => (v === null || typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean' ? v : 'UNOBSERVABLE:non-primitive');
+      if (!e) return { ok: false, detail: 'no-editor-object' };
+      try {
+        // GH #478b U7: a "collaborative mode" read via the internal engine global would be a NEW
+        // direct internal-model dependency (test/static/direct-internal-guard.test.cjs's own
+        // owner-decision gate -- the grandfathered legacy set is frozen at EMPTY, so this is not
+        // a migration, it is a brand-new use) -- MEASURED by actually running that gate against
+        // this exact call before landing, not assumed. Reading `editorConfig.coEditing.
+        // mode` instead stays on the SAME public DS integration config object `customization.
+        // autosave` below already reads -- a documented integration parameter, never an internal
+        // engine getter. UNCONFIRMED whether this editor instance actually populates it; named
+        // 'not-set' rather than guessed if it does not.
+        const collaborative = e.editorConfig && e.editorConfig.coEditing && typeof e.editorConfig.coEditing.mode === 'string'
+          ? e.editorConfig.coEditing.mode : 'UNOBSERVABLE:not-set';
+        const customizationAutosave = e.editorConfig && e.editorConfig.customization && 'autosave' in e.editorConfig.customization
+          ? safe(e.editorConfig.customization.autosave) : 'UNOBSERVABLE:not-set';
+        // GH #478b U8: `editorConfig.mode` -- a DIFFERENT, already-documented integration parameter
+        // (EURO-OFFICE-PRODUCT-CREDENTIAL-CONTRACT.md / M12-REFERENCE-BROKER-CONTRACT.md: "Edit-
+        // capable = ... editorConfig.mode !== 'view'"), read the SAME defensive way, one level up
+        // from `editorConfig.coEditing.mode` above on the SAME `e.editorConfig` object this
+        // function already reads -- not a new internal-model dependency, the SAME public
+        // integration object. `isViewMode` is the editor's OWN runtime reflection of this (and of
+        // whatever ELSE made it decide view-mode); `mode` is what the config at open TIME asked
+        // for -- the two can disagree, and U8's own diagnostic purpose is to let a caller see both.
+        const mode = e.editorConfig && typeof e.editorConfig.mode === 'string' ? e.editorConfig.mode : 'UNOBSERVABLE:not-set';
+        return { ok: true, autoSaveGap: safe(e.autoSaveGap), canUnlockDocument: safe(e.canUnlockDocument), isViewMode: safe(e.isViewMode), collaborative, customizationAutosave, mode };
+      } catch (err) { return { ok: false, detail: String(err).slice(0, 200) }; }
+    });
+    // GH #478b U8 v2 (a LIVE run's own finding): the page's own
+    // `window.editor.editorConfig` did NOT carry `mode` live (measured 'UNOBSERVABLE:not-set') --
+    // but the DRIVER already holds the NC-issued DS editor config this session was OPENED with
+    // (`state.config`, set by `fetchConfig()` above; `state.config.document.key`/`.url` are
+    // already read from the SAME object, confirmed by re-reading this file, not guessed). Its own
+    // documented keys (EURO-OFFICE-PRODUCT-CREDENTIAL-CONTRACT.md / M12-REFERENCE-BROKER-
+    // CONTRACT.md): `editorConfig.mode` ('edit'|'view') and `document.permissions.edit` (bool).
+    // Read on the NODE side (never inside `inEditor`'s page context, since `state` is this
+    // closure's own variable, not the browser's) -- merged in regardless of whether the PAGE read
+    // above succeeded, since this source is independent of it. Lets a caller tell APART whether
+    // NC opened the session in view mode to begin with (configMode/configPermissionsEdit) from
+    // whether the editor switched to it afterward (isViewMode).
+    const cfg = state.config;
+    const configMode = cfg && cfg.editorConfig && typeof cfg.editorConfig.mode === 'string' ? cfg.editorConfig.mode : 'UNOBSERVABLE:not-set';
+    const configPermissionsEdit = cfg && cfg.document && cfg.document.permissions && typeof cfg.document.permissions.edit === 'boolean' ? cfg.document.permissions.edit : 'UNOBSERVABLE:not-set';
+    return { ...pageState, configMode, configPermissionsEdit };
+  }
+
   return {
+    readEditorState,
     async open({ fileId, operation = null }) {
       const loaded = loadPlaywright();
       if (!loaded.ok) return { ok: false, detail: loaded.detail || 'playwright unavailable' };
       const attemptOpen = async effectiveTimeoutMs => {
+        // GH #431 U2: the open-call clock origin, shared by the page-level listeners and the three phase
+        // timings below -- one per attemptOpen() CALL (a retry gets its own fresh origin and its own diag).
+        const openT0 = Date.now();
+        const phases = {};
+        let diag = null;
         try {
           state.fileId = String(fileId);
           state.config = await fetchConfig(fileId, operation);
@@ -1875,58 +1967,76 @@ function createEuroOfficeXlsxDriver({ url, user, pass, loadPlaywright, timeoutMs
           state.mutated = false;
           state.forceSaveOp = null;
           state.saveAck = observePage(state.page, dsIdentity(state.config));
+          if (diagnosticsEnabled) diag = attachOpenDiagnostics(state.page, openT0);
+          const tNav = Date.now();
           await state.page.goto(state.host.url, { waitUntil: 'domcontentloaded', timeout: effectiveTimeoutMs });
+          phases.navigateMs = Date.now() - tNav;
+          const tReady = Date.now();
           try {
             await state.page.waitForFunction(() => window.__ready === true || window.__error, null, { timeout: effectiveTimeoutMs, polling: pollMs });
+            phases.waitReadyMs = Date.now() - tReady;
           } catch {
+            phases.waitReadyMs = Date.now() - tReady;
             // GitHub #77: this is reachable only when NEITHER __ready NOR __error ever became truthy in the
             // whole window (onError sets __error, so it resolves the wait above, not this catch) -- read back
             // onWarning/onInfo, or confirm literally nothing arrived
-            const e = new Error(openWaitFailureDetail(await readDsOpenState(state.page)));
+            const dsState = await readDsOpenState(state.page);
+            const e = new Error(openWaitFailureDetail(dsState));
             e.name = 'EditorWaitTimeout';
+            // GH #431 U2: the OPEN_FAILED diagnostics (the review decision #1), built here where dsState/phases
+            // are freshest and carried on the thrown Error.
+            e.diagnostics = buildOpenDiagnostics({ dsState, phases, diag, wsEvidence: state.saveAck ? state.saveAck.evidence() : null });
             throw e;
           }
           // Condition-based: the editor is open once its live spreadsheet model names its active sheet.
+          const tLive = Date.now();
           const deadline = Date.now() + effectiveTimeoutMs;
           while (Date.now() < deadline) {
             state.frame = state.page.frames().find(f => /spreadsheeteditor/.test(f.url())) || null;
             if (state.frame) {
               const r = await runInEditor('return Api.GetActiveSheet().GetName();').catch(() => null);
-              if (r && r.ok && typeof r.result === 'string' && r.result) { await establishRuntime(); return { ok: true, id: `eo-${fileId}-${Date.now()}` }; }
+              // GH #431 U2: diagnostics are an OPEN-call concern, never a document-lifetime one -- detach so
+              // the listeners do not keep redacting traffic for the rest of the session on a successful open.
+              if (r && r.ok && typeof r.result === 'string' && r.result) { if (diag) diag.detach(); await establishRuntime(); return { ok: true, id: `eo-${fileId}-${Date.now()}` }; }
             }
             await state.page.waitForTimeout(pollMs);
           }
+          phases.waitLiveModelMs = Date.now() - tLive;
           // GitHub #77: the ready/error wait above resolves as soon as DS reports EITHER __ready or __error --
           // an onError does NOT fail-fast (whether onDocumentReady still arrives afterward is NEM-MERT, so a
           // successful open must not be cut short), which means a real onError lands HERE, not in the catch
           // below. Read back whatever DS reported before the generic message swallows it.
+          const dsState = await readDsOpenState(state.page);
           // the DS description is page-reported text -- redacted like every other detail that leaves open()
-          const dsDetail = (state.host ? state.host.redact : (x => x))(openWaitFailureDetail(await readDsOpenState(state.page)));
+          const dsDetail = (state.host ? state.host.redact : (x => x))(openWaitFailureDetail(dsState));
+          const diagnostics = buildOpenDiagnostics({ dsState, phases, diag, wsEvidence: state.saveAck ? state.saveAck.evidence() : null });
           await teardown();
-          return { ok: false, detail: `live spreadsheet model not ready (${dsDetail})` };
+          return { ok: false, detail: `live spreadsheet model not ready (${dsDetail})`, diagnostics };
         } catch (err) {
           // M11.3b.1: a navigation error carries the host URL -- the session token is redacted before anything leaves
           const redact = state.host ? state.host.redact : (x => x);
+          // GH #431 U2: best-effort diagnostics for a throw path that never reached the EditorWaitTimeout
+          // catch above (e.g. a navigation error) -- a ConfigSourceError, thrown before any page exists,
+          // never has one; its own branch below returns before this matters.
+          let diagnostics = err && err.diagnostics ? err.diagnostics : null;
+          if (!diagnostics && state.page) {
+            const dsState = await readDsOpenState(state.page).catch(() => null);
+            diagnostics = buildOpenDiagnostics({ dsState, phases, diag, wsEvidence: state.saveAck ? state.saveAck.evidence() : null });
+          }
           await teardown();
           // a controlled config-source refusal (M11.2) keeps its product error class; the editor was never started
           if (err && err.name === 'ConfigSourceError') return { ok: false, code: err.code, detail: err.detail || err.code };
           // GitHub #77: the ready/error wait timed out -- err.message already names the DS's own code/description,
           // what onWarning/onInfo recorded, or 'no-ds-event' (config-host.cjs openWaitFailureDetail)
-          if (err && err.name === 'EditorWaitTimeout') return { ok: false, detail: redact(err.message) };
-          return { ok: false, detail: redact(String(err && err.message || err)) };
+          if (err && err.name === 'EditorWaitTimeout') return { ok: false, detail: redact(err.message), diagnostics };
+          return { ok: false, detail: redact(String(err && err.message || err)), diagnostics };
         }
       };
-      const first = await attemptOpen(Math.min(shortOpenMs, timeoutMs));
-      // A no-ds-event failure within the SHORT window is, by the measured close-transition timing (lock release +
-      // etag change 6.6-8.1s after a prior session's close), most likely a still-settling previous session --
-      // retry ONCE, with a fresh browser/page, at the FULL timeoutMs. ONLY this exact failure shape is retried
-      // (dispatched=false: nothing was sent to the DS yet, so a repeated open is structurally safe) -- every other
-      // open() failure (onError, ds-state-unreadable, a config-source refusal, a navigation error, ...) returns
-      // after the first attempt, unchanged.
-      if (first.ok || first.code || !NO_DS_EVENT_PATTERN.test(first.detail || '')) return first;
-      const second = await attemptOpen(timeoutMs);
-      if (second.ok || second.code || !NO_DS_EVENT_PATTERN.test(second.detail || '')) return second;
-      return { ok: false, detail: `${second.detail} (after the second attempt)` };
+      // GH #431 (ported to docx-driver.cjs by the review decision #3): the short-first-attempt,
+      // retry-once-on-exact-no-ds-event wrapper is now shared (config-host.cjs's own runOpenWithShortRetry) --
+      // this call is byte-identical in behaviour to the inline version it replaces (test/acceptance/xlsx-no-ds-
+      // event-open-retry-offline.test.cjs covers it unchanged).
+      return runOpenWithShortRetry(attemptOpen, { shortOpenMs, timeoutMs });
     },
 
     /**
@@ -2023,7 +2133,47 @@ function createEuroOfficeXlsxDriver({ url, user, pass, loadPlaywright, timeoutMs
      * that save stored -- FORCESAVE_CONFIRMED, not PERSISTED on its own.
      */
     async forceSave() {
-      const r = await confirmForceSave(state.page && state.saveAck, { readCanSave, mutated: state.mutated, pollMs, wait: defaultWait,
+      // GH #478b U7: readEditorState is OPTIONAL to confirmForceSave/awaitSaveAck (omitted =
+      // no `editor` field on the precondition, same as before this unit) -- passed here so a
+      // precondition failure's receipt can show WHY the editor never sent.
+      //
+      // GH #478b U7 point 3 (owner GO, 2026-11-11 -- see direct-internal-rules.cjs's own
+      // EDITOR_SESSION entry for the citation). A single-person session (canUnlockDocument
+      // false) with the editor's own autosave off (autoSaveGap 0) never calls asc_Save() on its
+      // own (baseEditorsApi.prototype._autoSave's own refusal) -- the precondition wait below
+      // then times out on editor-has-unsent-changes without a save ever being requested. Before
+      // entering that wait: if the editor CAN save, no save cycle has been requested yet
+      // (saveLock.requested 0, so this never re-triggers a save already in flight), and BOTH
+      // conditions hold (autoSaveGap 0 AND canUnlockDocument false -- v3 fix: the editor's own
+      // refusal formula is `!canUnlockDocument && 0===autoSaveGap`, an AND; a v2 draft of this
+      // condition used OR, which fires on EVERY single-person write regardless of autoSaveGap,
+      // since canUnlockDocument is always false in a solo session -- LIVE-measured on a
+      // positive-autoSaveGap control, where the editor sends on its own and the nudge must stay
+      // out of the way), nudge the editor's OWN internal asc_Save(true, true) once -- MEASURED (not assumed) to
+      // start the save cycle where the public Api.Save() does not
+      // (test/live/gh478b-u7-autosave-off-single-session-probe.live.cjs's own
+      // callAscSaveViaFrame/ASC_SAVE round). Called via a direct frame.evaluate (`inEditor`),
+      // NEVER callCommand -- inside callCommand's own execution context `window.editor` is not
+      // the editor-API object (the root cause an earlier callCommand-based attempt never even
+      // reached asc_Save). This NEVER writes the user/instance's own autoSaveGap setting --
+      // `readEditorState` only READS it to decide.
+      const canSaveBeforeNudge = await readCanSave();
+      const saveLockBeforeNudge = state.saveAck ? state.saveAck.evidence().saveLock.requested : null;
+      const editorBeforeNudge = await readEditorState().catch(() => null);
+      let saveTriggered = false;
+      let saveTriggerReason = null;
+      if (canSaveBeforeNudge === true && saveLockBeforeNudge === 0 && editorBeforeNudge && editorBeforeNudge.ok
+          && editorBeforeNudge.autoSaveGap === 0 && editorBeforeNudge.canUnlockDocument === false) {
+        const nudge = await inEditor(() => {
+          const e = window.editor || (window.Asc || {}).editor;
+          if (!e || typeof e.asc_Save !== 'function') return { called: false, detail: 'asc_Save-not-a-function' };
+          e.asc_Save(true, true);
+          return { called: true };
+        }).catch(err => ({ called: false, detail: String(err && err.message || err).slice(0, 120) }));
+        saveTriggered = nudge.called === true;
+        if (saveTriggered) saveTriggerReason = 'autosave-off-single-session';
+      }
+      const r = await confirmForceSave(state.page && state.saveAck, { readCanSave, readEditorState, mutated: state.mutated, pollMs, wait: defaultWait,
         ackTimeoutMs: forceSaveAckTimeoutMs, confirmTimeoutMs: forceSaveConfirmTimeoutMs,
         requestForceSave: () => inEditor(() => {
           const e = window.editor || (window.Asc || {}).editor;
@@ -2031,7 +2181,7 @@ function createEuroOfficeXlsxDriver({ url, user, pass, loadPlaywright, timeoutMs
           return { ok: true, sent: e.forceSave() === true };
         }) });
       if (r.forceSave && r.forceSave.op) state.forceSaveOp = r.forceSave.op; // re-evaluated at close
-      return r;
+      return { ...r, saveTriggered, saveTriggerReason };
     },
 
     async canSave() {
@@ -2182,7 +2332,13 @@ function createEuroOfficeXlsxDriver({ url, user, pass, loadPlaywright, timeoutMs
       if (seriesStyleCap) return seriesStyleDispatchResult(await runInEditor(seriesStyleBridgeWritePrelude(seriesStyleCap) + body));
       if (dataPointStyleWrite) return dataPointStyleDispatchResult(await runInEditor(dataPointStyleBridgeWritePrelude() + body));
       const r = await runInEditor(body);
-      return plainDispatchResult(r);
+      const res = plainDispatchResult(r);
+      // GH #510: an ASYNCHRONOUS engine write (ApiRange.Replace goes through the workbook search and lands after the callCommand returned): the family names
+      // a read-only probe in meta.settle, polled here until it reports { settled: true } or the family's own timeout elapses. Nothing else carries meta.settle,
+      // so every other command is byte-identical to before. A timeout is NOT a failure of the dispatch: the result stays ok and says `settle.settled: false`.
+      const st = command.meta && command.meta.settle;
+      if (!st || res.ok !== true) return res;
+      return { ...res, settle: await settleDispatchProbe(runInEditor, st, { pollMs, wait: defaultWait }) };
     },
 
     async readPackage() {
@@ -2195,4 +2351,4 @@ function createEuroOfficeXlsxDriver({ url, user, pass, loadPlaywright, timeoutMs
   };
 }
 
-module.exports = { createEuroOfficeXlsxDriver, B25_BRIDGE_WRITE_RUNTIMES, tableWriteBridgeWritePrelude, B27_BRIDGE_WRITE_RUNTIMES, protectionWriteBridgeWritePrelude, B28_BRIDGE_WRITE_RUNTIMES, workbookProtectionWriteBridgeWritePrelude, workbookProtectionWriteDispatchResult, sessionUserOf, TIERED_EXTRAS, readQuery, usedProbeQuery, digestQuery, tierOf, tieredPayload, withLimitNote, formulaIndexWanted, SHA256_SRC, MAX_TIERED_CELLS, dependentsBridgeBody, EO_PAGE_LAYOUT_PER_SHEET_RUNTIMES, B10_BRIDGE_WRITE_RUNTIMES, B05_BRIDGE_WRITE_RUNTIMES, B03_BRIDGE_WRITE_RUNTIMES, b05BridgeWritePrelude, b05DispatchResult, b10BridgeWritePrelude, b10DispatchResult, b26BridgeWritePrelude, B26_BRIDGE_WRITE_RUNTIMES, b03BridgeWritePrelude, b03DispatchResult, MAX_READ_CELLS, MAX_COMMENT_SCAN_CELLS, MAX_COMMENTS, MAX_LAYOUT_ITEMS, MAX_CHART_LABEL_POINTS, B22_BRIDGE_WRITE_RUNTIMES, chartStyleBridgeWritePrelude, chartStyleDispatchResult, B23_BRIDGE_WRITE_RUNTIMES, chartDeleteBridgeWritePrelude, chartDeleteDispatchResult, B24_BRIDGE_WRITE_RUNTIMES, seriesStyleBridgeWritePrelude, seriesStyleDispatchResult, protectionRacePrelude, B29_BRIDGE_WRITE_RUNTIMES, dataPointStyleBridgeWritePrelude, dataPointStyleDispatchResult, plainDispatchResult };
+module.exports = { createEuroOfficeXlsxDriver, settleDispatchProbe, B25_BRIDGE_WRITE_RUNTIMES, tableWriteBridgeWritePrelude, B27_BRIDGE_WRITE_RUNTIMES, protectionWriteBridgeWritePrelude, B28_BRIDGE_WRITE_RUNTIMES, workbookProtectionWriteBridgeWritePrelude, workbookProtectionWriteDispatchResult, sessionUserOf, TIERED_EXTRAS, readQuery, usedProbeQuery, digestQuery, tierOf, tieredPayload, withLimitNote, formulaIndexWanted, SHA256_SRC, MAX_TIERED_CELLS, dependentsBridgeBody, EO_PAGE_LAYOUT_PER_SHEET_RUNTIMES, B10_BRIDGE_WRITE_RUNTIMES, B05_BRIDGE_WRITE_RUNTIMES, B03_BRIDGE_WRITE_RUNTIMES, b05BridgeWritePrelude, b05DispatchResult, b10BridgeWritePrelude, b10DispatchResult, b26BridgeWritePrelude, B26_BRIDGE_WRITE_RUNTIMES, b03BridgeWritePrelude, b03DispatchResult, MAX_READ_CELLS, MAX_COMMENT_SCAN_CELLS, MAX_COMMENTS, MAX_LAYOUT_ITEMS, MAX_CHART_LABEL_POINTS, B22_BRIDGE_WRITE_RUNTIMES, chartStyleBridgeWritePrelude, chartStyleDispatchResult, B23_BRIDGE_WRITE_RUNTIMES, chartDeleteBridgeWritePrelude, chartDeleteDispatchResult, B24_BRIDGE_WRITE_RUNTIMES, seriesStyleBridgeWritePrelude, seriesStyleDispatchResult, protectionRacePrelude, B29_BRIDGE_WRITE_RUNTIMES, dataPointStyleBridgeWritePrelude, dataPointStyleDispatchResult, plainDispatchResult };

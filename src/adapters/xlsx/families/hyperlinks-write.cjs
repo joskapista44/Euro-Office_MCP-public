@@ -1,6 +1,6 @@
 'use strict';
 
-const { parseRange, rangeText } = require('../a1.cjs');
+const { parseRange, rangeText, cellsOf } = require('../a1.cjs');
 const { cellAt, isBlank } = require('../inventory.cjs');
 const cells = require('./cells.cjs');
 const { APOSTROPHE_REASON } = require('../sheet-name.cjs');
@@ -51,8 +51,8 @@ const { APOSTROPHE_REASON } = require('../sheet-name.cjs');
  * formula into a literal. See `textGate()` below (xlsx-hyperlink-cell-empty /
  * xlsx-hyperlink-cell-formula-unmeasured).
  *
- * MULTI-CELL RANGE (GH #353): refused before dispatch, named `xlsx-hyperlink-range-unsupported` (see `rangeProblem()` below)
- * -- v1 final behaviour for both intents: one A1 cell only.
+ * MULTI-CELL RANGE: set_hyperlink plans one single-cell operation per cell (GH #509, up to MAX_RANGE_CELLS; see the note above `rangeProblem()`);
+ * remove_hyperlink on a range stays refused before dispatch, named `xlsx-hyperlink-range-unsupported` (GH #353).
  *
  * NOT_MEASURED, and NOT run here (the engine-path choice above needed none of these; a live probe of
  * these specific points is this candidate's own prerequisite before any install/live step -- named in
@@ -94,7 +94,15 @@ const MAX_TOOLTIP = 2000;
 const CONTROL = /[\u0000-\u0009\u000B-\u001F\u007F]/;
 
 /**
- * GH #353 (H02): a multi-cell range is refused with a NAMED, pre-dispatch reason. The engine fact is LIVE-measured
+ * GH #509: set_hyperlink on a RANGE is the SAME link on EVERY cell, planned as one single-cell operation per cell -- the already proven
+ * one-cell path (plan / classify / lower / verify, the cell's own text as the display), nothing new is asked of the engine; the engine's
+ * range SetHyperlink stays a silent no-op and is never called on a range. A formula, blank or already-linked (other link) cell anywhere in the range refuses the
+ * WHOLE task before any write (adapter preflightDecisive), named by the existing per-cell reasons. The ceiling is MAX_RANGE_CELLS
+ * (xlsx-hyperlink-range-too-large): 200 cells per step -- the plan ceiling is 1000 operations (core/execution/plan.cjs MAX_OPERATIONS), so
+ * a task of several such steps stays far below it, and the same order as the other per-item ceilings of this product (200 paragraphs per
+ * docx insert). remove_hyperlink on a range stays refused (ClearHyperlinks on a range was never measured).
+ *
+ * GH #353 (H02, history): a multi-cell range was refused with a NAMED, pre-dispatch reason. The engine fact is LIVE-measured
  * (docs/DS-9.3.5-BRIDGE18-L2-HYPERLINK-WRITE-PLAN.md section 4): ws.SetHyperlink(<range>, ...) is a SILENT NO-OP -- it does
  * not throw and no link is created (read_hyperlinks and the stored file stay empty), so a write that lands in nothing would
  * only be caught by its own verify. remove_hyperlink on a range (ApiRange.ClearHyperlinks) was never measured; v1 refuses it
@@ -102,6 +110,8 @@ const CONTROL = /[\u0000-\u0009\u000B-\u001F\u007F]/;
  * Any ':' form is refused, A1:A1 included: v1 takes the bare A1 cell only.
  */
 const RANGE_UNSUPPORTED = 'xlsx-hyperlink-range-unsupported';
+const RANGE_TOO_LARGE = 'xlsx-hyperlink-range-too-large';
+const MAX_RANGE_CELLS = 200;
 function rangeProblem(at, cell) {
   if (typeof cell !== 'string' || !cell.includes(':')) return null;
   return { ok: false, detail: `${at} ${RANGE_UNSUPPORTED}: "${cell}" is a cell range; the engine's SetHyperlink on a range is a silent no-op (no error, no link -- LIVE-measured), and ClearHyperlinks on a range is unmeasured; give one cell (A1)` };
@@ -159,10 +169,11 @@ function planSet(step, index) {
   const unknown = Object.keys(step).filter(k => !SET_FIELDS.includes(k));
   if (unknown.length) return { ok: false, detail: `${at} does not support field(s): ${unknown.join(', ')}` };
   if (typeof step.sheet !== 'string' || step.sheet === '') return { ok: false, detail: `${at} requires a sheet name` };
-  const rangeP = rangeProblem(at, step.cell);
-  if (rangeP) return rangeP;
-  const g = parseRange(step.cell);
-  if (!g || g.count !== 1) return { ok: false, detail: `${at} requires exactly one cell (A1)` };
+  const rg = typeof step.cell === 'string' && /^[A-Z]{1,3}[1-9]\d*:[A-Z]{1,3}[1-9]\d*$/.test(step.cell) ? parseRange(step.cell) : null;
+  if (typeof step.cell === 'string' && step.cell.includes(':') && !rg) return { ok: false, detail: `${at} "${step.cell}" is not an A1 cell or range` };
+  if (rg && rg.count > MAX_RANGE_CELLS) return { ok: false, detail: `${at} ${RANGE_TOO_LARGE}: "${step.cell}" is ${rg.count} cells, over the ${MAX_RANGE_CELLS} ceiling (split the range)`, reason: RANGE_TOO_LARGE, cells: rg.count, max: MAX_RANGE_CELLS };
+  const g = rg || parseRange(step.cell);
+  if (!g || (!rg && g.count !== 1)) return { ok: false, detail: `${at} requires one cell (A1) or a range (A1:B2)` };
   const hasAddress = step.address !== undefined && step.address !== null;
   const hasLocation = step.location !== undefined && step.location !== null;
   if (hasAddress && hasLocation) return { ok: false, detail: `${at} takes an address (external) OR a location (internal), not both -- the engine keeps only the address and drops the location (GH #352 LIVE probe)` };
@@ -178,25 +189,27 @@ function planSet(step, index) {
     loc = parseLocation(step.location, step.sheet);
     if (loc.problem) return { ok: false, detail: `${at} location ${loc.problem}` };
   }
-  return {
-    ok: true,
-    operation: {
-      id: step.id || `s${index}`,
-      intent: 'set_hyperlink',
-      family: 'hyperlinks',
-      selector: Object.freeze({ sheet: step.sheet, cell: rangeText(g) }),
-      kind: loc ? 'internal' : 'external',
-      address: loc ? null : step.address,
-      // internal: the STORED (quoted) form read_hyperlinks reports; external: always null (no location is written)
-      location: loc ? loc.stored : null,
-      targetSheet: loc ? loc.sheet : null,
-      engineLocation: loc ? loc.engine : null,
-      tooltip: step.tooltip === undefined ? null : step.tooltip,
-      // a hyperlink owns no cell content: the cell's own value is preserved, not claimed
-      cells: Object.freeze([]),
-      preservationMode: 'PRIMITIVE_INTEGRAL',
-    },
-  };
+  const base = step.id || `s${index}`;
+  const opFor = (cell, id) => ({
+    id,
+    intent: 'set_hyperlink',
+    family: 'hyperlinks',
+    // `range` next to `cell`: the planner's pairwise overlap check reads selector.range, and a range step now plans several operations
+    selector: Object.freeze({ sheet: step.sheet, cell, range: cell }),
+    kind: loc ? 'internal' : 'external',
+    address: loc ? null : step.address,
+    // internal: the STORED (quoted) form read_hyperlinks reports; external: always null (no location is written)
+    location: loc ? loc.stored : null,
+    targetSheet: loc ? loc.sheet : null,
+    engineLocation: loc ? loc.engine : null,
+    tooltip: step.tooltip === undefined ? null : step.tooltip,
+    // a hyperlink owns no cell content: the cell's own value is preserved, not claimed
+    cells: Object.freeze([]),
+    preservationMode: 'PRIMITIVE_INTEGRAL',
+  });
+  // a range: ONE single-cell operation per cell, id `<step>.<cell>` -- the proven one-cell path, cell by cell
+  if (g.count > 1) return { ok: true, operations: cellsOf(g).map(c => opFor(c, `${base}.${c}`)) };
+  return { ok: true, operation: opFor(rangeText(g), base) };
 }
 
 function planRemove(step, index) {
@@ -378,4 +391,4 @@ function wholeTaskChecks(op, finalObservation) {
 const windowsOf = op => [{ sheet: op.selector.sheet, range: op.selector.cell }];
 const liveExtras = op => ({ hyperlinkSheets: [op.selector.sheet] });
 
-module.exports = { RANGE_UNSUPPORTED, INTENTS, MAX_ADDRESS, MAX_LOCATION, MAX_TOOLTIP, plan, classify, resolve, lower, verifyPrimitive, verifyPreservation, wholeTaskChecks, windowsOf, liveExtras };
+module.exports = { RANGE_UNSUPPORTED, RANGE_TOO_LARGE, MAX_RANGE_CELLS, INTENTS, MAX_ADDRESS, MAX_LOCATION, MAX_TOOLTIP, plan, classify, resolve, lower, verifyPrimitive, verifyPreservation, wholeTaskChecks, windowsOf, liveExtras };

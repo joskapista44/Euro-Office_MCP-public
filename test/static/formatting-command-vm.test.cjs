@@ -111,7 +111,7 @@ test('vm: rangeCommandBody (the W1.1 substring write) applies an EXISTING style 
   paragraph.Search = () => [{ GetText: () => 'TARGET', SetBold() {}, SetItalic() {}, SetUnderline() {}, SetStrikeout() {}, SetFontFamily() {}, SetFontSize() {}, SetColor() {}, SetHighlight() {}, SetVertAlign() {}, GetTextPr: () => ({ SetLanguage() {} }) }];
   paragraph.text = 'PARENT TARGET sentence';
   doc.Search = (needle) => (String(needle) === 'PARENT TARGET sentence' ? [{ GetText: () => 'PARENT TARGET sentence', GetParagraph: () => paragraph }] : []);
-  const body = rangeCommandBody('PARENT TARGET sentence', 'TARGET', { style: 'Heading1' });
+  const body = rangeCommandBody('PARENT TARGET sentence', 'TARGET', { style: 'Heading1' }, 1, 1);
   runBody(body, doc);
   assert.equal(paragraph.setStyleCalls.length, 1);
   assert.equal(paragraph.setStyleCalls[0].GetName(), 'Heading1');
@@ -122,7 +122,7 @@ test('vm: rangeCommandBody on a NONEXISTENT style name never calls SetStyle', ()
   paragraph.Search = () => [{ GetText: () => 'TARGET', SetBold() {}, SetItalic() {}, SetUnderline() {}, SetStrikeout() {}, SetFontFamily() {}, SetFontSize() {}, SetColor() {}, SetHighlight() {}, SetVertAlign() {}, GetTextPr: () => ({ SetLanguage() {} }) }];
   paragraph.text = 'PARENT TARGET sentence';
   doc.Search = (needle) => (String(needle) === 'PARENT TARGET sentence' ? [{ GetText: () => 'PARENT TARGET sentence', GetParagraph: () => paragraph }] : []);
-  const body = rangeCommandBody('PARENT TARGET sentence', 'TARGET', { style: 'DoesNotExist' });
+  const body = rangeCommandBody('PARENT TARGET sentence', 'TARGET', { style: 'DoesNotExist' }, 1, 1);
   runBody(body, doc);
   assert.equal(paragraph.setStyleCalls.length, 0);
 });
@@ -171,7 +171,7 @@ test('vm: rangeCommandBody (the W1.1 substring write) translates space the SAME 
   paragraph.Search = () => [{ GetText: () => 'TARGET', SetBold() {}, SetItalic() {}, SetUnderline() {}, SetStrikeout() {}, SetFontFamily() {}, SetFontSize() {}, SetColor() {}, SetHighlight() {}, SetVertAlign() {}, GetTextPr: () => ({ SetLanguage() {} }) }];
   paragraph.text = 'PARENT TARGET sentence';
   doc.Search = (needle) => (String(needle) === 'PARENT TARGET sentence' ? [{ GetText: () => 'PARENT TARGET sentence', GetParagraph: () => paragraph }] : []);
-  const body = rangeCommandBody('PARENT TARGET sentence', 'TARGET', { borderBottom: border({ space: 28 }) });
+  const body = rangeCommandBody('PARENT TARGET sentence', 'TARGET', { borderBottom: border({ space: 28 }) }, 1, 1);
   runBody(body, doc);
   assert.deepEqual(paragraph.borderCalls, [['Bottom', 'single', 8, 29, 255, 0, 0]]);
 });

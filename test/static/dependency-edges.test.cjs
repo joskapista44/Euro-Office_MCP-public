@@ -131,17 +131,18 @@ test('NEGATIVE CONTROL: the edge rules go red on a synthetic violating tree', ()
     { file: 'core/observation/enrichment.cjs', requires: ['core/session/handle.cjs'] },
     { file: 'core/observation/enrichment.cjs', requires: ['core/execution/result.cjs'] },
     { file: 'core/verification/orchestrate.cjs', requires: ['core/persistence/barrier.cjs'] },
-    { file: 'core/authority.cjs', requires: ['core/metrics/collect.cjs'] }
+    { file: 'core/authority.cjs', requires: ['core/metrics/collect.cjs'] },
+    { file: 'shared/xml-entities.cjs', requires: ['adapters/docx/inventory.cjs'] }
   );
 
   const found = violations(bad);
   const rules = new Set(found.map(v => v.rule));
 
-  // 12, not 11: the observation->adapter edge trips TWO rules, the general `core-imports-adapter`
+  // 13, not 12: the observation->adapter edge trips TWO rules, the general `core-imports-adapter`
   // and the narrower `observation-imports-adapter`. The overlap is deliberate — the narrow rule
   // survives if the general one is ever scoped down — so the count reflects rules fired, not
-  // lines planted.
-  assert.equal(found.length, 12, `every planted violation must be caught, got ${found.length}`);
+  // lines planted. (R3c added the 13th: a shared/ module with an edge into src/.)
+  assert.equal(found.length, 13, `every planted violation must be caught, got ${found.length}`);
   assert.equal(
     found.filter(v => v.file === 'core/observation/observe.cjs').length,
     2,
@@ -159,6 +160,7 @@ test('NEGATIVE CONTROL: the edge rules go red on a synthetic violating tree', ()
     'enrichment-imports-execution',
     'verifier-imports-persistence',
     'leaf-module-has-an-edge',
+    'shared-module-has-an-edge',
   ]) {
     assert.ok(rules.has(rule), `rule ${rule} never fired — it cannot protect anything`);
   }

@@ -46,7 +46,7 @@ const { tableOverlap, anyAutoFilterTable } = require('../table-guard.cjs');
  * ALREADY carries an active filter on it (there, a hidden row may be filter's own doing -- R19's multi-field path is
  * unchanged). clear_filter is NOT touched by this gate.
  *
- * fa7244ac/2 (internal tracker; the LIVE measurement is c19b1065, docs/evidence/fa7244ac-w2fix-20261103/
+ * autofilter/2 (internal tracker; the LIVE measurement is in docs/evidence/fa7244ac-w2fix-20261103/
  * fa7244ac-autofilter-object-prod24-a033de78.json, Q1/Q2/Q3): the AutoFilter OBJECT itself has two more writer
  * shapes, both through the SAME bare `SetAutoFilter()` call (no field, no criteria) -- the engine toggles it:
  * `set_autofilter_range` (Q1 MEASURED: `<autoFilter ref>` with NO filterColumn, i.e. the header's filter buttons
@@ -58,12 +58,12 @@ const { tableOverlap, anyAutoFilterTable } = require('../table-guard.cjs');
  * criteria the way clear_filter's `ShowAllData()` leaves it) is the toggle's removal direction; no AutoFilter on
  * the sheet is SATISFIED (nothing to remove).
  *
- * fa7244ac/2 Q2 (MEASURED): `values` equal to EVERY distinct value already in the field's own data (read from the
+ * autofilter/2 Q2 (MEASURED): `values` equal to EVERY distinct value already in the field's own data (read from the
  * SAME live session, never assumed) is engine-side a no-op -- the motor writes no filterColumn at all (on:false in
  * session, absent from the saved file). filter_range therefore refuses this shape PRE-MUTATION, named, pointing at
  * the criterion-free shape above instead of attempting a write the engine would silently drop.
  *
- * fa7244ac/3 (LIVE finding, 8f23f67b review, prod): set_autofilter_range on a range carrying NO data at
+ * autofilter/3 (LIVE finding, review, prod): set_autofilter_range on a range carrying NO data at
  * all -- not even a header -- is another engine no-op the same bare SetAutoFilter() call cannot report: the
  * write dispatches, no <autoFilter> is created, and verify is left with VERIFY_CANNOT_PROVE_TERMINAL_STATE.
  * Refused PRE-MUTATION, named (xlsx-autofilter-range-empty), when every cell in the range reads blank. A
@@ -162,7 +162,7 @@ const bare = x => String(x === null || x === undefined ? '' : x).replace(/^=/, '
 const active = st => st.filters.filter(f => f.on !== false);
 
 /**
- * fa7244ac/3: true only when EVERY cell in the requested range (header row included) is blank. `cellAt` returns
+ * autofilter/3: true only when EVERY cell in the requested range (header row included) is blank. `cellAt` returns
  * null for a cell with no entry at all, and `isBlank` is false for null (adjacentData's own convention: an
  * absent cell reads as no data, not as "unreadable" -- p.complete was already checked above this call).
  */
@@ -191,12 +191,12 @@ function gate(p, op) {
   const st = p.filterReads ? p.filterReads[op.selector.sheet] : undefined;
   if (!st || typeof st !== 'object') return { ok: false, reason: 'xlsx-filter-unobservable', why: st === undefined ? 'not-read' : st };
   if (st.range !== null && String(st.range).replace(/\$/g, '') !== op.selector.range) return { ok: false, reason: 'xlsx-filter-range-conflict', autoFilter: st.range };
-  // fa7244ac/2: the toggle's OTHER measured direction (Q3) removes a whole AutoFilter -- set_autofilter_range may
+  // autofilter/2: the toggle's OTHER measured direction (Q3) removes a whole AutoFilter -- set_autofilter_range may
   // only reach for the create direction when none exists yet; an existing one with active criteria on the SAME
   // range refuses named rather than being silently cleared by the bare SetAutoFilter() call. (A different range
   // already refused above, same reason as filter_range/clear_filter.)
   if (op.intent === 'set_autofilter_range' && st.range !== null && active(st).length > 0) return { ok: false, reason: 'xlsx-autofilter-already-present', autoFilter: st.range };
-  // fa7244ac/3 LIVE finding (8f23f67b review, gh141-final-readwrite-acceptance.live.cjs, prod): on a
+  // autofilter/3 LIVE finding (review, gh141-final-readwrite-acceptance.live.cjs, prod): on a
   // range that carries NO data at all -- not even a header -- the engine's bare SetAutoFilter() does not create
   // the <autoFilter> object, but the write still dispatches and then VERIFY_CANNOT_PROVE_TERMINAL_STATE (the
   // same seed WITH a header + two data rows applied cleanly). Refused before the write, named, rather than
@@ -207,7 +207,7 @@ function gate(p, op) {
   if (region) return { ok: false, ...region };
   const manual = op.intent === 'filter_range' && !active(st).length ? manualHiddenRow(p, op) : null;
   if (manual) return { ok: false, ...manual };
-  // GH #344 G2's other-field data-loss risk outranks fa7244ac/2's "this is a no-op" classification when a
+  // GH #344 G2's other-field data-loss risk outranks autofilter/2's "this is a no-op" classification when a
   // values set happens to be both 3+ AND the column's full distinct set (the two axes are independent, but the
   // measured LIVE danger -- an existing LIVE finding -- is the one named when they coincide).
   const risk = op.intent === 'filter_range' && !holds(st, op) ? values3PlusOtherFieldAtRisk(st, op) : null;
@@ -217,7 +217,7 @@ function gate(p, op) {
 }
 
 /**
- * fa7244ac/2 Q2 (MEASURED, prod /24): `values` naming EVERY distinct value already in the field's column data is
+ * autofilter/2 Q2 (MEASURED, prod /24): `values` naming EVERY distinct value already in the field's column data is
  * a no-op to the engine (no filterColumn written at all) -- refused PRE-MUTATION, named, rather than dispatching a
  * write the motor silently drops. The distinct set is read from THIS session's own cells (never assumed); a cell
  * the observation cannot read (outside a tiered read's windows) makes the set incomplete, so this check steps
@@ -340,7 +340,7 @@ function classify(p, op) {
   if (!g.ok) return { state: 'FAIL_CLOSED', evidence: g };
   const where = { sheet: op.selector.sheet, range: op.selector.range };
   if (op.intent === 'clear_filter') return active(g.st).length === 0 ? { state: 'SATISFIED', evidence: { ...where, proof: 'fresh-live-no-active-filter' } } : { state: 'APPLY', evidence: where };
-  // fa7244ac/2: gate() above already enforced range equality (when non-null) and the no-active-criteria
+  // autofilter/2: gate() above already enforced range equality (when non-null) and the no-active-criteria
   // precondition for set_autofilter_range, so a non-null st.range here IS exactly the requested, button-only state.
   if (op.intent === 'set_autofilter_range') return g.st.range !== null ? { state: 'SATISFIED', evidence: { ...where, proof: 'fresh-live-autofilter-buttons-present' } } : { state: 'APPLY', evidence: where };
   if (op.intent === 'remove_autofilter') return g.st.range === null ? { state: 'SATISFIED', evidence: { ...where, proof: 'fresh-live-no-autofilter' } } : { state: 'APPLY', evidence: where };
@@ -370,7 +370,7 @@ function setArgs(op) {
 function callOf(op, range) {
   if (op.intent === 'filter_range') return `ws.GetRange(${JSON.stringify(range)}).SetAutoFilter(${op.field}, ${setArgs(op)});`;
   if (op.intent === 'clear_filter') return 'const af = ws.GetAutoFilter(); if (!af) return { ok: false, stage: \'no-autofilter\' }; af.ShowAllData();';
-  // fa7244ac/2: set_autofilter_range / remove_autofilter are the SAME bare SetAutoFilter() call, no field, no
+  // autofilter/2: set_autofilter_range / remove_autofilter are the SAME bare SetAutoFilter() call, no field, no
   // criteria -- the engine toggles it (Q1 MEASURED: creates buttons-only when none exists; Q3 MEASURED: removes
   // the whole object when one does). gate()/classify() already decided which direction this dispatch is.
   return `ws.GetRange(${JSON.stringify(range)}).SetAutoFilter();`;
@@ -400,7 +400,7 @@ function verifyPrimitive(op, before, after) {
   // every OTHER field's filter exactly as before (the whole-task check, with no separate before, compares to itself)
   const b = before === after ? g : gate(before && before.primary, op);
   const othersKept = !b.ok ? false : JSON.stringify(others(b.st, op)) === JSON.stringify(others(g.st, op));
-  // fa7244ac/2: set_autofilter_range needs the OBJECT present on exactly this range with no active criteria yet
+  // autofilter/2: set_autofilter_range needs the OBJECT present on exactly this range with no active criteria yet
   // (the buttons-only state); remove_autofilter needs the object entirely gone (stronger than clear_filter's
   // "no active filter", which still leaves an inactive <autoFilter> behind).
   const ok = op.intent === 'filter_range' ? holds(g.st, op) && othersKept

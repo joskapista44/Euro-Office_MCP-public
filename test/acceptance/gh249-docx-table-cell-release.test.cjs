@@ -62,20 +62,34 @@ test('SCHEMA: the one canonical selector { tableCell: { text [, tableAnchor] } }
   }
 });
 
-test('SCHEMA: every other selector form and every extra key is UNKNOWN_FIELD (0 dispatch) -- the bare { text } and combined forms, kind / precondition / heading / fingerprint / ref, physical row / column hints', () => {
+test('SCHEMA: every other selector form and every extra key OUTSIDE tableCell is UNKNOWN_FIELD (0 dispatch) -- the bare { text } and combined forms, kind / precondition / heading / fingerprint / ref hints', () => {
   const sel = { tableCell: { text: 'GH249 Rich' } };
   const bad = [
     { selector: { text: 'GH249 Rich' } }, { selector: { ...sel, text: 'GH249 Rich' } }, { selector: { ...sel, kind: 'paragraph' } },
     { selector: { ...sel, precondition: { text: 'GH249 Rich' } } }, { selector: { ...sel, heading: 'Heading' } }, { selector: { ...sel, fingerprint: 'abc' } },
     { selector: { ...sel, ref: 's0' } }, { selector: { ...sel, before: 'x' } }, { selector: { ...sel, after: 'x' } },
-    { selector: { tableCell: { text: 'GH249 Rich', row: 1 } } }, { selector: { tableCell: { text: 'GH249 Rich', column: 0 } } },
-    { selector: { tableCell: { text: 'GH249 Rich', index: 0 } } }, { selector: { tableCell: { text: 'GH249 Rich', contains: true } } },
-    { selector: { tableCell: { text: 'GH249 Rich', tableIndex: 0 } } },
     { selector: sel, before: 'x' }, { selector: sel, dependsOn: ['s0'] }, { selector: sel, expectedPreservation: { bold: true } },
   ];
   for (const extra of bad) {
     const v = D.validateDocxWriteRequest(req([{ intent: 'replace_table_cell', text: 'X', ...extra }]));
     assert.equal(v.code, 'UNKNOWN_FIELD', JSON.stringify(extra));
+    assert.equal(v.dispatched, false);
+  }
+});
+
+// GH #434: tableCell is now anyOf [text-form, position-form]; any extra/unmatched key INSIDE tableCell
+// (an unknown field, or a mix of the two forms' field names) makes BOTH branches fail, which this
+// hand-rolled validator's anyOf handling reports as REFUSED_SHAPE, not UNKNOWN_FIELD (write-tools.cjs
+// check(): `schema.anyOf` short-circuits to one blanket code -- it does not surface which branch,
+// or which key, actually broke it). The row/column cases are the position-form's own field names.
+test('SCHEMA: GH #434 -- any extra/unmatched key INSIDE tableCell is REFUSED_SHAPE, not UNKNOWN_FIELD (anyOf collapses the reason)', () => {
+  for (const extra of [
+    { selector: { tableCell: { text: 'GH249 Rich', row: 1 } } }, { selector: { tableCell: { text: 'GH249 Rich', column: 0 } } },
+    { selector: { tableCell: { text: 'GH249 Rich', index: 0 } } }, { selector: { tableCell: { text: 'GH249 Rich', contains: true } } },
+    { selector: { tableCell: { text: 'GH249 Rich', tableIndex: 0 } } },
+  ]) {
+    const v = D.validateDocxWriteRequest(req([{ intent: 'replace_table_cell', text: 'X', ...extra }]));
+    assert.equal(v.code, 'REFUSED_SHAPE', JSON.stringify(extra));
     assert.equal(v.dispatched, false);
   }
 });
@@ -126,7 +140,7 @@ test('WHY ONE STEP (the measured hazard, run BELOW the product validation): the 
 test('ALLOWLIST: every OTHER routed docx intent is still REFUSED_NOT_ALLOWLISTED pre-dispatch, even next to a valid table-cell step (the row / column / merge families are #250-#255; format_table joined with GH #256)', () => {
   const others = D.docxRoutedIntents();
   for (const i of W.DOCX_WRITE_ALLOWLIST) others.delete(i);
-  assert.equal(others.size, 0); // GH #308: insert_table joined the allowlist too -- the array is current, nothing withheld
+  assert.deepEqual([...others].sort(), []); // GH #480 U4b kor6 (owner "ami kesz azt zarjuk", the owner): accept_change/reject_change RELEASED -- nothing routed remains outside the allowlist
   for (const intent of ['insert_table_row_before', 'insert_table_row_after', 'delete_table_row', 'insert_table_column_before', 'insert_table_column_after', 'delete_table_column', 'merge_table_cells', 'split_table_cell', 'format_table']) {
     assert.equal(others.has(intent), false, `${intent} is released by the release-3 table chain`);
   }
@@ -145,10 +159,13 @@ test('SCHEMA: the published inputSchema carries the table-cell step: selector.ta
   assert.deepEqual(Object.keys(s.properties).sort(), ['id', 'intent', 'selector', 'text']);
   assert.deepEqual(s.properties.selector.required, ['tableCell']);
   assert.deepEqual(Object.keys(s.properties.selector.properties), ['tableCell']);
-  assert.deepEqual(s.properties.selector.properties.tableCell.required, ['text']);
-  assert.deepEqual(Object.keys(s.properties.selector.properties.tableCell.properties).sort(), ['tableAnchor', 'text']);
   assert.equal(s.properties.selector.additionalProperties, false);
-  assert.equal(s.properties.selector.properties.tableCell.additionalProperties, false);
+  // GH #434: tableCell is now anyOf [text-form, position-form] -- the text-form branch is the one this
+  // release's own shape (text required, tableAnchor optional, nothing else).
+  const textForm = s.properties.selector.properties.tableCell.anyOf.find(f => f.required.includes('text'));
+  assert.deepEqual(textForm.required, ['text']);
+  assert.deepEqual(Object.keys(textForm.properties).sort(), ['tableAnchor', 'text']);
+  assert.equal(textForm.additionalProperties, false);
   assert.match(D.createDocxWriteTool({}).description, /replace_table_cell/);
 });
 

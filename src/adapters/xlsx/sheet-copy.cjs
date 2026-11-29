@@ -60,14 +60,20 @@ function cellDiffs(p, src, dst) {
 }
 
 /** Validation / conditional-formatting rules: an unobservable side is a difference, never an empty set. */
+/** The thresholds of a colour scale / data bar / icon set: the same types, and the values equal -- a formula-typed one by reference (self-reference renamed). */
+function cfvoKept(a, b, src, dst) {
+  if (a === undefined || b === undefined) return a === b;
+  return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((c, i) => c.type === b[i].type && (c.type === 'xlConditionValueFormula' ? refKept(c.value, b[i].value, src, dst) : (c.value ?? null) === (b[i].value ?? null)));
+}
+
 function ruleDiffs(p, src, dst) {
   const rs = p.rules && p.rules.bySheet ? p.rules.bySheet[src] : undefined;
   const rt = p.rules && p.rules.bySheet ? p.rules.bySheet[dst] : undefined;
   if (!Array.isArray(rs) || !Array.isArray(rt)) return [{ change: 'rules-unobservable' }];
-  const same = rs.length === rt.length && rs.every((r, i) => r.kind === rt[i].kind && r.type === rt[i].type && r.range === rt[i].range
-    && refKept(r.formula, rt[i].formula, src, dst) && refKept(r.formula2, rt[i].formula2, src, dst));
+  const same = rs.length === rt.length && rs.every((r, i) => r.kind === rt[i].kind && r.type === rt[i].type && r.operator === rt[i].operator && r.range === rt[i].range
+    && refKept(r.formula, rt[i].formula, src, dst) && refKept(r.formula2, rt[i].formula2, src, dst) && cfvoKept(r.cfvos, rt[i].cfvos, src, dst) && r.look === rt[i].look);
   // the diff names the rules on both sides (bounded): without them a LIVE mismatch says only THAT, not WHAT differed
-  const brief = list => list.slice(0, 10).map(r => ({ kind: r.kind, type: r.type, range: r.range, formula: r.formula, formula2: r.formula2 }));
+  const brief = list => list.slice(0, 10).map(r => ({ kind: r.kind, type: r.type, range: r.range, formula: r.formula, formula2: r.formula2, cfvos: r.cfvos, look: r.look }));
   return same ? [] : [{ change: 'rules', source: brief(rs), copy: brief(rt), sourceCount: rs.length, copyCount: rt.length }];
 }
 

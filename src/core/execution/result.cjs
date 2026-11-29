@@ -203,6 +203,10 @@ function buildExecutionResult({
   finalEvidence = null,
   batchEvidence = null,
   transaction = null,
+  // GH #478b U8: the editor's own diagnostic scalars (driver readEditorState()), present ONLY on
+  // the view-mode fail-fast refusal lifecycle.cjs builds BEFORE any step dispatch -- no content,
+  // no names, the SAME discipline the U7 persistence-precondition fields already follow.
+  editorState = null,
 }) {
   const entries = appliedOperations instanceof AppliedOperations
     ? appliedOperations.entries()
@@ -228,6 +232,7 @@ function buildExecutionResult({
     finalEvidence,
     batchEvidence,
     transaction,
+    editorState,
   });
 }
 

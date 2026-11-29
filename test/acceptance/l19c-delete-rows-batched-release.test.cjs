@@ -2,10 +2,10 @@
 
 /**
  * L-19 C (owner-decision C, owner channel, valasz a 37193-ra: "C, ha kell tobb lepesben toroljunk";
- * kiosztó: zero, kártya an internal branch): több `delete_rows`
+ * internal assignment, an internal branch): több `delete_rows`
  * lépés egy taskban, kötegelve -- a 100-soros per-lépés korlát (L-19) változatlan.
  *
- * TERVEZÉSI DÖNTÉS (a kártya #ref-es kommentje): minden delete_rows lépés `at`/`anchor`-je a task
+ * TERVEZÉSI DÖNTÉS (a #ref-es komment): minden delete_rows lépés `at`/`anchor`-je a task
  * SAJÁT, korábbi lépései UTÁN kialakult állapotra vonatkozik -- ezt a motor (executor.cjs,
  * plan.cjs NOT_PROVEN szabálya, structure.classify live-anchor olvasása) már MA is így hajtja végre,
  * ez a fájl a PLANNER-SZINTŰ kompozíciós tiltás három pontját pinneli:

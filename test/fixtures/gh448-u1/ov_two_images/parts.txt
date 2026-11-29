@@ -1,0 +1,2 @@
+word/document.xml
+word/_rels/document.xml.rels

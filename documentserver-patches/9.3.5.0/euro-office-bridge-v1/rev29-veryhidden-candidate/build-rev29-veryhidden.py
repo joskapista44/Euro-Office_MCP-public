@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-GH #365 option C, 1st unit (U1 -- card an internal branch, kioszto zero, OWNER-GO: the owner "C GO" owner channel, rogzitve 2026-11-06 07:59, valasz 49439) -- OFFLINE build of the euro-office-bridge-v1
+GH #365 option C, 1st unit (U1 -- card an internal branch, internal assignment, OWNER-GO: the owner "C GO" owner channel, rogzitve 2026-11-06 07:59, valasz 49439) -- OFFLINE build of the euro-office-bridge-v1
 patchVersion /29 CANDIDATE for DS 9.3.5, in ONE deterministic pass from the /28 candidate block
 (../rev28-table-autofilter-criteria-candidate/bridge-block.js, sha pinned).
 

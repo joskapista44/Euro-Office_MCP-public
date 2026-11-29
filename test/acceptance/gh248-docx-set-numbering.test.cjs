@@ -59,14 +59,40 @@ test('SCHEMA: set_numbering is in both allowlists and the published schema; each
   assert.equal(verdict([sn({ code: '1.' }, SOLO_ITEM, { id: 'n1' })]).ok, true);
 });
 
+// GH #506: `custom` { format, text, align } RELEASED -- the same SetCustomType(numFmt, lvlText, align) call `code` already
+// used, with the caller naming the triple directly instead of picking one of the six fixed templates. `align` is the
+// adapter's own MEASURED_ALIGN (left/center/right, GH #506 round 1, LIVE-confirmed prod DS /18 2026-11-26). `format` is an
+// ENUM of the numFmt values this card's harness measures on the registered path (decimal/upperRoman/lowerRoman/
+// upperLetter/lowerLetter/decimalZero) -- narrowed if any fails LIVE. `text` is a shape guard (<=20 chars, no control
+// characters, at least one %<1-9> placeholder); it never checks the placeholder's digit against the target item's actual
+// level (not knowable pre-dispatch).
+test('SCHEMA: custom { format, text, align } is accepted for every released format/align combination, alone or with start/suffix', () => {
+  for (const format of ['decimal', 'upperRoman', 'lowerRoman', 'upperLetter', 'lowerLetter', 'decimalZero']) assert.equal(verdict([sn({ custom: { format, text: '%1.', align: 'left' } })]).ok, true, format);
+  for (const align of ['left', 'center', 'right']) assert.equal(verdict([sn({ custom: { format: 'decimal', text: '%1.', align } })]).ok, true, align);
+  assert.equal(verdict([sn({ custom: { format: 'decimal', text: '%1)', align: 'center' }, start: 3, suffix: 'space' })]).ok, true);
+});
+
 test('SCHEMA: custom / symbol (not released), a bad code or suffix, an out-of-range start, no field, a blank text, a ref selector and a caller-chosen sharedDefinition are refused pre-dispatch', () => {
   const refused = [
-    [sn({ custom: { format: 'decimal', text: '%1.', align: 'left' } }), 'UNKNOWN_FIELD'], [sn({ code: 'bullet', symbol: '*' }), 'UNKNOWN_FIELD'],
+    [sn({ code: 'bullet', symbol: '*' }), 'UNKNOWN_FIELD'],
     [sn({ code: '2.' }), 'REFUSED_SHAPE'], [sn({ code: 'A.' }), 'REFUSED_SHAPE'], [sn({ suffix: 'nothing' }), 'REFUSED_SHAPE'],
     [sn({ start: 0 }), 'REFUSED_SHAPE'], [sn({ start: -3 }), 'REFUSED_SHAPE'], [sn({ start: 1.5 }), 'REFUSED_SHAPE'], [sn({ start: 10000 }), 'REFUSED_SHAPE'], [sn({ start: '3' }), 'REFUSED_SHAPE'],
     [sn({}), 'REFUSED_SHAPE'], [sn({ code: '1.' }, '   '), 'REFUSED_SHAPE'],
     [{ intent: 'set_numbering', selector: { ref: 's0' }, code: '1.' }, 'UNKNOWN_FIELD'], [{ intent: 'set_numbering', code: '1.' }, 'REFUSED_SHAPE'],
     [sn({ code: '1.' }, SOLO_ITEM, { sharedDefinition: 'propagate' }), 'UNKNOWN_FIELD'], [sn({ code: '1.' }, SOLO_ITEM, { level: 1 }), 'UNKNOWN_FIELD'],
+    // GH #506: code and custom are mutually exclusive (the product layer's own pre-check, same as the adapter's)
+    [sn({ code: '1.', custom: { format: 'decimal', text: '%1.', align: 'left' } }), 'REFUSED_SHAPE'],
+    // GH #506: custom.format outside the released enum, custom.text shape violations, custom.align outside left/center/right
+    [sn({ custom: { format: 'roman', text: '%1.', align: 'left' } }), 'REFUSED_SHAPE'],
+    [sn({ custom: { format: 'decimal', text: 'no placeholder', align: 'left' } }), 'REFUSED_SHAPE'],
+    [sn({ custom: { format: 'decimal', text: '%1.'.padEnd(21, 'x'), align: 'left' } }), 'REFUSED_SHAPE'],
+    [sn({ custom: { format: 'decimal', text: '%1.\n', align: 'left' } }), 'REFUSED_SHAPE'],
+    [sn({ custom: { format: 'decimal', text: '%0.', align: 'left' } }), 'REFUSED_SHAPE'],
+    [sn({ custom: { format: 'decimal', text: '%1.', align: 'justify' } }), 'REFUSED_SHAPE'],
+    [sn({ custom: { format: 'decimal', text: '%1.' } }), 'REFUSED_SHAPE'], // align missing
+    [sn({ custom: { format: 'decimal', align: 'left' } }), 'REFUSED_SHAPE'], // text missing
+    [sn({ custom: { text: '%1.', align: 'left' } }), 'REFUSED_SHAPE'], // format missing
+    [sn({ custom: { format: 'decimal', text: '%1.', align: 'left', symbol: '*' } }), 'UNKNOWN_FIELD'], // extra field inside custom
   ];
   for (const [step, code] of refused) {
     const v = verdict([step]);
@@ -109,6 +135,38 @@ test('WRITE: every one of the six codes lands its (numFmt, lvlText) on a lone it
     const f = (await p.numberingOf(SOLO_ITEM)).format;
     assert.deepEqual([f.numFmt, f.lvlText], [numFmt, lvlText], code);
   }
+});
+
+// GH #506: through the SAME registered docx_execute_task path, not the adapter's internal SetCustomType call directly --
+// this proves the SCHEMA -> executor -> driver wiring for `custom` is correct end to end on the fake driver's model. It is
+// NOT a substitute for the LIVE harness: whether the REAL engine's SetCustomType accepts every one of these numFmt values
+// is this card's pending LIVE measurement, not an offline question.
+test('WRITE: custom { format, text, align } lands every released format/align combination on a lone item; retry writes nothing', async () => {
+  for (const format of ['decimal', 'upperRoman', 'lowerRoman', 'upperLetter', 'lowerLetter', 'decimalZero']) {
+    for (const align of ['left', 'center', 'right']) {
+      const p = product();
+      const r = await p.tool.handler(req([sn({ custom: { format, text: '%1)', align } })]));
+      assert.equal(r.ok, true, `${format}/${align}: ${JSON.stringify(r)}`);
+      const f = (await p.numberingOf(SOLO_ITEM)).format;
+      assert.deepEqual([f.numFmt, f.lvlText, f.lvlJc], [format, '%1)', align], `${format}/${align}`);
+    }
+  }
+  const p = product();
+  assert.equal((await p.tool.handler(req([sn({ custom: { format: 'decimal', text: '%1)', align: 'center' } })]))).ok, true);
+  const writes = p.writes();
+  const again = await p.tool.handler(req([sn({ custom: { format: 'decimal', text: '%1)', align: 'center' } })]));
+  assert.equal(again.ok, true, JSON.stringify(again));
+  assert.equal(p.writes(), writes, 'a retry of the same custom request writes nothing');
+});
+
+test('SHARED: custom on a definition another item sits on fails closed BEFORE dispatch, same named reason as code -- 0 writes', async () => {
+  const p = product({ n2: [{ numFmt: 'decimal', lvlText: '%1.', lvlJc: 'left' }] });
+  const before = snapshot(p.store);
+  const r = await p.tool.handler(req([sn({ custom: { format: 'upperRoman', text: '%1.', align: 'right' } }, SHARED_A)]));
+  assert.equal(r.ok, false);
+  assert.match(JSON.stringify(r), /set-numbering-shared-definition:n2:level0:1/);
+  assert.equal(snapshot(p.store), before);
+  assert.equal(p.writes(), 0);
 });
 
 // ---- the card's rule: a definition other items sit on is never changed silently -------------------------------------------

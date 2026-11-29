@@ -38,6 +38,30 @@ test('G4 schema + plan: a paragraph list; a line break, a control character, all
   assert.equal(W.validateWriteRequest(req([{ intent: 'insert_shape', sheet: 'S', name: 'B', geometry: 'rect', at: { col: 1, row: 1 }, size: { width: 100, height: 50 }, fill: '#AABBCC', text: ['hello', 'world'] }])).ok, true);
 });
 
+// GH #478 (alice's own first LIVE call, PRE_DISPATCH REFUSED_SHAPE on a Hungarian workbook): the
+// default shape name Hungarian Excel gives (and read_drawings' own output returns) is "Téglalap N",
+// and the sheet it lived on was itself accented ('Ügyfélminősítési adatlap') -- both schema-level
+// (write-tools.cjs's SHAPE_NAME) and family-level (shape-text.cjs's own plan()) used to be
+// ASCII-only. Both layers are checked here, matching the real failure (schema runs first).
+test('G4 (GH #478): a Hungarian sheet AND shape name both pass -- schema level (SHAPE_NAME) and family level (plan())', () => {
+  const step = stepOf({ sheet: 'Ügyfélminősítési adatlap', name: 'Téglalap 1' });
+  assert.equal(W.validateWriteRequest(req([step])).ok, true, 'schema level (SHAPE_NAME pattern)');
+  const p = fam.plan(step, 0);
+  assert.equal(p.ok, true, p.detail);
+  assert.equal(p.operation.name, 'Téglalap 1');
+});
+
+test('G4 (GH #478): a sheet name the shared sheetNameProblem refuses (apostrophe) is refused BY THAT NAME, not a generic quoting message', () => {
+  const p = fam.plan(stepOf({ sheet: "O'Brien" }), 0);
+  assert.equal(p.ok, false);
+  assert.match(p.detail, /sheet-name-apostrophe-unsupported/);
+});
+
+test('G4 (GH #478): an ASCII sheet/name pair is UNCHANGED (regression guard)', () => {
+  const p = fam.plan(stepOf({ sheet: 'Sheet1', name: 'Box_1' }), 0);
+  assert.equal(p.ok, true, p.detail);
+});
+
 test('G4 set_shape_text classify: another text -> APPLY; this text already -> SATISFIED (0 write); no such shape / an image / an unobservable text -> named FAIL_CLOSED', () => {
   const op = opOf(stepOf());
   assert.equal(fam.classify(obs([shapeRaw('Box 1', 'old\r\n')]), op).state, 'APPLY');

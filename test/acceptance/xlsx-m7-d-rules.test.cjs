@@ -32,7 +32,11 @@ const vbook = () => [{ name: 'V', cells: { B2: { v: 1 }, B3: { v: 2 }, Z1: { v: 
 const vset = extra => ({ id: 'm7-d-r17', steps: [{ intent: 'set_validation', sheet: 'V', range: 'B2:B5', ...extra }] });
 
 for (const [name, extra, addArgs] of [
-  ['list inline', { type: 'list', alertStyle: 'stop', items: ['a', 'b', 'c'] }, ['xlValidateList', 'xlValidAlertStop', 'xlBetween', '"a,b,c"']],
+  // GH #432 (U1's own LIVE measurement, card an internal branch
+  // 20261111): this expected Add() call was ITSELF the pre-fix, buggy shape -- the bridge already
+  // quotes a list-type formula1 for its own OOXML storage, so quoting it again here doubled the
+  // quoting in the saved file. Corrected to the bare literal, the measured-correct call shape.
+  ['list inline', { type: 'list', alertStyle: 'stop', items: ['a', 'b', 'c'] }, ['xlValidateList', 'xlValidAlertStop', 'xlBetween', 'a,b,c']],
   ['list range', { type: 'list', alertStyle: 'stop', listRange: 'Z1:Z3' }, ['xlValidateList', 'xlValidAlertStop', 'xlBetween', '=$Z$1:$Z$3']],
   ['decimal between, warning', { type: 'decimal', alertStyle: 'warning', operator: 'between', min: 0.5, max: 9.5 }, ['xlValidateDecimal', 'xlValidAlertWarning', 'xlBetween', '0.5', '9.5']],
   ['text length <=, information', { type: 'textLength', alertStyle: 'information', operator: 'lessEqual', value: 5 }, ['xlValidateTextLength', 'xlValidAlertInformation', 'xlLessEqual', '5']],

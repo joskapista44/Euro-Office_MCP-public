@@ -25,9 +25,9 @@ function fakeWs(url) {
   return { url: () => url, handlers: {}, on(ev, cb) { this.handlers[ev] = cb; }, emit(ev, payload) { this.handlers[ev] && this.handlers[ev]({ payload }); } };
 }
 
-function fakeDriverEnv({ canSave = false } = {}) {
+function fakeDriverEnv({ canSave = false, autoSaveGap, canUnlockDocument } = {}) {
   const log = [];
-  const ctl = { canSave, log, wsHandler: null, frameDead: false };
+  const ctl = { canSave, autoSaveGap, canUnlockDocument, log, wsHandler: null, frameDead: false };
   const frameObj = {
     url: () => 'https://ds.example/9.3.4-9475e9f12a1905e2ada1fbc4bb87d01b/web-apps/apps/spreadsheeteditor/main/index.html',
     evaluate: async (fn, arg) => {
@@ -39,6 +39,23 @@ function fakeDriverEnv({ canSave = false } = {}) {
         ctl.ws.emit('framesent', F.fsStartReq());
         if (ctl.onForceSave) ctl.onForceSave();
         return { ok: true, sent: true };
+      }
+      // GH #478b U7 point 3: readEditorState()'s own inEditor body (xlsx-driver.cjs +
+      // docx-driver.cjs) is the only caller that reads `e.autoSaveGap` -- `ctl.autoSaveGap`/
+      // `ctl.canUnlockDocument` default to undefined (NOT 0/false), so every EXISTING caller
+      // that never sets them sees byte-identical behaviour to the old bare `{ok:true}` fallback
+      // below (accessing `.autoSaveGap` on either object reads `undefined`).
+      if (String(fn).includes('autoSaveGap')) {
+        log.push('editorState');
+        return { ok: true, autoSaveGap: ctl.autoSaveGap, canUnlockDocument: ctl.canUnlockDocument, isViewMode: false, collaborative: 'UNOBSERVABLE:not-set', customizationAutosave: 'UNOBSERVABLE:not-set' };
+      }
+      // GH #478b U7 point 3: the forceSave() nudge's own inEditor body (`e.asc_Save(true, true)`)
+      // -- `ctl.onAscSave`, the SAME optional hook pattern as `ctl.onForceSave` above, lets a test
+      // simulate the nudge actually starting a save cycle (emit the WS frames `saveCycle` sends).
+      if (String(fn).includes('asc_Save')) {
+        log.push('asc_Save');
+        if (ctl.onAscSave) ctl.onAscSave();
+        return { called: true };
       }
       return { ok: true };
     },

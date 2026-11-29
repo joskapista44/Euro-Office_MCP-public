@@ -1,5 +1,7 @@
 'use strict';
 
+const { isExemptTable, withPendingRevisionPreservation, pendingRevisionTargetGate, tableHostsOf } = require('./doc-level-revision-exemption.cjs');
+
 const { norm, textUnits } = require('../inventory.cjs');
 const { UNRESOLVED } = require('./text.cjs');
 const { tableReadWithVerticalMerges, cellSelector, scopeOf, CELL_KEYS } = require('./table.cjs');
@@ -330,7 +332,16 @@ function localClaim(loc, op) {
 
 // ---- classify / resolve -------------------------------------------------------------------------
 
+/** GH #479 U10.6: a write on a table with a pending change located in the table's block (or any unlocated one) is refused BEFORE dispatch, named -- see pendingRevisionTargetGate. */
 function classify(primary, op) {
+  const result = classifyCore(primary, op);
+  if (result.state !== 'APPLY' || !isExemptTable(op)) return result;
+  let ti = null;
+  try { ti = ((p, o) => { const l = locate(p, o); return l.ok ? l.ti : null; })(primary, op); } catch (e) { ti = null; }
+  return pendingRevisionTargetGate(primary, op, tableHostsOf(primary, ti)) || result;
+}
+
+function classifyCore(primary, op) {
   if (op.columnGroup && op.columnGroup.ungroupable) return { state: 'FAIL_CLOSED', evidence: { reason: 'column-operations-without-table-anchor-cannot-be-grouped' } };
   const loc = locate(primary, op);
   if (!loc.ok) return { state: 'FAIL_CLOSED', evidence: { reason: loc.reason, candidates: loc.candidates, detail: loc.detail } };
@@ -486,7 +497,7 @@ function verifyPrimitive(op, before, after) {
  * `b.html` are already grid-indexed (the HTML projection IS the grid's own source), so `span()`
  * needs no translation.
  */
-function verifyPreservation(op, before, after) {
+function verifyPreservationCore(op, before, after) {
   const b = locate(before && before.primary, op);
   if (!b.ok || b.ri === null) return { ok: false, evidence: { reason: b.ok ? 'before-target-not-found' : `before-${b.reason}` } };
   const a = locate(after.primary, op);
@@ -512,6 +523,11 @@ function verifyPreservation(op, before, after) {
 }
 
 /** L2: the group's final projected width, and this operation's local terminal claim. */
+function verifyPreservation(op, before, after) {
+  const core = verifyPreservationCore(op, before, after);
+  return isExemptTable(op) ? withPendingRevisionPreservation(core, before, after) : core;
+}
+
 function wholeTaskChecks(op, finalObservation) {
   const loc = locate(finalObservation.primary, op);
   const groupFinal = op.columnGroup && !op.columnGroup.ungroupable ? op.columnGroup.finalColumnCount : op.terminalColumnCount;

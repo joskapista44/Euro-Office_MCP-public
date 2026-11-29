@@ -120,7 +120,7 @@ test('normalizeInventory: document.shapes rows are frozen primitives; absent -> 
   const p = normalizeInventory({ html: `<p>${ANCHOR}</p>`, document: { shapes: [row(ANCHOR), { index: 1, text: 'UNOBSERVABLE:x', cx: 'UNOBSERVABLE:y', cy: 'UNOBSERVABLE:y', paragraph: null, previous: undefined }] } });
   const rows = si.shapeRows(p);
   assert.equal(rows.length, 2);
-  assert.deepEqual({ ...rows[0] }, { index: 0, text: TEXT, widthEmu: W, heightEmu: H, paragraph: '', previous: ANCHOR, ...INLINE });
+  assert.deepEqual({ ...rows[0] }, { index: 0, text: TEXT, widthEmu: W, heightEmu: H, paragraph: '', previous: ANCHOR, ...INLINE, preset: null, cornerAdj: null, fill: null, stroke: null, lIns: null, tIns: null, rIns: null, bIns: null, bodyAnchor: null, paragraphTexts: null }); // GH #441 U2/U4: + the text box layout (null = not stored) and every paragraph's text
   assert.equal(rows[1].text, 'UNOBSERVABLE:x');
   assert.equal(rows[1].widthEmu, 'UNOBSERVABLE:y');
   assert.equal(rows[1].paragraph, null);
@@ -271,11 +271,16 @@ const readOf = doc => { const info = {}; readShapesInto(doc, info); return info.
 
 test('readShapesInto: one primitive row per SHAPE (class "shape" only), with the shape\'s own text, EMU size, its own (empty) paragraph and the text of the element right before it', () => {
   const rows = readOf(docOf([para(OTHER), para(ANCHOR), para('', [shapeObj(TEXT, W, H)]), para(SIBLING), para('', [shapeObj('two', 1, 2), shapeObj('img', 9, 9, 'image')])]));
+  // GH #379: the fixture's shapeObj carries no GetGeometry/GetFill/GetLine -- preset/fill/stroke are therefore the
+  // SAME named-gap shapes a real shape with no geometry/fill/line would read, never a guessed value.
+  const NO_GEOMETRY = Object.freeze({ preset: 'UNOBSERVABLE:no-geometry', fill: { type: 'no-fill' }, stroke: { widthEmu: null, color: 'UNOBSERVABLE:no-line' } });
+  const NO_LAYOUT = Object.freeze({ cornerAdj: null, lIns: null, tIns: null, rIns: null, bIns: null, bodyAnchor: null, textBody: 'unknown', paragraphTexts: 'UNOBSERVABLE:c2.GetElementsCount is not a function' }); // GH #441 U4: this fixture's DocContent has no GetElementsCount -> the paragraph list is a NAMED gap, never a guessed [text] // GH #441 U2: the text box layout from the ToJSON bodyPr -- this fixture's ToJSON has none
   assert.deepEqual(rows, [
-    { index: 0, text: TEXT, cx: W, cy: H, paragraph: '', previous: ANCHOR, ...INLINE },
-    { index: 1, text: 'two', cx: 1, cy: 2, paragraph: '', previous: SIBLING, ...INLINE },
+    { index: 0, text: TEXT, cx: W, cy: H, paragraph: '', previous: ANCHOR, ...INLINE, ...NO_GEOMETRY, ...NO_LAYOUT },
+    { index: 1, text: 'two', cx: 1, cy: 2, paragraph: '', previous: SIBLING, ...INLINE, ...NO_GEOMETRY, ...NO_LAYOUT },
   ]);
-  assert.ok(rows.every(r => Object.values(r).every(v => v === null || ['string', 'number', 'boolean'].includes(typeof v))), 'every field is a primitive');
+  // GH #379: fill/stroke are deliberately OBJECT-valued (structured colour/preset data), every other field stays a primitive.
+  assert.ok(rows.every(r => Object.entries(r).every(([k, v]) => ['fill', 'stroke'].includes(k) || v === null || ['string', 'number', 'boolean'].includes(typeof v))), 'every non-fill/stroke field is a primitive');
 });
 
 test('readShapesInto: `previous` is null when the preceding element is not a paragraph (a table) or the shape paragraph is first; no shapes -> an empty list, not a gap', () => {
@@ -294,6 +299,64 @@ test('readShapesInto: a failed read is NAMED, never a guessed value -- a throwin
   assert.equal(rows[2].cx, null); assert.equal(rows[2].cy, null);
   assert.equal(readOf({ GetElementsCount: () => 0 }), 'UNOBSERVABLE:no-GetAllShapes');
   assert.equal(readOf(docOf([], { GetElementsCount: () => { throw new Error('gone'); } })), 'UNOBSERVABLE:gone');
+});
+
+// ---- GH #379 U2b: preset / fill / stroke (ApiGeometry.GetPreset / ApiShape.GetFill / GetLine) --------------------
+
+// a shapeObj WITH GetGeometry/GetFill/GetLine. GH #379 r1 LIVE review: the MEASURED ApiFill.ToJSON()
+// wraps the fill under a top-level {type:'fill', fill:{...}} envelope, and a colour can be a
+// double-wrapped 'uniColor' ({rgba, color:{rgba,type:'srgb'}, type:'uniColor'}) -- the shape below
+// reproduces that exactly, not the first, CODE-READ-ONLY guess (a RED control for the old guess follows).
+const uniColor = (r, g, b, alpha = 255) => ({ rgba: { red: r, green: g, blue: b, alpha }, color: { rgba: { red: r, green: g, blue: b, alpha }, type: 'srgb' }, type: 'uniColor' });
+const fillEnvelope = inner => JSON.stringify({ type: 'fill', fill: inner, transparent: null });
+const solidFillObj = (r, g, b, alpha = 255) => ({ ToJSON: () => fillEnvelope({ type: 'solid', color: uniColor(r, g, b, alpha) }) });
+const gradFillObj = stops => ({ ToJSON: () => fillEnvelope({ gsLst: stops.map(([pos, [r, g, b]]) => ({ type: 'gradStop', pos, color: uniColor(r, g, b) })) }) });
+const unknownFillObj = () => ({ ToJSON: () => fillEnvelope({ bgClr: uniColor(1, 2, 3) }) }); // a pattern fill (SerPattFill) -- never written, never claimed
+const strokeObj = (widthEmu, fillObj) => ({ GetWidth: () => widthEmu, GetFill: () => fillObj });
+const geomObj = preset => ({ GetPreset: () => preset });
+const richShape = (text, w, h, { preset, fill, stroke } = {}) => ({ ...shapeObj(text, w, h), GetGeometry: () => geomObj(preset), GetFill: () => fill, GetLine: () => stroke });
+
+test('readShapesInto: preset reads back ApiGeometry.GetPreset(); fill unwraps the MEASURED {type:\'fill\',fill:{...}} envelope and the uniColor double-nesting, discriminating solid vs gradient (gsLst) vs an unrecognised fill (NAMED, never guessed); stroke is {widthEmu, color}', () => {
+  const solid = richShape('s', W, H, { preset: 'rect', fill: solidFillObj(255, 230, 153), stroke: strokeObj(19050, solidFillObj(192, 0, 0)) });
+  const grad = richShape('g', W, H, { preset: 'roundRect', fill: gradFillObj([[0, [255, 0, 0]], [100000, [0, 0, 255]]]), stroke: strokeObj(19050, solidFillObj(0, 112, 0)) });
+  const bad = richShape('b', W, H, { preset: 'ellipse', fill: unknownFillObj(), stroke: strokeObj(19050, solidFillObj(0, 0, 0)) });
+  const [rSolid, rGrad, rBad] = readOf(docOf([para(ANCHOR), para('', [solid, grad, bad])]));
+  assert.equal(rSolid.preset, 'rect');
+  assert.deepEqual(rSolid.fill, { type: 'solid', color: { type: 'srgb', color: 'FFE699' } });
+  assert.deepEqual(rSolid.stroke, { widthEmu: 19050, color: { type: 'srgb', color: 'C00000' } });
+  assert.equal(rGrad.preset, 'roundRect');
+  assert.deepEqual(rGrad.fill, { type: 'gradient', stops: [{ pos: 0, color: { type: 'srgb', color: 'FF0000' } }, { pos: 100000, color: { type: 'srgb', color: '0000FF' } }] });
+  assert.equal(rBad.preset, 'ellipse');
+  assert.equal(rBad.fill, 'UNOBSERVABLE:fill-type-unrecognized', 'a pattern/blip fill is NAMED, never guessed as solid or gradient');
+});
+
+test('readShapesInto: a colour alpha other than 255 is carried, not dropped; an EXACTLY-255 alpha stays absent from the field (shape-insert.cjs never sets one, so this is the measured-in-practice shape)', () => {
+  const translucent = richShape('t', W, H, { preset: 'rect', fill: solidFillObj(10, 20, 30, 128), stroke: strokeObj(19050, solidFillObj(1, 1, 1)) });
+  const [r] = readOf(docOf([para(ANCHOR), para('', [translucent])]));
+  assert.deepEqual(r.fill, { type: 'solid', color: { type: 'srgb', color: '0A141E', alpha: 128 } });
+});
+
+// GH #379 r1 LIVE review: the FIRST version of fillOf/colorOf only ever accepted a BARE {type,color}
+// object (a code-read-only guess) -- the real ToJSON wraps it in {type:'fill', fill:{...}} and the
+// colour in a 'uniColor' envelope. This proves the CURRENT code reads the measured, wrapped shape --
+// a bare object (the old guess) still degrades gracefully (the fallback `j = raw` branch), so it is
+// NOT itself a regression trigger; this test instead locks in that the WRAPPED shape is the one relied on.
+test('readShapesInto: the MEASURED wrapped fill shape is required for a correct read -- a half-wrapped shape (envelope present, colour NOT uniColor-wrapped) still resolves via the direct-rgba fallback in colorOf', () => {
+  const halfWrapped = richShape('h', W, H, {
+    preset: 'rect',
+    fill: { ToJSON: () => JSON.stringify({ type: 'fill', fill: { type: 'solid', color: { rgba: { red: 10, green: 20, blue: 30, alpha: 255 }, type: 'srgb' } } }) },
+    stroke: strokeObj(19050, solidFillObj(0, 0, 0)),
+  });
+  const [r] = readOf(docOf([para(ANCHOR), para('', [halfWrapped])]));
+  assert.deepEqual(r.fill, { type: 'solid', color: { type: 'srgb', color: '0A141E' } }, 'colorOf finds the rgba leaf whether or not the uniColor wrapper is present');
+});
+
+test('readShapesInto: a missing GetGeometry/GetFill/GetLine is the NAMED no-geometry/no-fill/no-line gap, never a thrown error or a guessed default', () => {
+  const bare = { ...shapeObj('x', 1, 1) }; // no GetGeometry/GetFill/GetLine at all
+  const [r] = readOf(docOf([para(ANCHOR), para('', [bare])]));
+  assert.equal(r.preset, 'UNOBSERVABLE:no-geometry');
+  assert.deepEqual(r.fill, { type: 'no-fill' });
+  assert.deepEqual(r.stroke, { widthEmu: null, color: 'UNOBSERVABLE:no-line' });
 });
 
 test('the page body: SHAPES_READ_CALL is self-contained (compiles and runs on its own), holds no backtick / dollar-brace, and sits in the driver\'s readLive body; the body still compiles', () => {

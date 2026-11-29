@@ -1,0 +1,66 @@
+{
+ "pages": [
+  {
+   "page": 1,
+   "frame": {
+    "widthPt": 612,
+    "heightPt": 792
+   },
+   "wordCount": 4
+  },
+  {
+   "page": 2,
+   "frame": {
+    "widthPt": 612,
+    "heightPt": 792
+   },
+   "wordCount": 0
+  },
+  {
+   "page": 3,
+   "frame": {
+    "widthPt": 612,
+    "heightPt": 792
+   },
+   "wordCount": 4
+  }
+ ],
+ "pageIndex": [
+  {
+   "page": 1,
+   "elements": [
+    0
+   ],
+   "pictures": [],
+   "drawings": []
+  },
+  {
+   "page": 2,
+   "elements": [],
+   "pictures": [],
+   "drawings": []
+  },
+  {
+   "page": 3,
+   "elements": [
+    5
+   ],
+   "pictures": [],
+   "drawings": []
+  }
+ ],
+ "pictures": [
+  {
+   "element": 2,
+   "docPr": 1,
+   "placement": "anchor",
+   "status": "UNPAIRED",
+   "flags": [
+    "NOT_RENDERED",
+    "RENDER_UNAVAILABLE"
+   ]
+  }
+ ],
+ "drawings": [],
+ "unpairedRenderImages": []
+}

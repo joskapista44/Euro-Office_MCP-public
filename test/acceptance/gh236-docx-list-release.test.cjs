@@ -94,12 +94,25 @@ test('SCHEMA: missing / invalid type or level, blank text and a missing selector
 
 test('SCHEMA: a list task is that ONE step -- any second step (another list step, any other intent) is REFUSED_SHAPE, 0 dispatch', () => {
   const ins = { intent: 'insert_paragraph_after', selector: { text: P1 }, text: 'X' };
-  for (const steps of [[al(P1, 'bullet'), al(P2, 'bullet')], [al(P1, 'bullet'), sl(P1, 2)], [ins, al(P1, 'bullet')], [sl(L1, 1), ins],
+  // GH #392: [apply_list, apply_list] of the SAME type+level is now a RELEASED shape (own file,
+  // gh392-docx-multi-item-apply-list.test.cjs) -- removed from this "still refused" list. A mixed
+  // type pair keeps this test's own point (two list anchors in a row stays refused UNLESS it is
+  // exactly the #392 shape).
+  for (const steps of [[al(P1, 'bullet'), al(P2, 'numbered')], [al(P1, 'bullet'), sl(P1, 2)], [ins, al(P1, 'bullet')], [sl(L1, 1), ins],
     [al(P1, 'bullet'), { intent: 'rewrite_paragraph', selector: { text: P2 }, text: 'y' }]]) {
     const v = D.validateDocxWriteRequest(req(steps));
     assert.equal(v.code, 'REFUSED_SHAPE', JSON.stringify(steps.map(s => s.intent)));
     assert.equal(v.dispatched, false);
   }
+});
+
+// GH #392 NEG. KONTROLL (this file's own corner, kept here next to the superseded case above): two
+// apply_list steps of the SAME type but a DIFFERENT level -- still refused, the shape is narrower
+// than "same intent, same type" alone.
+test('SCHEMA (GH #392 boundary): [apply_list, apply_list] same type, DIFFERENT level -- still REFUSED_SHAPE, 0 dispatch', () => {
+  const v = D.validateDocxWriteRequest(req([al(P1, 'bullet', 0), al(P2, 'bullet', 1)]));
+  assert.equal(v.code, 'REFUSED_SHAPE');
+  assert.equal(v.dispatched, false);
 });
 
 testSetListType('WHY ONE STEP (the measured hazard, run BELOW the product validation): a verified apply_list next to a set_list_type the adapter cannot prove -> the task is not ok, yet the SAVE of the verified step carries the unproven shared-level change into the document', async () => {
@@ -119,7 +132,7 @@ testSetListType('WHY ONE STEP (the measured hazard, run BELOW the product valida
 test('ALLOWLIST: every OTHER routed docx intent is still REFUSED_NOT_ALLOWLISTED pre-dispatch, even next to a valid list step', () => {
   const others = D.docxRoutedIntents();
   for (const i of W.DOCX_WRITE_ALLOWLIST) others.delete(i);
-  assert.equal(others.size, 0); // GH #308: insert_table joined the allowlist too -- the array is current, nothing withheld
+  assert.deepEqual([...others].sort(), []); // GH #480 U4b kor6 (owner "ami kesz azt zarjuk", the owner): accept_change/reject_change RELEASED -- nothing routed remains outside the allowlist
   assert.equal(others.has('set_list_type'), false);   // (indent / outdent / remove_list joined with GH #237, set_list_type with GH #236b)
   for (const intent of others) {
     const v = D.validateDocxWriteRequest(req([al(P1, 'bullet'), { intent }]));
@@ -256,10 +269,9 @@ test('PRE-DISPATCH refusals never open a session: a refused list task opens zero
 // ---- the release gate ------------------------------------------------------------------------------------------------------
 
 test('GATE: the DOCX allowlist is exactly the accepted set (both halves agree); a one-sided change withholds only docx_execute_task', () => {
-  assert.deepEqual([...W.DOCX_WRITE_ALLOWLIST], ['rewrite_paragraph', 'insert_paragraph_before', 'insert_paragraph_after', 'delete_paragraph', 'move_paragraph_before', 'move_paragraph_after', 'apply_list', 'set_list_level', 'indent_list_item', 'outdent_list_item', 'remove_list', 'replace_table_cell', 'format_text', 'insert_table_row_before', 'insert_table_row_after', 'delete_table_row', 'insert_table_column_before', 'insert_table_column_after', 'delete_table_column', 'merge_table_cells', 'split_table_cell', 'format_table', 'set_page_setup', 'edit_header', 'edit_footer', 'define_style', 'modify_style', 'set_numbering', 'set_list_type', 'add_footnote', 'add_endnote', 'add_link', 'add_bookmark', 'resolve_comment', 'reply_comment', 'add_comment_on_match', 'set_image_size', 'set_image_wrap', 'insert_table', 'insert_section_break', 'insert_image', 'insert_paragraphs', 'insert_shape', 'insert_chart', 'delete_image', 'replace_image']);
+  assert.deepEqual([...W.DOCX_WRITE_ALLOWLIST], ['rewrite_paragraph', 'insert_paragraph_before', 'insert_paragraph_after', 'delete_paragraph', 'move_paragraph_before', 'move_paragraph_after', 'apply_list', 'set_list_level', 'indent_list_item', 'outdent_list_item', 'remove_list', 'replace_table_cell', 'format_text', 'insert_table_row_before', 'insert_table_row_after', 'delete_table_row', 'insert_table_column_before', 'insert_table_column_after', 'delete_table_column', 'merge_table_cells', 'split_table_cell', 'format_table', 'format_table_cell', 'set_table_dimensions', 'set_page_setup', 'edit_header', 'edit_footer', 'define_style', 'modify_style', 'set_numbering', 'set_list_type', 'add_footnote', 'add_endnote', 'add_link', 'add_bookmark', 'resolve_comment', 'reply_comment', 'add_comment_on_match', 'set_image_size', 'set_image_wrap', 'set_image_position', 'insert_table', 'insert_section_break', 'insert_image', 'insert_paragraphs', 'insert_shape', 'insert_chart', 'delete_image', 'replace_image', 'edit_comment', 'delete_comment', 'edit_footnote', 'edit_endnote', 'delete_footnote', 'delete_endnote', 'remove_bookmark', 'resize_shape', 'set_shape_fill', 'set_shape_corner_radius', 'set_shape_line', 'set_shape_position', 'set_chart_position', 'set_group_position', 'set_textbox_layout', 'set_textbox_text', 'delete_shape', 'resize_chart', 'delete_chart', 'remove_link', 'remove_section_break', 'update_table_of_contents', 'accept_all_changes', 'reject_all_changes', 'insert_text_tracked', 'delete_text_tracked', 'replace_text_tracked', 'accept_change', 'reject_change', 'set_core_properties', 'set_content_control_value', 'set_note_numbering', 'replace_text', 'insert_cross_reference', 'set_z_order', 'format_table_cell_text', 'format_chart', 'set_chart_data', 'group_drawings', 'ungroup_drawing', 'insert_page_break', 'set_image_alt_text', 'set_image_wrap_distances', 'set_shape_wrap_distances']);
   assert.deepEqual([...W.DOCX_WRITE_ALLOWLIST], [...T.ACCEPTED_DOCX_WRITE_ALLOWLIST]);
-  assert.deepEqual(T.writeReleaseGate(), { ok: true, violations: [] });
-  const xlsx = [...T.ACCEPTED_XLSX_WRITE_ALLOWLIST];
+  assert.deepEqual(T.writeReleaseGate(), { ok: true, violations: [] });  const xlsx = [...T.ACCEPTED_XLSX_WRITE_ALLOWLIST];
   const pre = ['rewrite_paragraph', 'insert_paragraph_before', 'insert_paragraph_after', 'delete_paragraph', 'move_paragraph_before', 'move_paragraph_after', 'define_style'];
   assert.equal(T.writeReleaseGate({ xlsxAllowlist: xlsx, docxAllowlist: pre, format: 'docx' }).ok, false, 'the pre-#236 list no longer matches');
   assert.equal(T.writeReleaseGate({ xlsxAllowlist: xlsx, docxAllowlist: pre, format: 'xlsx' }).ok, true);

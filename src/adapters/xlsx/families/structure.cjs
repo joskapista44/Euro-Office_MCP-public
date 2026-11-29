@@ -46,7 +46,7 @@ const drawings = require('../drawings.cjs');
  * not BEFORE the cut on the step's axis, and any unreadable axis on any sheet (incl. a split / unknown pane and the
  * column breaks until their READ is bound). L3: all of them unchanged on every sheet.
  *
- * fa7244ac/5 (Q4 MEASURED, c19b1065; sheet-layout.cjs autofilterRowInsertWithinData / filterExtendedAsExpected):
+ * autofilter/5 (Q4 MEASURED; sheet-layout.cjs autofilterRowInsertWithinData / filterExtendedAsExpected):
  * insert_rows is the ONE exception to the paragraph above's "not BEFORE the cut" refusal -- when the cut lies
  * strictly within the shifted sheet's OWN AutoFilter DATA rows (after its header, at or before its last data row),
  * the engine itself grows the filter's ref by the inserted count and leaves the header and every criterion alone
@@ -129,16 +129,7 @@ function plan(step, index) {
   };
 }
 
-const rowOf = a => Number(/\d+$/.exec(a)[0]);
-const colOf = a => colNum(/^[A-Z]+/.exec(a)[0]);
-const cellsOfSheet = (p, sheet) => Object.entries(p.cells).filter(([k]) => k.startsWith(key(sheet, ''))).map(([k, c]) => [k.slice(key(sheet, '').length), c]);
-
-/** Where a mark's value (the anchor, the delete's witness) is now: every literal cell in its column (rows) / row (cols). */
-function laneHits(p, op, mark) {
-  const rows = op.shift.axis === 'rows';
-  return cellsOfSheet(p, op.shift.sheet).filter(([a, c]) => c.f === '' && String(c.v) === mark.value && (rows ? colOf(a) === mark.lane : rowOf(a) === mark.lane)).map(([a]) => (rows ? rowOf(a) : colOf(a)));
-}
-const anchorHits = (p, op) => laneHits(p, op, op.anchor);
+const { rowOf, colOf, cellsOfSheet, laneHits, anchorHits } = require('./shift-lanes.cjs');
 
 /** The k new rows / columns at N: every READ cell there blank. */
 function gapBlank(p, op) {

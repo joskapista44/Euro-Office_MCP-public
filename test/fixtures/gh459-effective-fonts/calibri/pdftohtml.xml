@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE pdf2xml SYSTEM "pdf2xml.dtd">
+
+<pdf2xml producer="poppler" version="26.01.0">
+<page number="1" position="absolute" top="0" left="0" height="792" width="612">
+	<fontspec id="0" size="11" family="BAAAAA+Carlito" color="#000000"/>
+	<fontspec id="1" size="14" family="BAAAAA+Carlito" color="#000000"/>
+	<fontspec id="2" size="11" family="CAAAAA+Liberation Serif" color="#000000"/>
+	<fontspec id="3" size="11" family="DAAAAA+Liberation Mono" color="#000000"/>
+	<fontspec id="4" size="11" family="EAAAAA+Caladea" color="#000000"/>
+<text top="71" left="72" width="286" height="16" font="0">CAL11 the quick brown fox jumps over the lazy dog 0123456789</text>
+<text top="84" left="72" width="364" height="20" font="1">CAL14 the quick brown fox jumps over the lazy dog 0123456789</text>
+<text top="101" left="72" width="280" height="16" font="2">TNR the quick brown fox jumps over the lazy dog 0123456789</text>
+<text top="113" left="72" width="389" height="16" font="3">CNEW the quick brown fox jumps over the lazy dog 0123456789</text>
+<text top="130" left="72" width="302" height="11" font="4">CAMB the quick brown fox jumps over the lazy dog 0123456789</text>
+</page>
+</pdf2xml>

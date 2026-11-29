@@ -64,7 +64,8 @@ test('the driver\'s chartReads builder maps pivots to BARE NAMES ((ws.GetAllPivo
 // the thin name-only axis), so the fix is additive, not a widening of read_charts.
 test('read-tools.cjs now reads inv.objects via read_pivots (GH #140 U2) -- read_charts is untouched, still projecting inv.chartReads only', () => {
   const fs = require('node:fs');
-  const src = fs.readFileSync(require.resolve('../../src/server/read-tools.cjs'), 'utf8');
+  // R2: the XLSX projections moved verbatim from read-tools.cjs to xlsx-read.cjs
+  const src = fs.readFileSync(require.resolve('../../src/server/xlsx-read.cjs'), 'utf8');
   assert.ok(src.includes('inv.objects'), 'read_pivots should read inv.objects');
   assert.ok(src.includes('inv.chartReads'), 'read_charts should still read inv.chartReads (the thin, name-only axis)');
   // isolate read_charts's OWN handler body and confirm it still never mentions inv.objects

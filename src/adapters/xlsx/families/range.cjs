@@ -264,6 +264,8 @@ function scanRules(st, bySheet) {
       const spread = spreadOf(areas);
       st.check(r.kind, sheet, `${i}.formula`, r.formula, { spread });
       st.check(r.kind, sheet, `${i}.formula2`, r.formula2, { spread });
+      // GH #501: a colour-scale / data-bar / icon-set threshold typed FORMULA reads cells like a rule formula (same spread, the conservative reading)
+      (Array.isArray(r.cfvos) ? r.cfvos : []).forEach((c, j) => { if (c && c.type === 'xlConditionValueFormula') st.check(r.kind, sheet, `${i}.cfvo${j}`, `=${String(c.value).replace(/^=/, '')}`, { spread }); });
     });
   }
 }

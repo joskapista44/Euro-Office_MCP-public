@@ -43,6 +43,161 @@ const RUNTIMES = Object.freeze({
 const runtimeIdOf = r => `${r.documentServerVersion}|${r.patchVersion}`;
 
 /**
+ * GH #378 U2b-2 (word /6 candidate): /6 = /5 + ONE new Bridge WRITE capability, docx.hyperlink.remove.write/v1 --
+ * every /5 capability (including every WRITE handler) proven byte-identical on it (test/static/
+ * docx-gh378-hyperlink-remove-bridge-handler.test.cjs: '/6 = /5 + the one capability and its helper, removed
+ * and the /5 patchVersion restored -> /5 block byte for byte'). Widened into the GENERAL accepted list
+ * (compatibility-first, the SAME XLSX /17-/29 convention this file already follows for the cell bridge --
+ * the FIRST time word needs it: every prior word revision simply replaced its predecessor, with the older
+ * rollback points retired rather than carried alongside, GH #292 S4 D-state's own comment above).
+ * REVIEW FIX: the four PRE-EXISTING capability-specific lists
+ * (DOCX_B18/DOCX_B21/DOCX_GH292S4/DOCX_GH293L7_BRIDGE_*) are widened to [/5, /6] TOO -- on the SAME
+ * byte-identity warrant above (every /5 handler, not just the new one, proven unchanged on /6): a
+ * /5 -> /6 apply on a live runtime would otherwise fail every one of numbering-remove / section-
+ * variant-read / style-next-link / list-detach CLOSED the moment the handshake answers /6, the SAME
+ * live-outage class the XLSX /18 and /21 widenings exist to avoid. Each list's own test
+ * (test/static/docx-gh378-bridge-runtime-widen.test.cjs) proves /6 carries all four gates true.
+ */
+const DOCX_RUNTIME_6 = Object.freeze({ documentServerVersion: '9.3.5', patchVersion: 'euro-office-bridge-word-v1/9.3.5.0/6' });
+
+/**
+ * GH #428 B6 (compatibility-only release, landed first, owner GO on the prod DS /7 apply): /7 adds
+ * ONE new Bridge READ capability, docx.document.protection.read/v1 (the document's own
+ * write-protection state: edit mode + enforcement, measured on
+ * doc.Document.Settings.DocumentProtection's own asc_getEditType()/getEnforcement() getters, the
+ * SAME "the internal object sits on a capitalised property, no public wrapper exposes it"
+ * pattern DOCX_RUNTIME_6's own section-variant capability uses). Widened into the GENERAL
+ * accepted list and the five pre-existing capability-specific lists on the byte-identity warrant
+ * (test/static/docx-gh428-bridge-runtime-widen.test.cjs proves /7 carries all five gates true,
+ * the SAME discipline the /5 -> /6 widening used) -- a /6 -> /7 live DS apply would otherwise
+ * FAIL_CLOSED all five the moment the handshake answers /7. GH #428 B7: the NEW capability's own
+ * list (DOCX_GH428_PROTECTION_BRIDGE_READ_RUNTIME_*) is /7 ONLY -- on /1../6 the capability does
+ * not exist and the product refuses, named, before it touches the editor; its product wiring
+ * (adapterProtectionGate, documentProtectionQuery, the read-tools protection field, the B4 v2
+ * LIVE harness) lands in THIS commit, not B6's own compatibility-only one.
+ */
+const DOCX_RUNTIME_7 = Object.freeze({ documentServerVersion: '9.3.5', patchVersion: 'euro-office-bridge-word-v1/9.3.5.0/7' });
+// GH #470 (Track Changes 3/10): /8 = /7 + exactly one new
+// capability, docx.revision.single.write/v1 (documentserver-patches/9.3.5.0/euro-office-
+// bridge-word-v1/rev8-candidate, built by build-rev8.py). CANDIDATE: no DS has reported this
+// runtime yet -- adding it here is a static fact about the deterministic build, not a claim that
+// it is deployed; a session can only ever report it after an actual deployment measures it.
+const DOCX_RUNTIME_8 = Object.freeze({ documentServerVersion: '9.3.5', patchVersion: 'euro-office-bridge-word-v1/9.3.5.0/8' });
+
+// GH #486 U2a: /9 = /8, with the EXISTING
+// docx.hyperlink.remove.write/v1 capability's own handler extended in place to also remove
+// HYPERLINK-type fields (w:fldSimple/w:fldChar) -- no new capability id, no registry-entry count
+// change (documentserver-patches/9.3.5.0/euro-office-bridge-word-v1/rev9-candidate, build-rev9.py).
+// CANDIDATE: no DS has reported this runtime yet -- a LIVE verification on the product
+// path is the release-acceptance gate, same discipline as every prior rev-candidate here.
+const DOCX_RUNTIME_9 = Object.freeze({ documentServerVersion: '9.3.5', patchVersion: 'euro-office-bridge-word-v1/9.3.5.0/9' });
+
+// GH #485 U3 Unit C (parent #467/#485, owner-authorized): /10 = /9, with exactly ONE
+// new capability, docx.groupChild.image.resize.write/v1 -- a group-shape child image's size,
+// resolved by { text, ordinal, groupChildIndex } and reached via private_GetImpl()/.Drawing ->
+// spTree[groupChildIndex] (no public Builder path exists on a group's children at all, source-
+// read, GH #485 U1's own design doc). Measured LIVE on prod DS /7, raw engine calls -- NOT yet run
+// through this handler, which exists only as source here (documentserver-patches/9.3.5.0/euro-
+// office-bridge-word-v1/rev10-candidate, build-rev10.py): docs/evidence/gh485-u1-group-and-linked-
+// image-20261120/live-prod-ds7-u485f-group.json, INTERNAL_ROUTE -- sizeWriteOk true, survives a
+// fresh reopen. Scoped to RESIZE ONLY: the companion image-SWAP capability is NOT in this revision
+// (the U1 probe's own replace measurement only tried an EXISTING sibling's raster id as donor,
+// never a freshly uploaded image's bytes -- a separate, not-yet-measured step, noted
+// separately). CANDIDATE: no DS has reported this runtime yet -- a LIVE verification on the product
+// path (the design doc's own G0-G2 gates) is the release-acceptance gate, same discipline as every
+// prior rev-candidate here.
+const DOCX_RUNTIME_10 = Object.freeze({ documentServerVersion: '9.3.5', patchVersion: 'euro-office-bridge-word-v1/9.3.5.0/10' });
+
+// GH #488 (parent #370/#426/#453, owner-authorized): /11 = /10 + FOUR
+// new capabilities (docx.table.row.exactHeight.write/v1, docx.table.grid.sync.write/v1,
+// docx.image.docPr.altTitle.write/v1, docx.chart.series.marker.write/v1) -- documentserver-
+// patches/9.3.5.0/euro-office-bridge-word-v1/rev11-candidate/build-rev11.py's own docstring: "The
+// /10 block (rev10c-candidate's own output) is the INPUT here, sha+size pinned; this script only
+// ADDS the four capabilities to it by exact substitutions ... and never touches the rev10c-
+// candidate files." Every /10-era handler (INCLUDING every capability that itself debuted on /10
+// as a single-entry list -- GH #485 U3 Unit C's resize/replace, GH #479 U11.2c-A/-B, GH #481
+// U2/U2b) is therefore byte-identical on /11 by the SAME construction warrant this file already
+// applies at every prior additive step (e.g. /8->/9, GH #486 U2a). Widened into the general
+// accepted list and EVERY pre-existing DOCX Bridge list below, in the SAME unit, so a DS /10 ->
+// /11 apply does not turn any of them FAIL_CLOSED (the exact regression class a LIVE finding
+// caught: docx.document.protection.read/v1 and friends only recognized runtimes through /10).
+const DOCX_RUNTIME_11 = Object.freeze({ documentServerVersion: '9.3.5', patchVersion: 'euro-office-bridge-word-v1/9.3.5.0/11' });
+
+// GH #443 U2 (parent #370; owner decision, direct-internal-guard, 2026-10-08 point 7):
+// /12 = /11 + ONE new Bridge WRITE capability,
+// docx.shape.lineEnds.write/v1 (documentserver-patches/9.3.5.0/euro-office-bridge-word-v1/rev12-
+// candidate/build-rev12.py, built the SAME exact-substitution way rev11 was built off rev10c).
+// Every /11-era handler is byte-identical on /12 by the SAME construction warrant /10->/11 above
+// already applies -- never touches the rev11-candidate files. Widened into the general accepted
+// list and EVERY pre-existing DOCX Bridge list below, in the SAME unit, so a DS /11 -> /12 apply
+// does not turn any of them FAIL_CLOSED (the SAME regression class the /11 comment above names).
+const DOCX_RUNTIME_12 = Object.freeze({ documentServerVersion: '9.3.5', patchVersion: 'euro-office-bridge-word-v1/9.3.5.0/12' });
+
+// GH #453 "B" (owner decision, direct-internal-guard, 2026-10-08 point 7):
+// /13 = /12 + Bridge WRITE capabilities built into the SAME rev13-candidate (each one ADDED, by
+// exact substitution, never replacing a prior one): docx.chart.lineChart.showMarker.write/v1 (this
+// file's own gating below), docx.table.row.cantSplit.write/v1, and
+// docx.section.columns.clearStale.write/v1 (two further, separate /13 capabilities -- their OWN
+// product-side runtime gating, if any, is each unit's own addition, not made here).
+// (documentserver-patches/9.3.5.0/euro-office-bridge-word-v1/rev13-candidate/build-rev13.py,
+// built the SAME exact-substitution way rev12 was built off rev11). Every /12-era handler is
+// byte-identical on /13 by the SAME construction warrant /11->/12 above already applies -- never
+// touches the rev12-candidate files. Widened into the general accepted list and EVERY
+// pre-existing DOCX Bridge list below, in the SAME unit, so a DS /12 -> /13 apply does not turn
+// any of them FAIL_CLOSED (the SAME regression class the /12 comment above names). NOT YET LIVE:
+// the rev13-candidate itself has no LIVE acceptance round yet -- this entry exists so the product
+// wiring is ready the moment that round confirms it; until a real DS reports this patchVersion, every list
+// below that is NOT /13-only stays exactly as effective as it is today.
+const DOCX_RUNTIME_13 = Object.freeze({ documentServerVersion: '9.3.5', patchVersion: 'euro-office-bridge-word-v1/9.3.5.0/13' });
+
+// GH #424 WRITE: /14 = /13 + ONE new Bridge WRITE capability (docx.section.pageNumbering.write/v1,
+// documentserver-patches/9.3.5.0/euro-office-bridge-word-v1/rev14-candidate/build-rev14.py, built
+// the SAME exact-substitution way every prior /N -> /N+1 step in this file already was). NOT YET
+// LIVE: the rev14-candidate itself has no LIVE acceptance round yet -- the SAME "entry exists so
+// the product wiring is ready the moment that round confirms it" warrant DOCX_RUNTIME_13's own
+// comment above states.
+const DOCX_RUNTIME_14 = Object.freeze({ documentServerVersion: '9.3.5', patchVersion: 'euro-office-bridge-word-v1/9.3.5.0/14' });
+
+// GH #422 U7: /15 = /14 + ONE new Bridge READ capability (docx.paragraph.fieldSpans.read/v1,
+// documentserver-patches/9.3.5.0/euro-office-bridge-word-v1/rev15-candidate/build-rev15.py, built the
+// SAME exact-substitution way every prior /N -> /N+1 step in this file already was; every /14
+// capability stays byte-identical on it). NOT YET LIVE: the rev15-candidate has no LIVE acceptance
+// round yet -- the SAME "entry exists so the product wiring is ready the moment that round confirms
+// it" warrant DOCX_RUNTIME_13/14's own comments above state. Every list below that ended at /14 now
+// ends at /15 (a /15 DS carries every /14 capability); the ONE list that is /15-ONLY is the new read's.
+const DOCX_RUNTIME_15 = Object.freeze({ documentServerVersion: '9.3.5', patchVersion: 'euro-office-bridge-word-v1/9.3.5.0/15' });
+
+// GH #453 "C" U2: /16 = /15 + TWO new Bridge WRITE capabilities (docx.chart.axisScale.write/v1, docx.chart.barGap.write/v1,
+// documentserver-patches/9.3.5.0/euro-office-bridge-word-v1/rev16-candidate/build-rev16.py, built the SAME exact-substitution way every
+// prior /N -> /N+1 step in this file already was; every /15 capability stays byte-identical on it). NOT YET LIVE: the rev16-candidate has
+// no LIVE acceptance round yet -- the SAME "entry exists so the product wiring is ready the moment that round confirms it" warrant the
+// /13-/15 comments above state. Every list below that ended at /15 now ends at /16 (a /16 DS carries every /15 capability); the two
+// /16-ONLY lists are the two new writes'.
+const DOCX_RUNTIME_16 = Object.freeze({ documentServerVersion: '9.3.5', patchVersion: 'euro-office-bridge-word-v1/9.3.5.0/16' });
+
+// GH #441 U-AF2 (owner decision, direct-internal-guard, 2026-10-08 point 7): /17 = /16 + ONE new
+// Bridge WRITE capability, docx.shape.textbox.autofit.write/v1
+// (documentserver-patches/9.3.5.0/euro-office-bridge-word-v1/rev17-candidate/build-rev17.py,
+// built the SAME exact-substitution way every prior /N -> /N+1 step in this file already was).
+// Every /16-era handler is byte-identical on /17 by the SAME construction warrant every prior
+// step above already applies -- never touches the rev16-candidate files. Widened into the
+// general accepted list and EVERY pre-existing DOCX Bridge list above, in the SAME unit, so a DS
+// /16 -> /17 apply does not turn any of them FAIL_CLOSED (the SAME regression class the
+// comments above name).
+const DOCX_RUNTIME_17 = Object.freeze({ documentServerVersion: '9.3.5', patchVersion: 'euro-office-bridge-word-v1/9.3.5.0/17' });
+
+// GH #453 "D" U2: /18 = /17 + ONE new Bridge WRITE capability (docx.chart.data.write/v1, documentserver-patches/9.3.5.0/euro-office-bridge-word-v1/rev18-candidate/build-rev18.py, built the SAME exact-substitution way every prior /N -> /N+1
+// step in this file already was; every /17 capability stays byte-identical on it). NOT YET LIVE: the rev18-candidate has no LIVE acceptance round yet -- the SAME "entry exists so the product wiring is ready the moment that round confirms it"
+// warrant the /13-/17 comments above state. Every list below that ended at /17 now ends at /18 (a /18 DS carries every /17 capability); the ONE /18-ONLY list is the new write's.
+const DOCX_RUNTIME_18 = Object.freeze({ documentServerVersion: '9.3.5', patchVersion: 'euro-office-bridge-word-v1/9.3.5.0/18' });
+
+// GH #507 U19: /19 = /18 + ONE new Bridge WRITE capability (docx.style.nextLink.clear/v1, documentserver-patches/9.3.5.0/euro-office-bridge-word-v1/rev19-candidate/build-rev19.py, built the SAME
+// exact-substitution way every prior /N -> /N+1 step in this file already was; every /18 capability stays byte-identical on it). NOT YET LIVE: the rev19-candidate has no LIVE acceptance round yet --
+// the SAME "entry exists so the product wiring is ready the moment that round confirms it" warrant the /13-/18 comments above state. Every list above that ended at /18 now ends at /19 (a /19 DS
+// carries every /18 capability); the ONE /19-ONLY list is the new clear's.
+const DOCX_RUNTIME_19 = Object.freeze({ documentServerVersion: '9.3.5', patchVersion: 'euro-office-bridge-word-v1/9.3.5.0/19' });
+
+/**
  * GH #326 / #327 (owner decision, path A): /17 = /16 + ONE (not yet used) Bridge
  * READ capability sheet.protection.read/v1; every other /16 capability byte-identical (test/acceptance/
  * ds935-bridge17-protection-read.test.cjs "nothing else moved"). The explicit list widens to /16 + /17 so a DS
@@ -90,7 +245,7 @@ const XLSX_RUNTIME_23 = Object.freeze({ documentServerVersion: '9.3.5', patchVer
 const XLSX_RUNTIME_24 = Object.freeze({ documentServerVersion: '9.3.5', patchVersion: 'euro-office-bridge-v1/9.3.5.0/24' });
 /** W2 regression fix (internal tracker): /25 = /24 + ONE handler-body change only, to workbook.protection.read/v1 (the engine's `v === null` shape -- an empty <workbookProtection/> element -- now answers {lockStructure:false}, the OOXML default, instead of the generic protection-flag-not-boolean refusal /24 gave it); no capability added or removed, every other handler byte-identical (test/static/ds935-bridge25-write-handler-identity.test.cjs). In the GENERAL accepted list and the ten pre-existing Bridge-WRITE lists on the byte-identity warrant. */
 const XLSX_RUNTIME_25 = Object.freeze({ documentServerVersion: '9.3.5', patchVersion: 'euro-office-bridge-v1/9.3.5.0/25' });
-/** Review fix (internal tracker, f0451f47): /26 = /25 + ONE guard change in TWO existing handlers -- worksheet.copy/v1 and
+/** Review fix (internal tracker): /26 = /25 + ONE guard change in TWO existing handlers -- worksheet.copy/v1 and
  * sheet.table.write/v1 switch their workbook-protection check from `asc_isProtectedWorkbook() !== false` to the SAME
  * `wbModel.getWorkbookProtection(lockStructure)` getter workbook.protection.read/v1 already reads (true -> workbook-protected,
  * null/false -> continue, anything else -> workbook-protection-unreadable); no capability added or removed, every other handler
@@ -137,7 +292,7 @@ const XLSX_RUNTIME_29 = Object.freeze({ documentServerVersion: '9.3.5', patchVer
  * wildcard. xlsx now carries THREE entries (/16 + /17 + /18, compatibility-first); docx is unaffected, still the
  * SOLE accepted runtime.
  */
-const ACCEPTED_RUNTIMES = Object.freeze({ xlsx: Object.freeze([RUNTIMES.xlsx, XLSX_RUNTIME_17, XLSX_RUNTIME_18, XLSX_RUNTIME_19, XLSX_RUNTIME_21, XLSX_RUNTIME_22, XLSX_RUNTIME_23, XLSX_RUNTIME_24, XLSX_RUNTIME_25, XLSX_RUNTIME_26, XLSX_RUNTIME_27, XLSX_RUNTIME_28, XLSX_RUNTIME_29]), docx: Object.freeze([RUNTIMES.docx]) });
+const ACCEPTED_RUNTIMES = Object.freeze({ xlsx: Object.freeze([RUNTIMES.xlsx, XLSX_RUNTIME_17, XLSX_RUNTIME_18, XLSX_RUNTIME_19, XLSX_RUNTIME_21, XLSX_RUNTIME_22, XLSX_RUNTIME_23, XLSX_RUNTIME_24, XLSX_RUNTIME_25, XLSX_RUNTIME_26, XLSX_RUNTIME_27, XLSX_RUNTIME_28, XLSX_RUNTIME_29]), docx: Object.freeze([RUNTIMES.docx, DOCX_RUNTIME_6, DOCX_RUNTIME_7, DOCX_RUNTIME_8, DOCX_RUNTIME_9, DOCX_RUNTIME_10, DOCX_RUNTIME_11, DOCX_RUNTIME_12, DOCX_RUNTIME_13, DOCX_RUNTIME_14, DOCX_RUNTIME_15, DOCX_RUNTIME_16, DOCX_RUNTIME_17, DOCX_RUNTIME_18, DOCX_RUNTIME_19]) });
 const XLSX_RUNTIME_ID = runtimeIdOf(RUNTIMES.xlsx);
 const DOCX_RUNTIME_ID = runtimeIdOf(RUNTIMES.docx);
 const DOCX_RUNTIME_IDS = Object.freeze(ACCEPTED_RUNTIMES.docx.map(runtimeIdOf));
@@ -189,19 +344,212 @@ const XLSX_B28_BRIDGE_WRITE_RUNTIME_IDS = Object.freeze(XLSX_B28_BRIDGE_WRITE_RU
 const XLSX_B29_BRIDGE_WRITE_RUNTIME_ENTRIES = Object.freeze([XLSX_RUNTIME_27]);
 const XLSX_B29_BRIDGE_WRITE_RUNTIME_IDS = Object.freeze(XLSX_B29_BRIDGE_WRITE_RUNTIME_ENTRIES.map(runtimeIdOf));
 
-const DOCX_B18_BRIDGE_WRITE_RUNTIME_ENTRIES = Object.freeze([RUNTIMES.docx]);
+// WIDENED onto /8 (GH #470 v7 fix, a LIVE finding on a disposable rev8-candidate test instance):
+// build-rev8.py derives the /8 block from the /7 candidate block by exactly three ADDITIVE
+// substitutions (patchVersion string + inserting the one new capability's manifest entry and
+// implementation), each required to occur exactly once, against a SHA-pinned /7 input -- the
+// SAME "new capability's own list stays narrower than the general one" review discipline this
+// file already documents, now DISCHARGED for these six: every earlier handler in the /8 block
+// is byte-identical to /7's by construction (an independent rebuild confirmed this too,
+// bit-for-bit), so the capabilities themselves are unchanged -- only the runtime that carries
+// them widened. Without this, every one of these six capabilities looked "unproven" on /8 to
+// the product-side gate (protection-state-unobservable was the one the LIVE run actually hit),
+// even though the Bridge itself already serves them there.
+// GH #486 U2a: /9 = /8 with docx.hyperlink.remove.write/v1's OWN handler
+// extended in place (field-shaped link removal) -- NOT a new capability, so unlike /8's own GH #470
+// widening (which added a genuinely new, /8-only capability), /9 widens EVERY pre-existing
+// capability list below onto itself, including the capability it itself extends and GH #470's own
+// (build-rev9.py's substitution touches only the hyperlink-remove handler text; every other
+// handler, including GH #470's revision.single.write/v1, is byte-identical by construction).
+const DOCX_B18_BRIDGE_WRITE_RUNTIME_ENTRIES = Object.freeze([RUNTIMES.docx, DOCX_RUNTIME_6, DOCX_RUNTIME_7, DOCX_RUNTIME_8, DOCX_RUNTIME_9, DOCX_RUNTIME_10, DOCX_RUNTIME_11, DOCX_RUNTIME_12, DOCX_RUNTIME_13, DOCX_RUNTIME_14, DOCX_RUNTIME_15, DOCX_RUNTIME_16, DOCX_RUNTIME_17, DOCX_RUNTIME_18, DOCX_RUNTIME_19]);
 const DOCX_B18_BRIDGE_WRITE_RUNTIME_IDS = Object.freeze(DOCX_B18_BRIDGE_WRITE_RUNTIME_ENTRIES.map(runtimeIdOf));
 
-const DOCX_B21_BRIDGE_READ_RUNTIME_ENTRIES = Object.freeze([RUNTIMES.docx]);
+const DOCX_B21_BRIDGE_READ_RUNTIME_ENTRIES = Object.freeze([RUNTIMES.docx, DOCX_RUNTIME_6, DOCX_RUNTIME_7, DOCX_RUNTIME_8, DOCX_RUNTIME_9, DOCX_RUNTIME_10, DOCX_RUNTIME_11, DOCX_RUNTIME_12, DOCX_RUNTIME_13, DOCX_RUNTIME_14, DOCX_RUNTIME_15, DOCX_RUNTIME_16, DOCX_RUNTIME_17, DOCX_RUNTIME_18, DOCX_RUNTIME_19]);
 const DOCX_B21_BRIDGE_READ_RUNTIME_IDS = Object.freeze(DOCX_B21_BRIDGE_READ_RUNTIME_ENTRIES.map(runtimeIdOf));
 
-// GH #292 S4: the next / linked style WRITE (word /4 and, byte-identical, /5; /5 is the only accepted runtime since the D-state)
-const DOCX_GH292S4_BRIDGE_WRITE_RUNTIME_ENTRIES = Object.freeze([RUNTIMES.docx]);
+// GH #292 S4: the next / linked style WRITE (word /4 and, byte-identical, /5, /6, /7, /8 and /9 -- GH #378 U2b-2's, GH #428 B6's, GH #470's and GH #486 U2a's own byte-identity warrants)
+const DOCX_GH292S4_BRIDGE_WRITE_RUNTIME_ENTRIES = Object.freeze([RUNTIMES.docx, DOCX_RUNTIME_6, DOCX_RUNTIME_7, DOCX_RUNTIME_8, DOCX_RUNTIME_9, DOCX_RUNTIME_10, DOCX_RUNTIME_11, DOCX_RUNTIME_12, DOCX_RUNTIME_13, DOCX_RUNTIME_14, DOCX_RUNTIME_15, DOCX_RUNTIME_16, DOCX_RUNTIME_17, DOCX_RUNTIME_18, DOCX_RUNTIME_19]);
 const DOCX_GH292S4_BRIDGE_WRITE_RUNTIME_IDS = Object.freeze(DOCX_GH292S4_BRIDGE_WRITE_RUNTIME_ENTRIES.map(runtimeIdOf));
 
-// GH #293 L7: the list members READ and the list detach WRITE exist on word /5 only
-const DOCX_GH293L7_BRIDGE_RUNTIME_ENTRIES = Object.freeze([RUNTIMES.docx]);
+// GH #293 L7: the list members READ and the list detach WRITE exist on word /5 and, byte-identical, /6, /7, /8 and /9 (GH #378 U2b-2's, GH #428 B6's, GH #470's and GH #486 U2a's own byte-identity warrants)
+const DOCX_GH293L7_BRIDGE_RUNTIME_ENTRIES = Object.freeze([RUNTIMES.docx, DOCX_RUNTIME_6, DOCX_RUNTIME_7, DOCX_RUNTIME_8, DOCX_RUNTIME_9, DOCX_RUNTIME_10, DOCX_RUNTIME_11, DOCX_RUNTIME_12, DOCX_RUNTIME_13, DOCX_RUNTIME_14, DOCX_RUNTIME_15, DOCX_RUNTIME_16, DOCX_RUNTIME_17, DOCX_RUNTIME_18, DOCX_RUNTIME_19]);
 const DOCX_GH293L7_BRIDGE_RUNTIME_IDS = Object.freeze(DOCX_GH293L7_BRIDGE_RUNTIME_ENTRIES.map(runtimeIdOf));
+
+// GH #378 U2b-2: docx.hyperlink.remove.write/v1 exists on word /6 and, byte-identical, /7 and /8
+// (GH #428 B6's and GH #470's own byte-identity warrants); GH #486 U2a's own /9 is NOT
+// "byte-identical" for THIS capability -- it is the thing U2a extends (field-shaped removal added)
+// -- but it is still carried on this list, since the pre-U2a (ordinary-hyperlink) behaviour stays
+// byte-identical there, and the capability obviously still exists on /9.
+const DOCX_GH378_BRIDGE_WRITE_RUNTIME_ENTRIES = Object.freeze([DOCX_RUNTIME_6, DOCX_RUNTIME_7, DOCX_RUNTIME_8, DOCX_RUNTIME_9, DOCX_RUNTIME_10, DOCX_RUNTIME_11, DOCX_RUNTIME_12, DOCX_RUNTIME_13, DOCX_RUNTIME_14, DOCX_RUNTIME_15, DOCX_RUNTIME_16, DOCX_RUNTIME_17, DOCX_RUNTIME_18, DOCX_RUNTIME_19]);
+const DOCX_GH378_BRIDGE_WRITE_RUNTIME_IDS = Object.freeze(DOCX_GH378_BRIDGE_WRITE_RUNTIME_ENTRIES.map(runtimeIdOf));
+
+// GH #486 U2b: the hyperlink-remove handler's note-safe branch (a note-reference-containing
+// target is unwrapped with LogicDocument.ClearNotesOnPreDelete saved/disabled/restored around the
+// splice, instead of being refused) exists ONLY on /9 -- /6, /7 and /8 keep the PRE-U2b refusal
+// (docx-link-contains-note-reference-unsupported) for that specific shape. NOT a new capability
+// id (same docx.hyperlink.remove.write/v1), so this is a NARROWER sub-list of
+// DOCX_GH378_BRIDGE_WRITE_RUNTIME_ENTRIES, the SAME "new coverage's own list stays narrower than
+// the capability's general one" convention DOCX_GH428_PROTECTION_BRIDGE_READ_RUNTIME_* uses.
+const DOCX_GH486_U2B_NOTE_SAFE_REMOVE_RUNTIME_ENTRIES = Object.freeze([DOCX_RUNTIME_9, DOCX_RUNTIME_10, DOCX_RUNTIME_11, DOCX_RUNTIME_12, DOCX_RUNTIME_13, DOCX_RUNTIME_14, DOCX_RUNTIME_15, DOCX_RUNTIME_16, DOCX_RUNTIME_17, DOCX_RUNTIME_18, DOCX_RUNTIME_19]);
+const DOCX_GH486_U2B_NOTE_SAFE_REMOVE_RUNTIME_IDS = Object.freeze(DOCX_GH486_U2B_NOTE_SAFE_REMOVE_RUNTIME_ENTRIES.map(runtimeIdOf));
+
+// GH #486 U2a review fix: the field-removal branch (a HYPERLINK-type field --
+// w:fldSimple/w:fldChar -- is resolved and removed) exists ONLY on /9, the SAME narrow-list
+// pattern DOCX_GH486_U2B_NOTE_SAFE_REMOVE_RUNTIME_ENTRIES uses. The adapter's own candidate pool
+// must NOT include a field on /6, /7 or /8: the driver's hyperlinkFields read runs on every
+// runtime regardless (a plain callCommand read, not gated), so without this gate a paragraph
+// carrying a pre-existing field would silently become target-ambiguous (or route an unrelated
+// field-only target past classify() into a Bridge handler that does not know fields at all) on
+// runtimes that were never meant to see this behaviour change -- a regression in the ALREADY
+// SHIPPED remove_link, not a new capability's own narrow onboarding.
+const DOCX_GH486_U2A_FIELD_REMOVE_RUNTIME_ENTRIES = Object.freeze([DOCX_RUNTIME_9, DOCX_RUNTIME_10, DOCX_RUNTIME_11, DOCX_RUNTIME_12, DOCX_RUNTIME_13, DOCX_RUNTIME_14, DOCX_RUNTIME_15, DOCX_RUNTIME_16, DOCX_RUNTIME_17, DOCX_RUNTIME_18, DOCX_RUNTIME_19]);
+const DOCX_GH486_U2A_FIELD_REMOVE_RUNTIME_IDS = Object.freeze(DOCX_GH486_U2A_FIELD_REMOVE_RUNTIME_ENTRIES.map(runtimeIdOf));
+
+// GH #428: docx.document.protection.read/v1 exists on word /7 and, byte-identical, /8 and /9 (the
+// capability does not exist on /1../6) -- GH #470's and GH #486 U2a's own byte-identity warrants
+// (see the file-level note above this block); the SAME "new capability's own list stays narrower
+// than the general one" convention XLSX_B25../29 and DOCX_GH378_BRIDGE_WRITE_RUNTIME_* use.
+const DOCX_GH428_PROTECTION_BRIDGE_READ_RUNTIME_ENTRIES = Object.freeze([DOCX_RUNTIME_7, DOCX_RUNTIME_8, DOCX_RUNTIME_9, DOCX_RUNTIME_10, DOCX_RUNTIME_11, DOCX_RUNTIME_12, DOCX_RUNTIME_13, DOCX_RUNTIME_14, DOCX_RUNTIME_15, DOCX_RUNTIME_16, DOCX_RUNTIME_17, DOCX_RUNTIME_18, DOCX_RUNTIME_19]);
+const DOCX_GH428_PROTECTION_BRIDGE_READ_RUNTIME_IDS = Object.freeze(DOCX_GH428_PROTECTION_BRIDGE_READ_RUNTIME_ENTRIES.map(runtimeIdOf));
+
+// GH #470 (Track Changes 3/10): docx.revision.single.write/v1
+// -- the single-change accept/reject path, named EO_INTERNAL_DEPENDENCY (CDocument.prototype.
+// AcceptRevisionChange/RejectRevisionChange, reached only through ApiDocument.Document, NOT the
+// public Builder surface -- GH #394 U1's own LIVE finding, docs/evidence/gh394-accept-reject-
+// 20261110/live-pass-bulk-and-single-change.json). word /8 was the NEW capability's debut; GH #486
+// U2a's own /9 build does not touch this handler at all (build-rev9.py's substitution is scoped to
+// the hyperlink-remove handler only), so it is byte-identical there too and carried forward onto /9
+// the same way the five OTHER pre-existing capabilities above are.
+const DOCX_GH470_BRIDGE_WRITE_RUNTIME_ENTRIES = Object.freeze([DOCX_RUNTIME_8, DOCX_RUNTIME_9, DOCX_RUNTIME_10, DOCX_RUNTIME_11, DOCX_RUNTIME_12, DOCX_RUNTIME_13, DOCX_RUNTIME_14, DOCX_RUNTIME_15, DOCX_RUNTIME_16, DOCX_RUNTIME_17, DOCX_RUNTIME_18, DOCX_RUNTIME_19]);
+const DOCX_GH470_BRIDGE_WRITE_RUNTIME_IDS = Object.freeze(DOCX_GH470_BRIDGE_WRITE_RUNTIME_ENTRIES.map(runtimeIdOf));
+
+// GH #485 U3 Unit C: docx.groupChild.image.resize.write/v1 exists ONLY on /10 (the capability's
+// own debut revision, build-rev10.py) -- unlike DOCX_GH470 above, there is no PRIOR revision this
+// capability was ever present on, so the list is a single entry, the SAME shape
+// DOCX_GH486_U2A_FIELD_REMOVE_RUNTIME_ENTRIES used for ITS OWN debut on /9.
+const DOCX_GH485_U3_GROUP_CHILD_IMAGE_WRITE_RUNTIME_ENTRIES = Object.freeze([DOCX_RUNTIME_10, DOCX_RUNTIME_11, DOCX_RUNTIME_12, DOCX_RUNTIME_13, DOCX_RUNTIME_14, DOCX_RUNTIME_15, DOCX_RUNTIME_16, DOCX_RUNTIME_17, DOCX_RUNTIME_18, DOCX_RUNTIME_19]);
+const DOCX_GH485_U3_GROUP_CHILD_IMAGE_WRITE_RUNTIME_IDS = Object.freeze(DOCX_GH485_U3_GROUP_CHILD_IMAGE_WRITE_RUNTIME_ENTRIES.map(runtimeIdOf));
+
+// GH #485 U3 Unit C follow-up: docx.groupChild.image.replace.write/v1 ALSO debuts on /10 (the
+// SAME revision as the resize capability above, a measured LIVE follow-up decision, not a second
+// DS revision) -- a SEPARATE entries constant per this file's own convention (each capability's
+// own release-acceptance determines its own list, even when the runtime set is identical today).
+const DOCX_GH485_U3_GROUP_CHILD_IMAGE_REPLACE_RUNTIME_ENTRIES = Object.freeze([DOCX_RUNTIME_10, DOCX_RUNTIME_11, DOCX_RUNTIME_12, DOCX_RUNTIME_13, DOCX_RUNTIME_14, DOCX_RUNTIME_15, DOCX_RUNTIME_16, DOCX_RUNTIME_17, DOCX_RUNTIME_18, DOCX_RUNTIME_19]);
+const DOCX_GH485_U3_GROUP_CHILD_IMAGE_REPLACE_RUNTIME_IDS = Object.freeze(DOCX_GH485_U3_GROUP_CHILD_IMAGE_REPLACE_RUNTIME_ENTRIES.map(runtimeIdOf));
+
+// GH #479 U11.2c-B: docx.hyperlink.remove.tracked.write/v1 debuts on /10 as well (the SAME revision: rev10b-candidate extends the /10 block, no new patchVersion) -- its own entries constant per
+// this file's convention (each capability's own release-acceptance determines its own list).
+const DOCX_GH479_U11_2CB_HYPERLINK_REMOVE_TRACKED_RUNTIME_ENTRIES = Object.freeze([DOCX_RUNTIME_10, DOCX_RUNTIME_11, DOCX_RUNTIME_12, DOCX_RUNTIME_13, DOCX_RUNTIME_14, DOCX_RUNTIME_15, DOCX_RUNTIME_16, DOCX_RUNTIME_17, DOCX_RUNTIME_18, DOCX_RUNTIME_19]);
+const DOCX_GH479_U11_2CB_HYPERLINK_REMOVE_TRACKED_RUNTIME_IDS = Object.freeze(DOCX_GH479_U11_2CB_HYPERLINK_REMOVE_TRACKED_RUNTIME_ENTRIES.map(runtimeIdOf));
+
+// GH #479 U11.2c-A: docx.hyperlink.add.tracked.write/v1 debuts on /10 too (the same extended rev10b block) -- its own entries constant per this file's convention.
+const DOCX_GH479_U11_2CA_HYPERLINK_ADD_TRACKED_RUNTIME_ENTRIES = Object.freeze([DOCX_RUNTIME_10, DOCX_RUNTIME_11, DOCX_RUNTIME_12, DOCX_RUNTIME_13, DOCX_RUNTIME_14, DOCX_RUNTIME_15, DOCX_RUNTIME_16, DOCX_RUNTIME_17, DOCX_RUNTIME_18, DOCX_RUNTIME_19]);
+const DOCX_GH479_U11_2CA_HYPERLINK_ADD_TRACKED_RUNTIME_IDS = Object.freeze(DOCX_GH479_U11_2CA_HYPERLINK_ADD_TRACKED_RUNTIME_ENTRIES.map(runtimeIdOf));
+// GH #481 U2 (parent #370): footnote/endnote numbering write (docx.notes.numbering.write/v1) --
+// the SAME patchVersion /10 build chain as the GH #479 pair above, in the rev10c-candidate block
+// (U2c, a LIVE round on a disposable rev10c-candidate test instance: the handshake carries the capability on the
+// served sdk-all.js sha256 b63b69403ebc7dd40e02fc86e453238ce36558df296068e3f196eda9753b06be). Was
+// EMPTY until that round; the first attempt (mode v10ca) refused with this list still empty even
+// though the served runtime carried the capability -- confirming the list, not just the block,
+// gates the product's own runtime check.
+const DOCX_GH481_U2_NOTES_NUMBERING_WRITE_RUNTIME_ENTRIES = Object.freeze([DOCX_RUNTIME_10, DOCX_RUNTIME_11, DOCX_RUNTIME_12, DOCX_RUNTIME_13, DOCX_RUNTIME_14, DOCX_RUNTIME_15, DOCX_RUNTIME_16, DOCX_RUNTIME_17, DOCX_RUNTIME_18, DOCX_RUNTIME_19]);
+const DOCX_GH481_U2_NOTES_NUMBERING_WRITE_RUNTIME_IDS = Object.freeze(DOCX_GH481_U2_NOTES_NUMBERING_WRITE_RUNTIME_ENTRIES.map(runtimeIdOf));
+// GH #481 U2b (parent #370): the companion footnote/endnote numbering READ (docx.notes.numbering.read/v1)
+// -- same confirmation as the write list above, same LIVE round.
+const DOCX_GH481_U2B_NOTES_NUMBERING_READ_RUNTIME_ENTRIES = Object.freeze([DOCX_RUNTIME_10, DOCX_RUNTIME_11, DOCX_RUNTIME_12, DOCX_RUNTIME_13, DOCX_RUNTIME_14, DOCX_RUNTIME_15, DOCX_RUNTIME_16, DOCX_RUNTIME_17, DOCX_RUNTIME_18, DOCX_RUNTIME_19]);
+const DOCX_GH481_U2B_NOTES_NUMBERING_READ_RUNTIME_IDS = Object.freeze(DOCX_GH481_U2B_NOTES_NUMBERING_READ_RUNTIME_ENTRIES.map(runtimeIdOf));
+
+// GH488 U2: the image docPr alt/title write (docx.image.docPr.altTitle.write/v1) -- /11 ONLY,
+// owner-authorized so the full product-side path (this family module, through the full
+// plan/classify/resolve/lower/verify + docx-driver.cjs routing) can be LIVE-measured in the SAME
+// test window as the Bridge candidate itself, instead of requiring a second window. The Bridge
+// candidate is built and offline-tested (GH488 U1b); the in-session INTERNAL path was
+// LIVE-measured against the standalone probe (GH488 U1 v5/v6) -- but THIS list gates the
+// product-side dispatch specifically, and that has not yet had its own LIVE round. On the live
+// DS (/10) this stays FAIL_CLOSED, since /10 is not in this list; only a served /11 opens it.
+const DOCX_GH488_U2_IMAGE_ALTTITLE_WRITE_RUNTIME_ENTRIES = Object.freeze([DOCX_RUNTIME_11, DOCX_RUNTIME_12, DOCX_RUNTIME_13, DOCX_RUNTIME_14, DOCX_RUNTIME_15, DOCX_RUNTIME_16, DOCX_RUNTIME_17, DOCX_RUNTIME_18, DOCX_RUNTIME_19]);
+const DOCX_GH488_U2_IMAGE_ALTTITLE_WRITE_RUNTIME_IDS = Object.freeze(DOCX_GH488_U2_IMAGE_ALTTITLE_WRITE_RUNTIME_ENTRIES.map(runtimeIdOf));
+
+// GH #450 U2 (a): the table row exact-height write (docx.table.row.exactHeight.write/v1) -- /11
+// ONLY, the SAME "open /11 so the full product-side path is LIVE-measurable in one test window"
+// reasoning as the image alt/title list above. The capability does not exist before /11 (the SAME
+// "introduced-at-this-runtime-only" shape DOCX_GH485_U3_GROUP_CHILD_IMAGE_WRITE_RUNTIME_ENTRIES
+// uses for /10), so this does not widen backwards onto /6-/10.
+const DOCX_GH450_TABLE_EXACT_HEIGHT_RUNTIME_ENTRIES = Object.freeze([DOCX_RUNTIME_11, DOCX_RUNTIME_12, DOCX_RUNTIME_13, DOCX_RUNTIME_14, DOCX_RUNTIME_15, DOCX_RUNTIME_16, DOCX_RUNTIME_17, DOCX_RUNTIME_18, DOCX_RUNTIME_19]);
+const DOCX_GH450_TABLE_EXACT_HEIGHT_RUNTIME_IDS = Object.freeze(DOCX_GH450_TABLE_EXACT_HEIGHT_RUNTIME_ENTRIES.map(runtimeIdOf));
+
+// GH #450 U2 (b): the table grid-sync write (docx.table.grid.sync.write/v1) -- /11 ONLY, the
+// SAME "introduced-at-this-runtime-only" shape the exact-height list above uses (the capability
+// does not exist before /11, so this does not widen backwards onto /6-/10).
+const DOCX_GH450_TABLE_GRID_SYNC_RUNTIME_ENTRIES = Object.freeze([DOCX_RUNTIME_11, DOCX_RUNTIME_12, DOCX_RUNTIME_13, DOCX_RUNTIME_14, DOCX_RUNTIME_15, DOCX_RUNTIME_16, DOCX_RUNTIME_17, DOCX_RUNTIME_18, DOCX_RUNTIME_19]);
+const DOCX_GH450_TABLE_GRID_SYNC_RUNTIME_IDS = Object.freeze(DOCX_GH450_TABLE_GRID_SYNC_RUNTIME_ENTRIES.map(runtimeIdOf));
+
+// GH #453 U2: the chart series marker SYMBOL+SIZE write (docx.chart.series.marker.write/v1) -- /11
+// ONLY, the SAME "introduced-at-this-runtime-only" shape the two GH #450 lists above use (the
+// public API has no setter for either field at all, so this does not widen backwards onto /6-/10).
+const DOCX_GH453_U2_MARKER_SYMBOL_SIZE_WRITE_RUNTIME_ENTRIES = Object.freeze([DOCX_RUNTIME_11, DOCX_RUNTIME_12, DOCX_RUNTIME_13, DOCX_RUNTIME_14, DOCX_RUNTIME_15, DOCX_RUNTIME_16, DOCX_RUNTIME_17, DOCX_RUNTIME_18, DOCX_RUNTIME_19]);
+const DOCX_GH453_U2_MARKER_SYMBOL_SIZE_WRITE_RUNTIME_IDS = Object.freeze(DOCX_GH453_U2_MARKER_SYMBOL_SIZE_WRITE_RUNTIME_ENTRIES.map(runtimeIdOf));
+
+// GH #443 U2: the shape line headEnd/tailEnd write (docx.shape.lineEnds.write/v1) -- /12 ONLY, the
+// SAME "introduced-at-this-runtime-only" hard-gate shape the two GH #450 lists and the GH #453
+// list above use (the public API has no setter for either field at all -- shape.SetLine()/
+// Api.CreateStroke() builds a brand-new line with no arrowhead setter, GH #443 U1 -- so this does
+// not widen backwards onto /6-/11).
+const DOCX_GH443_U2_LINE_ENDS_WRITE_RUNTIME_ENTRIES = Object.freeze([DOCX_RUNTIME_12, DOCX_RUNTIME_13, DOCX_RUNTIME_14, DOCX_RUNTIME_15, DOCX_RUNTIME_16, DOCX_RUNTIME_17, DOCX_RUNTIME_18, DOCX_RUNTIME_19]);
+const DOCX_GH443_U2_LINE_ENDS_WRITE_RUNTIME_IDS = Object.freeze(DOCX_GH443_U2_LINE_ENDS_WRITE_RUNTIME_ENTRIES.map(runtimeIdOf));
+
+// GH #453 "B": the line chart group marker switch write (docx.chart.lineChart.showMarker.write/v1)
+// -- /13+, the SAME "introduced-at-this-runtime-only" hard-gate shape the GH #443 list above
+// uses (the engine has no setter for this group-level switch either, until the rev13-candidate's
+// own chart-TYPE level `setMarker` call -- GH #453 "B" LIVE finding; so this does not widen
+// backwards onto /6-/12). A LIVE finding on the /14 candidate: the
+// /14 Bridge block is built ON TOP of /13 (every /13-only capability is present on /14 too), and
+// this list's own widening was missed when /14 was added -- REGRESSION, not a new hard-gate: a
+// /13-proven capability stopped being reachable the moment a runtime reported /14 instead of /13.
+const DOCX_GH453_B_LINE_GROUPMARKER_WRITE_RUNTIME_ENTRIES = Object.freeze([DOCX_RUNTIME_13, DOCX_RUNTIME_14, DOCX_RUNTIME_15, DOCX_RUNTIME_16, DOCX_RUNTIME_17, DOCX_RUNTIME_18, DOCX_RUNTIME_19]);
+const DOCX_GH453_B_LINE_GROUPMARKER_WRITE_RUNTIME_IDS = Object.freeze(DOCX_GH453_B_LINE_GROUPMARKER_WRITE_RUNTIME_ENTRIES.map(runtimeIdOf));
+// GH #466 U1-G8: the table row cantSplit write (docx.table.row.cantSplit.write/v1) -- word /13+, the SAME hard gate the group marker switch above uses: the public ApiTableRow has no setter that reaches
+// the stored w:trPr (its RowPr is the API object's own copy, LIVE-measured), so a set_table_dimensions rowFlags request is refused, named, on every runtime below /13. Widened to /14 for the SAME
+// reason as the group-marker-switch list above: the /14 Bridge block carries every /13 capability, and the omission was a regression, not a new gate.
+const DOCX_GH466_TABLE_ROW_CANTSPLIT_WRITE_RUNTIME_ENTRIES = Object.freeze([DOCX_RUNTIME_13, DOCX_RUNTIME_14, DOCX_RUNTIME_15, DOCX_RUNTIME_16, DOCX_RUNTIME_17, DOCX_RUNTIME_18, DOCX_RUNTIME_19]);
+const DOCX_GH466_TABLE_ROW_CANTSPLIT_WRITE_RUNTIME_IDS = Object.freeze(DOCX_GH466_TABLE_ROW_CANTSPLIT_WRITE_RUNTIME_ENTRIES.map(runtimeIdOf));
+// GH #466 U1-G12 (stale <w:col> clear): the section columns clearStale write (docx.section.columns.clearStale.write/v1) -- word /13+ (the SAME hard gate as the cantSplit list above): the public ApiSection has no way to clear the old
+// <w:col> children (LIVE-measured, the stale-columns technique probe), so the equal-columns branch of set_page_setup calls it ONLY on a runtime in this list and leaves the measured stale-children warning in place on every runtime below /13.
+// Widened to /14 for the SAME reason as the two lists above: a /13-proven capability missing from the /14 widening is a regression, not a new hard-gate.
+const DOCX_GH466_SECTION_COLUMNS_CLEARSTALE_WRITE_RUNTIME_ENTRIES = Object.freeze([DOCX_RUNTIME_13, DOCX_RUNTIME_14, DOCX_RUNTIME_15, DOCX_RUNTIME_16, DOCX_RUNTIME_17, DOCX_RUNTIME_18, DOCX_RUNTIME_19]);
+const DOCX_GH466_SECTION_COLUMNS_CLEARSTALE_WRITE_RUNTIME_IDS = Object.freeze(DOCX_GH466_SECTION_COLUMNS_CLEARSTALE_WRITE_RUNTIME_ENTRIES.map(runtimeIdOf));
+
+// GH #424 WRITE: the section page-numbering format + continue-from-previous write
+// (docx.section.pageNumbering.write/v1) -- /14 ONLY, the SAME "introduced-at-this-runtime-only"
+// hard-gate shape the GH #453 "B" list above uses (the public ApiSection surface has no setter
+// for either field -- GH #424 WRITE LIVE finding; so this does not widen backwards onto /6-/13).
+const DOCX_GH424_PAGENUMBERING_WRITE_RUNTIME_ENTRIES = Object.freeze([DOCX_RUNTIME_14, DOCX_RUNTIME_15, DOCX_RUNTIME_16, DOCX_RUNTIME_17, DOCX_RUNTIME_18, DOCX_RUNTIME_19]);
+const DOCX_GH424_PAGENUMBERING_WRITE_RUNTIME_IDS = Object.freeze(DOCX_GH424_PAGENUMBERING_WRITE_RUNTIME_ENTRIES.map(runtimeIdOf));
+// GH #422 U7: docx.paragraph.fieldSpans.read/v1 (a READ) -- /15 ONLY, the SAME "introduced-at-this-runtime-only" shape the /14 pageNumbering write above uses.
+const DOCX_GH422_U7_FIELDSPANS_READ_RUNTIME_ENTRIES = Object.freeze([DOCX_RUNTIME_15, DOCX_RUNTIME_16, DOCX_RUNTIME_17, DOCX_RUNTIME_18, DOCX_RUNTIME_19]);
+const DOCX_GH422_U7_FIELDSPANS_READ_RUNTIME_IDS = Object.freeze(DOCX_GH422_U7_FIELDSPANS_READ_RUNTIME_ENTRIES.map(runtimeIdOf));
+// GH #453 C U2: docx.chart.axisScale.write/v1 and docx.chart.barGap.write/v1 (two WRITEs) -- /16 ONLY, the SAME "introduced-at-this-runtime-only" hard-gate shape the /14 pageNumbering write and the /15 fieldSpans read above use
+// (the engine has no PUBLIC setter for the value-axis scale or the bar gap/overlap -- the product refused them by name until the GH #453 C technique probe measured the internal setters).
+const DOCX_GH453_C_AXISSCALE_WRITE_RUNTIME_ENTRIES = Object.freeze([DOCX_RUNTIME_16, DOCX_RUNTIME_17, DOCX_RUNTIME_18, DOCX_RUNTIME_19]);
+const DOCX_GH453_C_AXISSCALE_WRITE_RUNTIME_IDS = Object.freeze(DOCX_GH453_C_AXISSCALE_WRITE_RUNTIME_ENTRIES.map(runtimeIdOf));
+const DOCX_GH453_C_BARGAP_WRITE_RUNTIME_ENTRIES = Object.freeze([DOCX_RUNTIME_16, DOCX_RUNTIME_17, DOCX_RUNTIME_18, DOCX_RUNTIME_19]);
+const DOCX_GH453_C_BARGAP_WRITE_RUNTIME_IDS = Object.freeze(DOCX_GH453_C_BARGAP_WRITE_RUNTIME_ENTRIES.map(runtimeIdOf));
+
+// GH #441 U-AF2: the text box autofit write (docx.shape.textbox.autofit.
+// write/v1) -- /17 ONLY, the SAME "introduced-at-this-runtime-only" hard-gate shape the GH #424/
+// #466/#453-B/#453-C/#422-U7 lists above use (set_textbox_layout's public SetPaddings/SetVerticalTextAlign have no
+// autofit setter at all -- GH #441 AF1 v1-v4 LIVE -- so this does not widen backwards onto /6-/16).
+const DOCX_GH441_U_AF2_TEXTBOX_AUTOFIT_WRITE_RUNTIME_ENTRIES = Object.freeze([DOCX_RUNTIME_17, DOCX_RUNTIME_18, DOCX_RUNTIME_19]);
+const DOCX_GH441_U_AF2_TEXTBOX_AUTOFIT_WRITE_RUNTIME_IDS = Object.freeze(DOCX_GH441_U_AF2_TEXTBOX_AUTOFIT_WRITE_RUNTIME_ENTRIES.map(runtimeIdOf));
+// GH #453 D U2: docx.chart.data.write/v1 -- /18 ONLY, the SAME "introduced-at-this-runtime-only" hard-gate shape the lists above use (the public ApiChart setters write the chart CACHE only; the embedded-workbook rebuild
+// (getXLSXFromCache / setXLSX on the chart-space) is the Bridge-only half -- GH #453 D technique probe, P4 route (c)).
+const DOCX_GH453_D_SERIESDATA_WRITE_RUNTIME_ENTRIES = Object.freeze([DOCX_RUNTIME_18, DOCX_RUNTIME_19]);
+const DOCX_GH453_D_SERIESDATA_WRITE_RUNTIME_IDS = Object.freeze(DOCX_GH453_D_SERIESDATA_WRITE_RUNTIME_ENTRIES.map(runtimeIdOf));
+/** GH #507 U19: the next / link CLEAR write (docx.style.nextLink.clear/v1) exists ONLY on the runtimes in this list -- word /19 only (the SAME
+ * "introduced-at-this-runtime-only" shape the GH453 D list above uses). style-definition.cjs's own classify() refuses a null (clear) next/link
+ * request when this list does not cover the runtime, never falling back to the plain write/v1 capability (clearing is NOT offered there -- GH #507). */
+const DOCX_GH507_U19_CLEAR_RUNTIME_ENTRIES = Object.freeze([DOCX_RUNTIME_19]);
+const DOCX_GH507_U19_CLEAR_RUNTIME_IDS = Object.freeze(DOCX_GH507_U19_CLEAR_RUNTIME_ENTRIES.map(runtimeIdOf));
 
 /** The editor URL's DS cache key -- DIAGNOSTIC ONLY, never compared by a gate. */
 const cacheKeyOf = frameUrl => { const m = /\/(\d+\.\d+\.\d+-[0-9a-f]{8,})\/web-apps\//.exec(String(frameUrl || '')); return m ? m[1] : null; };
@@ -242,4 +590,4 @@ function classifyHandshake(r, expected) {
   return { ok: true, runtimeId: runtimeIdOf(m), manifest: m };
 }
 
-module.exports = { BRIDGE_MAJOR, RUNTIMES, XLSX_RUNTIME_17, XLSX_RUNTIME_18, XLSX_RUNTIME_19, XLSX_RUNTIME_21, XLSX_RUNTIME_22, XLSX_RUNTIME_23, XLSX_RUNTIME_24, XLSX_RUNTIME_25, XLSX_RUNTIME_26, XLSX_RUNTIME_27, XLSX_RUNTIME_28, XLSX_RUNTIME_29, ACCEPTED_RUNTIMES, XLSX_RUNTIME_ID, XLSX_RUNTIME_IDS, XLSX_B05_BRIDGE_WRITE_RUNTIME_ENTRIES, XLSX_B05_BRIDGE_WRITE_RUNTIME_IDS, XLSX_B10_BRIDGE_WRITE_RUNTIME_ENTRIES, XLSX_B10_BRIDGE_WRITE_RUNTIME_IDS, XLSX_B03_BRIDGE_WRITE_RUNTIME_ENTRIES, XLSX_B03_BRIDGE_WRITE_RUNTIME_IDS, XLSX_B22_BRIDGE_WRITE_RUNTIME_ENTRIES, XLSX_B22_BRIDGE_WRITE_RUNTIME_IDS, XLSX_B23_BRIDGE_WRITE_RUNTIME_ENTRIES, XLSX_B23_BRIDGE_WRITE_RUNTIME_IDS, XLSX_B24_BRIDGE_WRITE_RUNTIME_ENTRIES, XLSX_B24_BRIDGE_WRITE_RUNTIME_IDS, XLSX_B25_BRIDGE_WRITE_RUNTIME_ENTRIES, XLSX_B25_BRIDGE_WRITE_RUNTIME_IDS, XLSX_B26_BRIDGE_WRITE_RUNTIME_ENTRIES, XLSX_B26_BRIDGE_WRITE_RUNTIME_IDS, XLSX_B27_BRIDGE_WRITE_RUNTIME_ENTRIES, XLSX_B27_BRIDGE_WRITE_RUNTIME_IDS, XLSX_B28_BRIDGE_WRITE_RUNTIME_ENTRIES, XLSX_B28_BRIDGE_WRITE_RUNTIME_IDS, XLSX_B29_BRIDGE_WRITE_RUNTIME_ENTRIES, XLSX_B29_BRIDGE_WRITE_RUNTIME_IDS, DOCX_RUNTIME_ID, DOCX_RUNTIME_IDS, DOCX_B18_BRIDGE_WRITE_RUNTIME_ENTRIES, DOCX_B18_BRIDGE_WRITE_RUNTIME_IDS, DOCX_B21_BRIDGE_READ_RUNTIME_ENTRIES, DOCX_B21_BRIDGE_READ_RUNTIME_IDS, DOCX_GH292S4_BRIDGE_WRITE_RUNTIME_ENTRIES, DOCX_GH292S4_BRIDGE_WRITE_RUNTIME_IDS, DOCX_GH293L7_BRIDGE_RUNTIME_ENTRIES, DOCX_GH293L7_BRIDGE_RUNTIME_IDS, runtimeIdOf, cacheKeyOf, HANDSHAKE_BODY, classifyHandshake };
+module.exports = { BRIDGE_MAJOR, RUNTIMES, XLSX_RUNTIME_17, XLSX_RUNTIME_18, XLSX_RUNTIME_19, XLSX_RUNTIME_21, XLSX_RUNTIME_22, XLSX_RUNTIME_23, XLSX_RUNTIME_24, XLSX_RUNTIME_25, XLSX_RUNTIME_26, XLSX_RUNTIME_27, XLSX_RUNTIME_28, XLSX_RUNTIME_29, ACCEPTED_RUNTIMES, XLSX_RUNTIME_ID, XLSX_RUNTIME_IDS, XLSX_B05_BRIDGE_WRITE_RUNTIME_ENTRIES, XLSX_B05_BRIDGE_WRITE_RUNTIME_IDS, XLSX_B10_BRIDGE_WRITE_RUNTIME_ENTRIES, XLSX_B10_BRIDGE_WRITE_RUNTIME_IDS, XLSX_B03_BRIDGE_WRITE_RUNTIME_ENTRIES, XLSX_B03_BRIDGE_WRITE_RUNTIME_IDS, XLSX_B22_BRIDGE_WRITE_RUNTIME_ENTRIES, XLSX_B22_BRIDGE_WRITE_RUNTIME_IDS, XLSX_B23_BRIDGE_WRITE_RUNTIME_ENTRIES, XLSX_B23_BRIDGE_WRITE_RUNTIME_IDS, XLSX_B24_BRIDGE_WRITE_RUNTIME_ENTRIES, XLSX_B24_BRIDGE_WRITE_RUNTIME_IDS, XLSX_B25_BRIDGE_WRITE_RUNTIME_ENTRIES, XLSX_B25_BRIDGE_WRITE_RUNTIME_IDS, XLSX_B26_BRIDGE_WRITE_RUNTIME_ENTRIES, XLSX_B26_BRIDGE_WRITE_RUNTIME_IDS, XLSX_B27_BRIDGE_WRITE_RUNTIME_ENTRIES, XLSX_B27_BRIDGE_WRITE_RUNTIME_IDS, XLSX_B28_BRIDGE_WRITE_RUNTIME_ENTRIES, XLSX_B28_BRIDGE_WRITE_RUNTIME_IDS, XLSX_B29_BRIDGE_WRITE_RUNTIME_ENTRIES, XLSX_B29_BRIDGE_WRITE_RUNTIME_IDS, DOCX_RUNTIME_6, DOCX_RUNTIME_7, DOCX_RUNTIME_8, DOCX_RUNTIME_9, DOCX_RUNTIME_10, DOCX_RUNTIME_11, DOCX_RUNTIME_ID, DOCX_RUNTIME_IDS, DOCX_B18_BRIDGE_WRITE_RUNTIME_ENTRIES, DOCX_B18_BRIDGE_WRITE_RUNTIME_IDS, DOCX_B21_BRIDGE_READ_RUNTIME_ENTRIES, DOCX_B21_BRIDGE_READ_RUNTIME_IDS, DOCX_GH292S4_BRIDGE_WRITE_RUNTIME_ENTRIES, DOCX_GH292S4_BRIDGE_WRITE_RUNTIME_IDS, DOCX_GH293L7_BRIDGE_RUNTIME_ENTRIES, DOCX_GH293L7_BRIDGE_RUNTIME_IDS, DOCX_GH378_BRIDGE_WRITE_RUNTIME_ENTRIES, DOCX_GH378_BRIDGE_WRITE_RUNTIME_IDS, DOCX_GH486_U2B_NOTE_SAFE_REMOVE_RUNTIME_ENTRIES, DOCX_GH486_U2B_NOTE_SAFE_REMOVE_RUNTIME_IDS, DOCX_GH486_U2A_FIELD_REMOVE_RUNTIME_ENTRIES, DOCX_GH486_U2A_FIELD_REMOVE_RUNTIME_IDS, DOCX_GH428_PROTECTION_BRIDGE_READ_RUNTIME_ENTRIES, DOCX_GH428_PROTECTION_BRIDGE_READ_RUNTIME_IDS, DOCX_GH470_BRIDGE_WRITE_RUNTIME_ENTRIES, DOCX_GH470_BRIDGE_WRITE_RUNTIME_IDS, DOCX_GH485_U3_GROUP_CHILD_IMAGE_WRITE_RUNTIME_ENTRIES, DOCX_GH485_U3_GROUP_CHILD_IMAGE_WRITE_RUNTIME_IDS, DOCX_GH485_U3_GROUP_CHILD_IMAGE_REPLACE_RUNTIME_ENTRIES, DOCX_GH485_U3_GROUP_CHILD_IMAGE_REPLACE_RUNTIME_IDS, DOCX_GH479_U11_2CB_HYPERLINK_REMOVE_TRACKED_RUNTIME_ENTRIES, DOCX_GH479_U11_2CB_HYPERLINK_REMOVE_TRACKED_RUNTIME_IDS, DOCX_GH479_U11_2CA_HYPERLINK_ADD_TRACKED_RUNTIME_ENTRIES, DOCX_GH479_U11_2CA_HYPERLINK_ADD_TRACKED_RUNTIME_IDS, DOCX_GH481_U2_NOTES_NUMBERING_WRITE_RUNTIME_ENTRIES, DOCX_GH481_U2_NOTES_NUMBERING_WRITE_RUNTIME_IDS, DOCX_GH481_U2B_NOTES_NUMBERING_READ_RUNTIME_ENTRIES, DOCX_GH481_U2B_NOTES_NUMBERING_READ_RUNTIME_IDS, DOCX_GH488_U2_IMAGE_ALTTITLE_WRITE_RUNTIME_ENTRIES, DOCX_GH488_U2_IMAGE_ALTTITLE_WRITE_RUNTIME_IDS, DOCX_GH450_TABLE_EXACT_HEIGHT_RUNTIME_ENTRIES, DOCX_GH450_TABLE_EXACT_HEIGHT_RUNTIME_IDS, DOCX_GH450_TABLE_GRID_SYNC_RUNTIME_ENTRIES, DOCX_GH450_TABLE_GRID_SYNC_RUNTIME_IDS, DOCX_GH453_U2_MARKER_SYMBOL_SIZE_WRITE_RUNTIME_ENTRIES, DOCX_GH453_U2_MARKER_SYMBOL_SIZE_WRITE_RUNTIME_IDS, DOCX_RUNTIME_12, DOCX_RUNTIME_13, DOCX_GH443_U2_LINE_ENDS_WRITE_RUNTIME_ENTRIES, DOCX_GH443_U2_LINE_ENDS_WRITE_RUNTIME_IDS, DOCX_GH453_B_LINE_GROUPMARKER_WRITE_RUNTIME_ENTRIES, DOCX_GH453_B_LINE_GROUPMARKER_WRITE_RUNTIME_IDS, DOCX_GH466_TABLE_ROW_CANTSPLIT_WRITE_RUNTIME_ENTRIES, DOCX_GH466_TABLE_ROW_CANTSPLIT_WRITE_RUNTIME_IDS, DOCX_GH466_SECTION_COLUMNS_CLEARSTALE_WRITE_RUNTIME_ENTRIES, DOCX_GH466_SECTION_COLUMNS_CLEARSTALE_WRITE_RUNTIME_IDS, DOCX_RUNTIME_14, DOCX_RUNTIME_15, DOCX_RUNTIME_16, DOCX_GH453_C_AXISSCALE_WRITE_RUNTIME_ENTRIES, DOCX_GH453_C_AXISSCALE_WRITE_RUNTIME_IDS, DOCX_GH453_C_BARGAP_WRITE_RUNTIME_ENTRIES, DOCX_GH453_C_BARGAP_WRITE_RUNTIME_IDS, DOCX_GH424_PAGENUMBERING_WRITE_RUNTIME_ENTRIES, DOCX_GH424_PAGENUMBERING_WRITE_RUNTIME_IDS, DOCX_GH422_U7_FIELDSPANS_READ_RUNTIME_ENTRIES, DOCX_GH422_U7_FIELDSPANS_READ_RUNTIME_IDS, DOCX_RUNTIME_17, DOCX_RUNTIME_18, DOCX_RUNTIME_19, DOCX_GH453_D_SERIESDATA_WRITE_RUNTIME_ENTRIES, DOCX_GH453_D_SERIESDATA_WRITE_RUNTIME_IDS, DOCX_GH507_U19_CLEAR_RUNTIME_ENTRIES, DOCX_GH507_U19_CLEAR_RUNTIME_IDS, DOCX_GH441_U_AF2_TEXTBOX_AUTOFIT_WRITE_RUNTIME_ENTRIES, DOCX_GH441_U_AF2_TEXTBOX_AUTOFIT_WRITE_RUNTIME_IDS, runtimeIdOf, cacheKeyOf, HANDSHAKE_BODY, classifyHandshake };

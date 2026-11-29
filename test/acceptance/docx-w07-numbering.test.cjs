@@ -72,6 +72,17 @@ test('APPLY: custom format/text/align, start and suffix all together, one step',
   assert.equal(status(r.x), OPERATION_STATUS.APPLIED, JSON.stringify(r.x.appliedOperations));
   assert.deepEqual(fmtOf(s), { numFmt: 'lowerLetter', lvlText: '%1)', lvlJc: 'left', start: 7, suff: 'tab' });
 });
+test('GH #506: custom.align center / right are now accepted at plan() and APPLY -- the SAME SetCustomType call as left, no translation', async () => {
+  for (const align of ['center', 'right']) {
+    const s = store(null);
+    const r = await run(s, task(sn({ custom: { format: 'decimal', text: '%1.', align } })));
+    assert.equal(status(r.x), OPERATION_STATUS.APPLIED, `${align}: ${JSON.stringify(r.x.appliedOperations)}`);
+    assert.deepEqual(fmtOf(s), { numFmt: 'decimal', lvlText: '%1.', lvlJc: align }, align);
+  }
+  // still refused, named: an align outside the widened set
+  const bad = planOperations({ steps: [sn({ custom: { format: 'decimal', text: '%1.', align: 'justify' } })] });
+  assert.equal(bad.ok, false); assert.match(bad.detail, /custom.align 'justify' is not measured/);
+});
 
 test('code: "bullet" uses the default symbol "-"; an explicit symbol overrides it', async () => {
   const s1 = store(null);

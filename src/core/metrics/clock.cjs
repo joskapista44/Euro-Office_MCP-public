@@ -11,6 +11,11 @@
  *   readyMs         handle returned    -> READY reached
  *   taskElapsedMs   READY reached      -> executeTask returned
  *   totalElapsedMs  openSession entry  -> closeSession returned
+ *
+ * GH #416 U1 added two more, both M1-owned and each occurring at most once per task (so a plain
+ * mark/span pair is safe -- Clock.mark() throws on a re-mark):
+ *   persistMs   persist() entry  -> persist() returned (present only when a barrier actually ran)
+ *   closeMs     close/release entry -> closeSession/endCallKeepingSession returned
  */
 
 const BOUNDARIES = Object.freeze({
@@ -18,6 +23,8 @@ const BOUNDARIES = Object.freeze({
   READY: 'readyMs',
   TASK_ELAPSED: 'taskElapsedMs',
   TOTAL_ELAPSED: 'totalElapsedMs',
+  PERSIST: 'persistMs',
+  CLOSE: 'closeMs',
 });
 
 /** The default source of time. Injectable so tests are deterministic rather than timing-dependent. */

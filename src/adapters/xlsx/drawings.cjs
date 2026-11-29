@@ -95,7 +95,7 @@ function normalize(raw, sheet, { zeroSize = ZERO_SIZE } = {}) {
   const size = sizeOf(raw, zeroSize);
   if (!size) return gap(['size', 'size-zero-unexplained']);
   const p = raw.pos;
-  // strokeWidth (X-O08-7, 16fd90b9, LIVE r3): a shape's GetLine().GetWidth() is PUBLIC-readable
+  // strokeWidth (X-O08-7, LIVE r3): a shape's GetLine().GetWidth() is PUBLIC-readable
   // (session + reopen); passed through UNREQUIRED -- it never makes an otherwise-complete read a
   // gap (pre-existing shapes, charts/structure's own drawingGuard/drawingBlocked do not ask for it
   // and must not be affected). Only drawings-insert.cjs's own identityOf() compares it, and only

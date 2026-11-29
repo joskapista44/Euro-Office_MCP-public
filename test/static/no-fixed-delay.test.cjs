@@ -25,6 +25,12 @@ const ALLOWED = Object.freeze([
   // exits on the callback event; the timer fires only for an editor that never answers, and then the
   // dispatch is reported as not completed (the core classifies it uncertain) -- never as success.
   { file: 'drivers/eurooffice/docx-driver.cjs', fn: 'runInEditor', reason: 'bounds the wait for the callCommand completion callback; exits on the event' },
+  // GH #474 v2 (the prod LIVE run): an UPPER BOUND on waiting for
+  // browser.close() -- the happy path exits on the close() promise settling; the timer fires
+  // only for a wedged renderer that never answers, and then the underlying process is
+  // force-killed instead of leaving it open (the live run: node + headless chrome left running
+  // 1h40m after an uncaught page-side exception, killed by hand).
+  { file: 'drivers/eurooffice/docx-driver.cjs', fn: 'closeBrowser', reason: 'bounds the wait for browser.close(); exits on the event, force-kills on timeout' },
   // M6: the XLSX transport's copy of the same bounded callback wait (xlsx-driver.cjs).
   { file: 'drivers/eurooffice/xlsx-driver.cjs', fn: 'runInEditor', reason: 'bounds the wait for the callCommand completion callback; exits on the event' },
   // (M11.5c.4 removed the M6 W3 copyInFrame poll: copy_sheet is now ONE synchronous worksheet.copy/v1 Bridge WRITE inside
@@ -39,7 +45,10 @@ const ALLOWED = Object.freeze([
   // GH #76 MODEL 1 (owner decision 2026-10-18): the optional verifyStoredContent's bounded poll for a document-key
   // rotation away from the writer's own key (15000ms/500ms) -- the SAME rule the release gate's own key-barrier
   // uses, over the product's own config source instead of the gate's HTTP transport (two transports, one rule).
-  { file: 'server/write-tools.cjs', fn: 'awaitKeyRotation', reason: 'bounds the wait for a document-key rotation after a confirmed save; exits on the rotation' },
+  { file: 'server/write-session.cjs', fn: 'awaitKeyRotation', reason: 'bounds the wait for a document-key rotation after a confirmed save; exits on the rotation' },
+  // GH #497 U2: the post-save linked-image restore waits for the document server to RELEASE the file (the in-place put answers 423 / 412 while it holds the lock, ~3-9 s after a save, LIVE GH #497 U1e).
+  // Every poll is the real put attempt, the wait exits on the ACCEPTED put (an observed predicate), and it is bounded (90 s default) -- a time-out is the named NOT_RESTORED LOCK_NOT_RELEASED, never a success.
+  { file: 'server/docx-linked-image-restore-step.cjs', fn: 'restoreLinkedImagesAfterWrite', reason: 'bounds the wait for the document server to release the file; exits on the accepted in-place put' },
 ]);
 
 const TIMER_PATTERN = /\b(setTimeout|setInterval|sleep|delay|setImmediate)\s*\(/g;

@@ -20,7 +20,7 @@ const run = (doc, src = propertyQuery()) => {
   out.__rdCalls = sandbox.__rdCalls || [];
   return out;
 };
-const spy = src => src.replace('const rd = (cap, args) =>', 'const rd = (cap, args) => { (globalThis.__rdCalls = globalThis.__rdCalls || []).push([cap.id, JSON.stringify(args)]); return null; }; const rdUnused = (cap, args) =>');
+const spy = src => src.replace('const rd = (cap, args, diag) =>', 'const rd = (cap, args, diag) => { (globalThis.__rdCalls = globalThis.__rdCalls || []).push([cap.id, JSON.stringify(args)]); return null; }; const rdUnused = (cap, args, diag) =>');
 
 const paragraph = text => ({ GetClassType: () => 'paragraph', GetText: () => `${text}\r\n`, GetElementsCount: () => 0, GetElement: () => null, GetTextPr: () => null, GetRange: () => ({ GetTextPr: () => null }), GetStyle: () => null, GetParaPr: () => null });
 const cellOf = (text, nested) => {

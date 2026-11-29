@@ -169,9 +169,24 @@ function verifyPrimitive(op, before, after) {
   return { ok, evidence: { pivot: op.name, host: g.host, dataRef: g.pv.dataRef, want: wantRef(op), table: g.pv.table, extent: g.model.extentText, content: content || 'reproduces-the-source', vacatedNotBlank: vacated.slice(0, 20), proof: 'fresh-live-exact-dataref-and-cells' } };
 }
 
+// GH #514 (KNOWN-7): `objects.pivots` is dropped here on purpose (its `source` is reopen-sensitive;
+// `refs` above is the stable identity axis for every OTHER pivot -- and already includes `table` and
+// `layout`, not just name/dataRef: pivot-refs.cjs refsOf() projects the whole { name, dataRef, fields,
+// table, layout } tuple). GH #517: `pivotDetails` (GH #302 G2, sibling key, added only when every pivot's
+// `axes` read cleanly -- the measured legacy shape's case) is filtered by NAME instead of dropped whole,
+// the same way pivots.cjs's own `others()` does for create_pivot -- so a refresh that silently changes
+// ANOTHER pivot's fields `refs` does NOT cover (style, page fields, the Values-axis position, or the
+// data field's aggregation function) is now caught here too, not just its name/dataRef/table/layout.
+const without = (o, keys) => Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k)));
+// `pivots` ALWAYS resolves to an array (never `undefined`): a reopen (W3g) can make the SAME pivot's own
+// `axes` readable on one side and not the other (reopen.cjs's test double strips it entirely), so
+// `pivotDetails` can be present in one snapshot and absent in the other for reasons unrelated to any
+// REAL change. `undefined` vs `[]` serialize differently under JSON.stringify (the key disappears vs
+// stays empty) and would turn that alone into a false otherObjectsKept:false; `[]` on both sides is a
+// stable, comparable "no signal" that still compares real content when pivotDetails is available on BOTH.
 const othersOf = (p, name) => JSON.stringify({
   refs: Object.fromEntries(Object.entries(p.pivotRefs || {}).map(([s, r]) => [s, Array.isArray(r) ? r.filter(x => x.name !== name) : r])),
-  objects: Object.fromEntries(Object.entries(p.objects || {}).map(([s, o]) => [s, o ? { ...o, pivots: undefined } : o])),
+  objects: Object.fromEntries(Object.entries(p.objects || {}).map(([s, o]) => [s, o && typeof o === 'object' ? { charts: o.charts, names: o.names, pivots: Array.isArray(o.pivotDetails) ? o.pivotDetails.filter(x => x.name !== name).map(x => without(x, ['source', 'dataRef'])) : [] } : o])),
 });
 
 /** L3: every cell outside the old and new extents; every sheet's charts / names and every OTHER pivot's raw identity. */

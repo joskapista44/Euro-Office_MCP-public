@@ -1,0 +1,5798 @@
+{
+ "recordedOn": "a98d2c73 (R3b U1-U5, the accepted baseline before U6)",
+ "recorder": "test/fakes/stored-verify-lifecycle.cjs (direct + product layers) run against that tree's own src/ and test/fakes/",
+ "rows": [
+  {
+   "layer": "direct",
+   "format": "xlsx",
+   "id": "opt-out",
+   "threw": null,
+   "result": null,
+   "events": [],
+   "gateActive": 0
+  },
+  {
+   "layer": "direct",
+   "format": "xlsx",
+   "id": "not-applicable",
+   "threw": null,
+   "result": {
+    "status": "NOT_APPLICABLE",
+    "scope": "requested-post-state",
+    "preservationScope": "FULL",
+    "notProven": [
+     "inherited"
+    ],
+    "overheadMs": 0,
+    "failureReason": "no-confirmed-save:EDITOR_CLEAN"
+   },
+   "events": [],
+   "gateActive": 0
+  },
+  {
+   "layer": "direct",
+   "format": "xlsx",
+   "id": "not-applicable-no-state",
+   "threw": null,
+   "result": {
+    "status": "NOT_APPLICABLE",
+    "scope": "requested-post-state",
+    "preservationScope": "FULL",
+    "notProven": [
+     "inherited"
+    ],
+    "overheadMs": 0,
+    "failureReason": "no-confirmed-save:none"
+   },
+   "events": [],
+   "gateActive": 0
+  },
+  {
+   "layer": "direct",
+   "format": "xlsx",
+   "id": "verified",
+   "threw": null,
+   "result": {
+    "status": "VERIFIED",
+    "scope": "requested-post-state",
+    "preservationScope": "FULL",
+    "notProven": [
+     "inherited"
+    ],
+    "overheadMs": 11,
+    "failureReason": null
+   },
+   "events": [
+    "2:cfg",
+    "4:gate.enter#1",
+    "5:createDriver(xlsx){commandTimeoutMs,configSource,loadPlaywright,timeoutMs} t=111/222 cfg=true lp=true",
+    "6:lease#1.track(d1)",
+    "7:d1.open",
+    "8:d1.readLive",
+    "9:d1.close",
+    "10:lease#1.release"
+   ],
+   "gateActive": 0
+  },
+  {
+   "layer": "direct",
+   "format": "xlsx",
+   "id": "verified-no-preservation",
+   "threw": null,
+   "result": {
+    "status": "VERIFIED",
+    "scope": "requested-post-state",
+    "preservationScope": null,
+    "notProven": [],
+    "overheadMs": 11,
+    "failureReason": null
+   },
+   "events": [
+    "2:cfg",
+    "4:gate.enter#1",
+    "5:createDriver(xlsx){commandTimeoutMs,configSource,loadPlaywright,timeoutMs} t=111/222 cfg=true lp=true",
+    "6:lease#1.track(d1)",
+    "7:d1.open",
+    "8:d1.readLive",
+    "9:d1.close",
+    "10:lease#1.release"
+   ],
+   "gateActive": 0
+  },
+  {
+   "layer": "direct",
+   "format": "xlsx",
+   "id": "verified-two-targets",
+   "threw": null,
+   "result": {
+    "status": "VERIFIED",
+    "scope": "requested-post-state",
+    "preservationScope": "FULL",
+    "notProven": [
+     "inherited"
+    ],
+    "overheadMs": 12,
+    "failureReason": null
+   },
+   "events": [
+    "2:cfg",
+    "4:gate.enter#1",
+    "5:createDriver(xlsx){commandTimeoutMs,configSource,loadPlaywright,timeoutMs} t=111/222 cfg=true lp=true",
+    "6:lease#1.track(d1)",
+    "7:d1.open",
+    "8:d1.readLive",
+    "9:d1.readLive",
+    "10:d1.close",
+    "11:lease#1.release"
+   ],
+   "gateActive": 0
+  },
+  {
+   "layer": "direct",
+   "format": "xlsx",
+   "id": "mismatch",
+   "threw": null,
+   "result": {
+    "status": "MISMATCH",
+    "scope": "requested-post-state",
+    "preservationScope": "FULL",
+    "notProven": [
+     "inherited",
+     "stored-poststate-mismatch:A1:product:value"
+    ],
+    "overheadMs": 11,
+    "failureReason": null
+   },
+   "events": [
+    "2:cfg",
+    "4:gate.enter#1",
+    "5:createDriver(xlsx){commandTimeoutMs,configSource,loadPlaywright,timeoutMs} t=111/222 cfg=true lp=true",
+    "6:lease#1.track(d1)",
+    "7:d1.open",
+    "8:d1.readLive",
+    "9:d1.close",
+    "10:lease#1.release"
+   ],
+   "gateActive": 0
+  },
+  {
+   "layer": "direct",
+   "format": "xlsx",
+   "id": "targets-empty",
+   "threw": null,
+   "result": {
+    "status": "UNCERTAIN",
+    "scope": "requested-post-state",
+    "preservationScope": "FULL",
+    "notProven": [
+     "inherited",
+     "format_range-verify-not-implemented"
+    ],
+    "overheadMs": 1,
+    "failureReason": "read-incomplete"
+   },
+   "events": [],
+   "gateActive": 0
+  },
+  {
+   "layer": "direct",
+   "format": "xlsx",
+   "id": "key-not-rotated",
+   "threw": null,
+   "result": {
+    "status": "UNCERTAIN",
+    "scope": "requested-post-state",
+    "preservationScope": "FULL",
+    "notProven": [
+     "inherited"
+    ],
+    "overheadMs": 8,
+    "failureReason": "key-not-rotated"
+   },
+   "events": [
+    "2:cfg",
+    "4:wait(1)",
+    "5:cfg"
+   ],
+   "gateActive": 0
+  },
+  {
+   "layer": "direct",
+   "format": "xlsx",
+   "id": "key-config-throws",
+   "threw": null,
+   "result": {
+    "status": "UNCERTAIN",
+    "scope": "requested-post-state",
+    "preservationScope": "FULL",
+    "notProven": [
+     "inherited"
+    ],
+    "overheadMs": 8,
+    "failureReason": "key-not-rotated"
+   },
+   "events": [
+    "2:cfg",
+    "4:wait(1)",
+    "5:cfg"
+   ],
+   "gateActive": 0
+  },
+  {
+   "layer": "direct",
+   "format": "xlsx",
+   "id": "lease-refused",
+   "threw": null,
+   "result": {
+    "status": "UNCERTAIN",
+    "scope": "requested-post-state",
+    "preservationScope": "FULL",
+    "notProven": [
+     "inherited"
+    ],
+    "overheadMs": 5,
+    "failureReason": "open-failed"
+   },
+   "events": [
+    "2:cfg",
+    "4:gate.enter#1:refused"
+   ],
+   "gateActive": 0
+  },
+  {
+   "layer": "direct",
+   "format": "xlsx",
+   "id": "track-throws",
+   "threw": "Error: track boom",
+   "result": "<undefined>",
+   "events": [
+    "2:cfg",
+    "4:gate.enter#1",
+    "5:createDriver(xlsx){commandTimeoutMs,configSource,loadPlaywright,timeoutMs} t=111/222 cfg=true lp=true",
+    "6:lease#1.track(d1)",
+    "7:lease#1.release"
+   ],
+   "gateActive": 0
+  },
+  {
+   "layer": "direct",
+   "format": "xlsx",
+   "id": "release-throws",
+   "threw": "Error: release boom",
+   "result": "<undefined>",
+   "events": [
+    "2:cfg",
+    "4:gate.enter#1",
+    "5:createDriver(xlsx){commandTimeoutMs,configSource,loadPlaywright,timeoutMs} t=111/222 cfg=true lp=true",
+    "6:lease#1.track(d1)",
+    "7:d1.open",
+    "8:d1.readLive",
+    "9:d1.close",
+    "10:lease#1.release"
+   ],
+   "gateActive": 0
+  },
+  {
+   "layer": "direct",
+   "format": "xlsx",
+   "id": "release-throws-after-open-failed",
+   "threw": "Error: release boom",
+   "result": "<undefined>",
+   "events": [
+    "2:cfg",
+    "4:gate.enter#1",
+    "5:createDriver(xlsx){commandTimeoutMs,configSource,loadPlaywright,timeoutMs} t=111/222 cfg=true lp=true",
+    "6:lease#1.track(d1)",
+    "7:d1.open",
+    "9:lease#1.release"
+   ],
+   "gateActive": 0
+  },
+  {
+   "layer": "direct",
+   "format": "xlsx",
+   "id": "create-driver-throws",
+   "threw": "Error: createDriver boom",
+   "result": "<undefined>",
+   "events": [
+    "2:cfg",
+    "4:gate.enter#1",
+    "5:createDriver(xlsx){commandTimeoutMs,configSource,loadPlaywright,timeoutMs} t=111/222 cfg=true lp=true",
+    "6:lease#1.release"
+   ],
+   "gateActive": 0
+  },
+  {
+   "layer": "direct",
+   "format": "xlsx",
+   "id": "open-notok",
+   "threw": null,
+   "result": {
+    "status": "UNCERTAIN",
+    "scope": "requested-post-state",
+    "preservationScope": "FULL",
+    "notProven": [
+     "inherited"
+    ],
+    "overheadMs": 8,
+    "failureReason": "open-failed"
+   },
+   "events": [
+    "2:cfg",
+    "4:gate.enter#1",
+    "5:createDriver(xlsx){commandTimeoutMs,configSource,loadPlaywright,timeoutMs} t=111/222 cfg=true lp=true",
+    "6:lease#1.track(d1)",
+    "7:d1.open",
+    "9:lease#1.release"
+   ],
+   "gateActive": 0
+  },
+  {
+   "layer": "direct",
+   "format": "xlsx",
+   "id": "open-null",
+   "threw": null,
+   "result": {
+    "status": "UNCERTAIN",
+    "scope": "requested-post-state",
+    "preservationScope": "FULL",
+    "notProven": [
+     "inherited"
+    ],
+    "overheadMs": 8,
+    "failureReason": "open-failed"
+   },
+   "events": [
+    "2:cfg",
+    "4:gate.enter#1",
+    "5:createDriver(xlsx){commandTimeoutMs,configSource,loadPlaywright,timeoutMs} t=111/222 cfg=true lp=true",
+    "6:lease#1.track(d1)",
+    "7:d1.open",
+    "9:lease#1.release"
+   ],
+   "gateActive": 0
+  },
+  {
+   "layer": "direct",
+   "format": "xlsx",
+   "id": "open-throws-sync",
+   "threw": "Error: d1.open sync boom",
+   "result": "<undefined>",
+   "events": [
+    "2:cfg",
+    "4:gate.enter#1",
+    "5:createDriver(xlsx){commandTimeoutMs,configSource,loadPlaywright,timeoutMs} t=111/222 cfg=true lp=true",
+    "6:lease#1.track(d1)",
+    "7:d1.open",
+    "8:lease#1.release"
+   ],
+   "gateActive": 0
+  },
+  {
+   "layer": "direct",
+   "format": "xlsx",
+   "id": "open-rejects",
+   "threw": "Error: d1.open async boom",
+   "result": "<undefined>",
+   "events": [
+    "2:cfg",
+    "4:gate.enter#1",
+    "5:createDriver(xlsx){commandTimeoutMs,configSource,loadPlaywright,timeoutMs} t=111/222 cfg=true lp=true",
+    "6:lease#1.track(d1)",
+    "7:d1.open",
+    "8:lease#1.release"
+   ],
+   "gateActive": 0
+  },
+  {
+   "layer": "direct",
+   "format": "xlsx",
+   "id": "read-notok",
+   "threw": null,
+   "result": {
+    "status": "UNCERTAIN",
+    "scope": "requested-post-state",
+    "preservationScope": "FULL",
+    "notProven": [
+     "inherited"
+    ],
+    "overheadMs": 11,
+    "failureReason": "read-incomplete"
+   },
+   "events": [
+    "2:cfg",
+    "4:gate.enter#1",
+    "5:createDriver(xlsx){commandTimeoutMs,configSource,loadPlaywright,timeoutMs} t=111/222 cfg=true lp=true",
+    "6:lease#1.track(d1)",
+    "7:d1.open",
+    "8:d1.readLive",
+    "9:d1.close",
+    "10:lease#1.release"
+   ],
+   "gateActive": 0
+  },
+  {
+   "layer": "direct",
+   "format": "xlsx",
+   "id": "read-rejects",
+   "threw": null,
+   "result": {
+    "status": "UNCERTAIN",
+    "scope": "requested-post-state",
+    "preservationScope": "FULL",
+    "notProven": [
+     "inherited"
+    ],
+    "overheadMs": 11,
+    "failureReason": "read-incomplete"
+   },
+   "events": [
+    "2:cfg",
+    "4:gate.enter#1",
+    "5:createDriver(xlsx){commandTimeoutMs,configSource,loadPlaywright,timeoutMs} t=111/222 cfg=true lp=true",
+    "6:lease#1.track(d1)",
+    "7:d1.open",
+    "8:d1.readLive",
+    "9:d1.close",
+    "10:lease#1.release"
+   ],
+   "gateActive": 0
+  },
+  {
+   "layer": "direct",
+   "format": "xlsx",
+   "id": "read-partial-second-notok",
+   "threw": null,
+   "result": {
+    "status": "UNCERTAIN",
+    "scope": "requested-post-state",
+    "preservationScope": "FULL",
+    "notProven": [
+     "inherited"
+    ],
+    "overheadMs": 12,
+    "failureReason": "read-incomplete"
+   },
+   "events": [
+    "2:cfg",
+    "4:gate.enter#1",
+    "5:createDriver(xlsx){commandTimeoutMs,configSource,loadPlaywright,timeoutMs} t=111/222 cfg=true lp=true",
+    "6:lease#1.track(d1)",
+    "7:d1.open",
+    "8:d1.readLive",
+    "9:d1.readLive",
+    "10:d1.close",
+    "11:lease#1.release"
+   ],
+   "gateActive": 0
+  },
+  {
+   "layer": "direct",
+   "format": "xlsx",
+   "id": "read-callback-throws",
+   "threw": "Error: read callback boom",
+   "result": "<undefined>",
+   "events": [
+    "2:cfg",
+    "4:gate.enter#1",
+    "5:createDriver(xlsx){commandTimeoutMs,configSource,loadPlaywright,timeoutMs} t=111/222 cfg=true lp=true",
+    "6:lease#1.track(d1)",
+    "7:d1.open",
+    "8:d1.close",
+    "9:lease#1.release"
+   ],
+   "gateActive": 0
+  },
+  {
+   "layer": "direct",
+   "format": "xlsx",
+   "id": "read-callback-throws-and-close-rejects",
+   "threw": "Error: read callback boom",
+   "result": "<undefined>",
+   "events": [
+    "2:cfg",
+    "4:gate.enter#1",
+    "5:createDriver(xlsx){commandTimeoutMs,configSource,loadPlaywright,timeoutMs} t=111/222 cfg=true lp=true",
+    "6:lease#1.track(d1)",
+    "7:d1.open",
+    "8:d1.close",
+    "9:lease#1.release"
+   ],
+   "gateActive": 0
+  },
+  {
+   "layer": "direct",
+   "format": "xlsx",
+   "id": "close-rejects",
+   "threw": null,
+   "result": {
+    "status": "VERIFIED",
+    "scope": "requested-post-state",
+    "preservationScope": "FULL",
+    "notProven": [
+     "inherited"
+    ],
+    "overheadMs": 11,
+    "failureReason": null
+   },
+   "events": [
+    "2:cfg",
+    "4:gate.enter#1",
+    "5:createDriver(xlsx){commandTimeoutMs,configSource,loadPlaywright,timeoutMs} t=111/222 cfg=true lp=true",
+    "6:lease#1.track(d1)",
+    "7:d1.open",
+    "8:d1.readLive",
+    "9:d1.close",
+    "10:lease#1.release"
+   ],
+   "gateActive": 0
+  },
+  {
+   "layer": "direct",
+   "format": "xlsx",
+   "id": "close-throws-sync",
+   "threw": "Error: d1.close sync boom",
+   "result": "<undefined>",
+   "events": [
+    "2:cfg",
+    "4:gate.enter#1",
+    "5:createDriver(xlsx){commandTimeoutMs,configSource,loadPlaywright,timeoutMs} t=111/222 cfg=true lp=true",
+    "6:lease#1.track(d1)",
+    "7:d1.open",
+    "8:d1.readLive",
+    "9:d1.close",
+    "10:lease#1.release"
+   ],
+   "gateActive": 0
+  },
+  {
+   "layer": "direct",
+   "format": "xlsx",
+   "id": "close-notok",
+   "threw": null,
+   "result": {
+    "status": "VERIFIED",
+    "scope": "requested-post-state",
+    "preservationScope": "FULL",
+    "notProven": [
+     "inherited"
+    ],
+    "overheadMs": 11,
+    "failureReason": null
+   },
+   "events": [
+    "2:cfg",
+    "4:gate.enter#1",
+    "5:createDriver(xlsx){commandTimeoutMs,configSource,loadPlaywright,timeoutMs} t=111/222 cfg=true lp=true",
+    "6:lease#1.track(d1)",
+    "7:d1.open",
+    "8:d1.readLive",
+    "9:d1.close",
+    "10:lease#1.release"
+   ],
+   "gateActive": 0
+  },
+  {
+   "layer": "direct",
+   "format": "xlsx",
+   "id": "read-rejects-and-close-rejects",
+   "threw": null,
+   "result": {
+    "status": "UNCERTAIN",
+    "scope": "requested-post-state",
+    "preservationScope": "FULL",
+    "notProven": [
+     "inherited"
+    ],
+    "overheadMs": 11,
+    "failureReason": "read-incomplete"
+   },
+   "events": [
+    "2:cfg",
+    "4:gate.enter#1",
+    "5:createDriver(xlsx){commandTimeoutMs,configSource,loadPlaywright,timeoutMs} t=111/222 cfg=true lp=true",
+    "6:lease#1.track(d1)",
+    "7:d1.open",
+    "8:d1.readLive",
+    "9:d1.close",
+    "10:lease#1.release"
+   ],
+   "gateActive": 0
+  },
+  {
+   "layer": "direct",
+   "format": "docx",
+   "id": "opt-out",
+   "threw": null,
+   "result": null,
+   "events": [],
+   "gateActive": 0
+  },
+  {
+   "layer": "direct",
+   "format": "docx",
+   "id": "not-applicable",
+   "threw": null,
+   "result": {
+    "status": "NOT_APPLICABLE",
+    "scope": "requested-post-state",
+    "preservationScope": "FULL",
+    "notProven": [
+     "inherited"
+    ],
+    "overheadMs": 0,
+    "failureReason": "no-confirmed-save:EDITOR_CLEAN"
+   },
+   "events": [],
+   "gateActive": 0
+  },
+  {
+   "layer": "direct",
+   "format": "docx",
+   "id": "not-applicable-no-state",
+   "threw": null,
+   "result": {
+    "status": "NOT_APPLICABLE",
+    "scope": "requested-post-state",
+    "preservationScope": "FULL",
+    "notProven": [
+     "inherited"
+    ],
+    "overheadMs": 0,
+    "failureReason": "no-confirmed-save:none"
+   },
+   "events": [],
+   "gateActive": 0
+  },
+  {
+   "layer": "direct",
+   "format": "docx",
+   "id": "verified",
+   "threw": null,
+   "result": {
+    "status": "VERIFIED",
+    "scope": "requested-post-state",
+    "preservationScope": "FULL",
+    "notProven": [
+     "inherited"
+    ],
+    "overheadMs": 11,
+    "failureReason": null
+   },
+   "events": [
+    "2:cfg",
+    "4:gate.enter#1",
+    "5:createDriver(docx){commandTimeoutMs,configSource,loadPlaywright,timeoutMs} t=111/222 cfg=true lp=true",
+    "6:lease#1.track(d1)",
+    "7:d1.open",
+    "8:d1.readLive",
+    "9:d1.close",
+    "10:lease#1.release"
+   ],
+   "gateActive": 0
+  },
+  {
+   "layer": "direct",
+   "format": "docx",
+   "id": "verified-no-preservation",
+   "threw": null,
+   "result": {
+    "status": "VERIFIED",
+    "scope": "requested-post-state",
+    "preservationScope": null,
+    "notProven": [],
+    "overheadMs": 11,
+    "failureReason": null
+   },
+   "events": [
+    "2:cfg",
+    "4:gate.enter#1",
+    "5:createDriver(docx){commandTimeoutMs,configSource,loadPlaywright,timeoutMs} t=111/222 cfg=true lp=true",
+    "6:lease#1.track(d1)",
+    "7:d1.open",
+    "8:d1.readLive",
+    "9:d1.close",
+    "10:lease#1.release"
+   ],
+   "gateActive": 0
+  },
+  {
+   "layer": "direct",
+   "format": "docx",
+   "id": "verified-two-targets",
+   "threw": null,
+   "result": {
+    "status": "VERIFIED",
+    "scope": "requested-post-state",
+    "preservationScope": "FULL",
+    "notProven": [
+     "inherited"
+    ],
+    "overheadMs": 11,
+    "failureReason": null
+   },
+   "events": [
+    "2:cfg",
+    "4:gate.enter#1",
+    "5:createDriver(docx){commandTimeoutMs,configSource,loadPlaywright,timeoutMs} t=111/222 cfg=true lp=true",
+    "6:lease#1.track(d1)",
+    "7:d1.open",
+    "8:d1.readLive",
+    "9:d1.close",
+    "10:lease#1.release"
+   ],
+   "gateActive": 0
+  },
+  {
+   "layer": "direct",
+   "format": "docx",
+   "id": "mismatch",
+   "threw": null,
+   "result": {
+    "status": "MISMATCH",
+    "scope": "requested-post-state",
+    "preservationScope": "FULL",
+    "notProven": [
+     "inherited",
+     "stored-poststate-mismatch:GH76 NEW paragraph.:product:missing"
+    ],
+    "overheadMs": 11,
+    "failureReason": null
+   },
+   "events": [
+    "2:cfg",
+    "4:gate.enter#1",
+    "5:createDriver(docx){commandTimeoutMs,configSource,loadPlaywright,timeoutMs} t=111/222 cfg=true lp=true",
+    "6:lease#1.track(d1)",
+    "7:d1.open",
+    "8:d1.readLive",
+    "9:d1.close",
+    "10:lease#1.release"
+   ],
+   "gateActive": 0
+  },
+  {
+   "layer": "direct",
+   "format": "docx",
+   "id": "targets-empty",
+   "threw": null,
+   "result": {
+    "status": "UNCERTAIN",
+    "scope": "requested-post-state",
+    "preservationScope": "FULL",
+    "notProven": [
+     "inherited",
+     "delete_paragraph-verify-not-implemented"
+    ],
+    "overheadMs": 1,
+    "failureReason": "read-incomplete"
+   },
+   "events": [],
+   "gateActive": 0
+  },
+  {
+   "layer": "direct",
+   "format": "docx",
+   "id": "key-not-rotated",
+   "threw": null,
+   "result": {
+    "status": "UNCERTAIN",
+    "scope": "requested-post-state",
+    "preservationScope": "FULL",
+    "notProven": [
+     "inherited"
+    ],
+    "overheadMs": 8,
+    "failureReason": "key-not-rotated"
+   },
+   "events": [
+    "2:cfg",
+    "4:wait(1)",
+    "5:cfg"
+   ],
+   "gateActive": 0
+  },
+  {
+   "layer": "direct",
+   "format": "docx",
+   "id": "key-config-throws",
+   "threw": null,
+   "result": {
+    "status": "UNCERTAIN",
+    "scope": "requested-post-state",
+    "preservationScope": "FULL",
+    "notProven": [
+     "inherited"
+    ],
+    "overheadMs": 8,
+    "failureReason": "key-not-rotated"
+   },
+   "events": [
+    "2:cfg",
+    "4:wait(1)",
+    "5:cfg"
+   ],
+   "gateActive": 0
+  },
+  {
+   "layer": "direct",
+   "format": "docx",
+   "id": "lease-refused",
+   "threw": null,
+   "result": {
+    "status": "UNCERTAIN",
+    "scope": "requested-post-state",
+    "preservationScope": "FULL",
+    "notProven": [
+     "inherited"
+    ],
+    "overheadMs": 5,
+    "failureReason": "open-failed"
+   },
+   "events": [
+    "2:cfg",
+    "4:gate.enter#1:refused"
+   ],
+   "gateActive": 0
+  },
+  {
+   "layer": "direct",
+   "format": "docx",
+   "id": "track-throws",
+   "threw": "Error: track boom",
+   "result": "<undefined>",
+   "events": [
+    "2:cfg",
+    "4:gate.enter#1",
+    "5:createDriver(docx){commandTimeoutMs,configSource,loadPlaywright,timeoutMs} t=111/222 cfg=true lp=true",
+    "6:lease#1.track(d1)",
+    "7:lease#1.release"
+   ],
+   "gateActive": 0
+  },
+  {
+   "layer": "direct",
+   "format": "docx",
+   "id": "release-throws",
+   "threw": "Error: release boom",
+   "result": "<undefined>",
+   "events": [
+    "2:cfg",
+    "4:gate.enter#1",
+    "5:createDriver(docx){commandTimeoutMs,configSource,loadPlaywright,timeoutMs} t=111/222 cfg=true lp=true",
+    "6:lease#1.track(d1)",
+    "7:d1.open",
+    "8:d1.readLive",
+    "9:d1.close",
+    "10:lease#1.release"
+   ],
+   "gateActive": 0
+  },
+  {
+   "layer": "direct",
+   "format": "docx",
+   "id": "release-throws-after-open-failed",
+   "threw": "Error: release boom",
+   "result": "<undefined>",
+   "events": [
+    "2:cfg",
+    "4:gate.enter#1",
+    "5:createDriver(docx){commandTimeoutMs,configSource,loadPlaywright,timeoutMs} t=111/222 cfg=true lp=true",
+    "6:lease#1.track(d1)",
+    "7:d1.open",
+    "9:lease#1.release"
+   ],
+   "gateActive": 0
+  },
+  {
+   "layer": "direct",
+   "format": "docx",
+   "id": "create-driver-throws",
+   "threw": "Error: createDriver boom",
+   "result": "<undefined>",
+   "events": [
+    "2:cfg",
+    "4:gate.enter#1",
+    "5:createDriver(docx){commandTimeoutMs,configSource,loadPlaywright,timeoutMs} t=111/222 cfg=true lp=true",
+    "6:lease#1.release"
+   ],
+   "gateActive": 0
+  },
+  {
+   "layer": "direct",
+   "format": "docx",
+   "id": "open-notok",
+   "threw": null,
+   "result": {
+    "status": "UNCERTAIN",
+    "scope": "requested-post-state",
+    "preservationScope": "FULL",
+    "notProven": [
+     "inherited"
+    ],
+    "overheadMs": 8,
+    "failureReason": "open-failed"
+   },
+   "events": [
+    "2:cfg",
+    "4:gate.enter#1",
+    "5:createDriver(docx){commandTimeoutMs,configSource,loadPlaywright,timeoutMs} t=111/222 cfg=true lp=true",
+    "6:lease#1.track(d1)",
+    "7:d1.open",
+    "9:lease#1.release"
+   ],
+   "gateActive": 0
+  },
+  {
+   "layer": "direct",
+   "format": "docx",
+   "id": "open-null",
+   "threw": null,
+   "result": {
+    "status": "UNCERTAIN",
+    "scope": "requested-post-state",
+    "preservationScope": "FULL",
+    "notProven": [
+     "inherited"
+    ],
+    "overheadMs": 8,
+    "failureReason": "open-failed"
+   },
+   "events": [
+    "2:cfg",
+    "4:gate.enter#1",
+    "5:createDriver(docx){commandTimeoutMs,configSource,loadPlaywright,timeoutMs} t=111/222 cfg=true lp=true",
+    "6:lease#1.track(d1)",
+    "7:d1.open",
+    "9:lease#1.release"
+   ],
+   "gateActive": 0
+  },
+  {
+   "layer": "direct",
+   "format": "docx",
+   "id": "open-throws-sync",
+   "threw": "Error: d1.open sync boom",
+   "result": "<undefined>",
+   "events": [
+    "2:cfg",
+    "4:gate.enter#1",
+    "5:createDriver(docx){commandTimeoutMs,configSource,loadPlaywright,timeoutMs} t=111/222 cfg=true lp=true",
+    "6:lease#1.track(d1)",
+    "7:d1.open",
+    "8:lease#1.release"
+   ],
+   "gateActive": 0
+  },
+  {
+   "layer": "direct",
+   "format": "docx",
+   "id": "open-rejects",
+   "threw": "Error: d1.open async boom",
+   "result": "<undefined>",
+   "events": [
+    "2:cfg",
+    "4:gate.enter#1",
+    "5:createDriver(docx){commandTimeoutMs,configSource,loadPlaywright,timeoutMs} t=111/222 cfg=true lp=true",
+    "6:lease#1.track(d1)",
+    "7:d1.open",
+    "8:lease#1.release"
+   ],
+   "gateActive": 0
+  },
+  {
+   "layer": "direct",
+   "format": "docx",
+   "id": "read-notok",
+   "threw": null,
+   "result": {
+    "status": "UNCERTAIN",
+    "scope": "requested-post-state",
+    "preservationScope": "FULL",
+    "notProven": [
+     "inherited"
+    ],
+    "overheadMs": 11,
+    "failureReason": "read-incomplete"
+   },
+   "events": [
+    "2:cfg",
+    "4:gate.enter#1",
+    "5:createDriver(docx){commandTimeoutMs,configSource,loadPlaywright,timeoutMs} t=111/222 cfg=true lp=true",
+    "6:lease#1.track(d1)",
+    "7:d1.open",
+    "8:d1.readLive",
+    "9:d1.close",
+    "10:lease#1.release"
+   ],
+   "gateActive": 0
+  },
+  {
+   "layer": "direct",
+   "format": "docx",
+   "id": "read-rejects",
+   "threw": null,
+   "result": {
+    "status": "UNCERTAIN",
+    "scope": "requested-post-state",
+    "preservationScope": "FULL",
+    "notProven": [
+     "inherited"
+    ],
+    "overheadMs": 11,
+    "failureReason": "read-incomplete"
+   },
+   "events": [
+    "2:cfg",
+    "4:gate.enter#1",
+    "5:createDriver(docx){commandTimeoutMs,configSource,loadPlaywright,timeoutMs} t=111/222 cfg=true lp=true",
+    "6:lease#1.track(d1)",
+    "7:d1.open",
+    "8:d1.readLive",
+    "9:d1.close",
+    "10:lease#1.release"
+   ],
+   "gateActive": 0
+  },
+  {
+   "layer": "direct",
+   "format": "docx",
+   "id": "read-partial-second-notok",
+   "threw": null,
+   "result": {
+    "status": "VERIFIED",
+    "scope": "requested-post-state",
+    "preservationScope": "FULL",
+    "notProven": [
+     "inherited"
+    ],
+    "overheadMs": 11,
+    "failureReason": null
+   },
+   "events": [
+    "2:cfg",
+    "4:gate.enter#1",
+    "5:createDriver(docx){commandTimeoutMs,configSource,loadPlaywright,timeoutMs} t=111/222 cfg=true lp=true",
+    "6:lease#1.track(d1)",
+    "7:d1.open",
+    "8:d1.readLive",
+    "9:d1.close",
+    "10:lease#1.release"
+   ],
+   "gateActive": 0
+  },
+  {
+   "layer": "direct",
+   "format": "docx",
+   "id": "read-callback-throws",
+   "threw": "Error: read callback boom",
+   "result": "<undefined>",
+   "events": [
+    "2:cfg",
+    "4:gate.enter#1",
+    "5:createDriver(docx){commandTimeoutMs,configSource,loadPlaywright,timeoutMs} t=111/222 cfg=true lp=true",
+    "6:lease#1.track(d1)",
+    "7:d1.open",
+    "8:d1.close",
+    "9:lease#1.release"
+   ],
+   "gateActive": 0
+  },
+  {
+   "layer": "direct",
+   "format": "docx",
+   "id": "read-callback-throws-and-close-rejects",
+   "threw": "Error: read callback boom",
+   "result": "<undefined>",
+   "events": [
+    "2:cfg",
+    "4:gate.enter#1",
+    "5:createDriver(docx){commandTimeoutMs,configSource,loadPlaywright,timeoutMs} t=111/222 cfg=true lp=true",
+    "6:lease#1.track(d1)",
+    "7:d1.open",
+    "8:d1.close",
+    "9:lease#1.release"
+   ],
+   "gateActive": 0
+  },
+  {
+   "layer": "direct",
+   "format": "docx",
+   "id": "close-rejects",
+   "threw": null,
+   "result": {
+    "status": "VERIFIED",
+    "scope": "requested-post-state",
+    "preservationScope": "FULL",
+    "notProven": [
+     "inherited"
+    ],
+    "overheadMs": 11,
+    "failureReason": null
+   },
+   "events": [
+    "2:cfg",
+    "4:gate.enter#1",
+    "5:createDriver(docx){commandTimeoutMs,configSource,loadPlaywright,timeoutMs} t=111/222 cfg=true lp=true",
+    "6:lease#1.track(d1)",
+    "7:d1.open",
+    "8:d1.readLive",
+    "9:d1.close",
+    "10:lease#1.release"
+   ],
+   "gateActive": 0
+  },
+  {
+   "layer": "direct",
+   "format": "docx",
+   "id": "close-throws-sync",
+   "threw": "Error: d1.close sync boom",
+   "result": "<undefined>",
+   "events": [
+    "2:cfg",
+    "4:gate.enter#1",
+    "5:createDriver(docx){commandTimeoutMs,configSource,loadPlaywright,timeoutMs} t=111/222 cfg=true lp=true",
+    "6:lease#1.track(d1)",
+    "7:d1.open",
+    "8:d1.readLive",
+    "9:d1.close",
+    "10:lease#1.release"
+   ],
+   "gateActive": 0
+  },
+  {
+   "layer": "direct",
+   "format": "docx",
+   "id": "close-notok",
+   "threw": null,
+   "result": {
+    "status": "VERIFIED",
+    "scope": "requested-post-state",
+    "preservationScope": "FULL",
+    "notProven": [
+     "inherited"
+    ],
+    "overheadMs": 11,
+    "failureReason": null
+   },
+   "events": [
+    "2:cfg",
+    "4:gate.enter#1",
+    "5:createDriver(docx){commandTimeoutMs,configSource,loadPlaywright,timeoutMs} t=111/222 cfg=true lp=true",
+    "6:lease#1.track(d1)",
+    "7:d1.open",
+    "8:d1.readLive",
+    "9:d1.close",
+    "10:lease#1.release"
+   ],
+   "gateActive": 0
+  },
+  {
+   "layer": "direct",
+   "format": "docx",
+   "id": "read-rejects-and-close-rejects",
+   "threw": null,
+   "result": {
+    "status": "UNCERTAIN",
+    "scope": "requested-post-state",
+    "preservationScope": "FULL",
+    "notProven": [
+     "inherited"
+    ],
+    "overheadMs": 11,
+    "failureReason": "read-incomplete"
+   },
+   "events": [
+    "2:cfg",
+    "4:gate.enter#1",
+    "5:createDriver(docx){commandTimeoutMs,configSource,loadPlaywright,timeoutMs} t=111/222 cfg=true lp=true",
+    "6:lease#1.track(d1)",
+    "7:d1.open",
+    "8:d1.readLive",
+    "9:d1.close",
+    "10:lease#1.release"
+   ],
+   "gateActive": 0
+  },
+  {
+   "layer": "product",
+   "format": "xlsx",
+   "id": "opt-out-absent",
+   "threw": null,
+   "result": {
+    "ok": true,
+    "stage": "EXECUTED",
+    "tool": "xlsx_execute_task",
+    "fileId": "1303626",
+    "taskId": "t",
+    "outcome": "task-complete",
+    "editOk": true,
+    "documentOutcome": "SUCCESS",
+    "mutationCertainty": "CERTAIN",
+    "authority": "LIVE_VERIFY",
+    "noOp": false,
+    "operations": [
+     {
+      "id": "s",
+      "status": "APPLIED",
+      "verification": "LIVE_VERIFY",
+      "l1": "PASS",
+      "l3": "PASS"
+     }
+    ],
+    "wholeTask": "PASS",
+    "preservation": {
+     "scope": null
+    },
+    "operationAccounting": {
+     "planned": 1,
+     "applied": 1,
+     "satisfied": 0,
+     "failed": 0,
+     "uncertain": 0,
+     "skippedDueToPriorFailure": 0,
+     "taskLevelEntries": 0,
+     "terminalEntries": 1,
+     "duplicateEntries": 0,
+     "balanced": true
+    },
+    "persistence": {
+     "outcome": "SUCCESS",
+     "state": "FORCESAVE_CONFIRMED",
+     "reason": "forcesave-confirmed",
+     "storedContentVerified": false,
+     "editorCleanSource": null,
+     "confirmation": {
+      "state": "confirmed",
+      "reason": "forcesave-confirmed"
+     },
+     "viewModeTimeline": {
+      "atReady": null,
+      "afterDispatch": null,
+      "underBarrierFirstTrueAtMs": null
+     },
+     "error": null
+    },
+    "cleanupOutcome": "SUCCESS"
+   },
+   "events": [
+    "gate.enter#1",
+    "createDriver#1(xlsx)",
+    "lease#1.track(d1)",
+    "d1.open",
+    "d1.readLive",
+    "d1.dispatch",
+    "d1.readLive",
+    "d1.canSave",
+    "d1.forceSave",
+    "d1.canSave",
+    "d1.close",
+    "lease#1.release"
+   ],
+   "saves": 1
+  },
+  {
+   "layer": "product",
+   "format": "xlsx",
+   "id": "opt-out-false",
+   "threw": null,
+   "result": {
+    "ok": true,
+    "stage": "EXECUTED",
+    "tool": "xlsx_execute_task",
+    "fileId": "1303626",
+    "taskId": "t",
+    "outcome": "task-complete",
+    "editOk": true,
+    "documentOutcome": "SUCCESS",
+    "mutationCertainty": "CERTAIN",
+    "authority": "LIVE_VERIFY",
+    "noOp": false,
+    "operations": [
+     {
+      "id": "s",
+      "status": "APPLIED",
+      "verification": "LIVE_VERIFY",
+      "l1": "PASS",
+      "l3": "PASS"
+     }
+    ],
+    "wholeTask": "PASS",
+    "preservation": {
+     "scope": null
+    },
+    "operationAccounting": {
+     "planned": 1,
+     "applied": 1,
+     "satisfied": 0,
+     "failed": 0,
+     "uncertain": 0,
+     "skippedDueToPriorFailure": 0,
+     "taskLevelEntries": 0,
+     "terminalEntries": 1,
+     "duplicateEntries": 0,
+     "balanced": true
+    },
+    "persistence": {
+     "outcome": "SUCCESS",
+     "state": "FORCESAVE_CONFIRMED",
+     "reason": "forcesave-confirmed",
+     "storedContentVerified": false,
+     "editorCleanSource": null,
+     "confirmation": {
+      "state": "confirmed",
+      "reason": "forcesave-confirmed"
+     },
+     "viewModeTimeline": {
+      "atReady": null,
+      "afterDispatch": null,
+      "underBarrierFirstTrueAtMs": null
+     },
+     "error": null
+    },
+    "cleanupOutcome": "SUCCESS"
+   },
+   "events": [
+    "gate.enter#1",
+    "createDriver#1(xlsx)",
+    "lease#1.track(d1)",
+    "d1.open",
+    "d1.readLive",
+    "d1.dispatch",
+    "d1.readLive",
+    "d1.canSave",
+    "d1.forceSave",
+    "d1.canSave",
+    "d1.close",
+    "lease#1.release"
+   ],
+   "saves": 1
+  },
+  {
+   "layer": "product",
+   "format": "xlsx",
+   "id": "verified",
+   "threw": null,
+   "result": {
+    "ok": true,
+    "stage": "EXECUTED",
+    "tool": "xlsx_execute_task",
+    "fileId": "1303626",
+    "taskId": "t",
+    "outcome": "task-complete",
+    "editOk": true,
+    "documentOutcome": "SUCCESS",
+    "mutationCertainty": "CERTAIN",
+    "authority": "LIVE_VERIFY",
+    "noOp": false,
+    "operations": [
+     {
+      "id": "s",
+      "status": "APPLIED",
+      "verification": "LIVE_VERIFY",
+      "l1": "PASS",
+      "l3": "PASS"
+     }
+    ],
+    "wholeTask": "PASS",
+    "preservation": {
+     "scope": null
+    },
+    "operationAccounting": {
+     "planned": 1,
+     "applied": 1,
+     "satisfied": 0,
+     "failed": 0,
+     "uncertain": 0,
+     "skippedDueToPriorFailure": 0,
+     "taskLevelEntries": 0,
+     "terminalEntries": 1,
+     "duplicateEntries": 0,
+     "balanced": true
+    },
+    "persistence": {
+     "outcome": "SUCCESS",
+     "state": "FORCESAVE_CONFIRMED",
+     "reason": "forcesave-confirmed",
+     "storedContentVerified": true,
+     "editorCleanSource": null,
+     "confirmation": {
+      "state": "confirmed",
+      "reason": "forcesave-confirmed"
+     },
+     "viewModeTimeline": {
+      "atReady": null,
+      "afterDispatch": null,
+      "underBarrierFirstTrueAtMs": null
+     },
+     "error": null,
+     "storedContent": {
+      "status": "VERIFIED",
+      "scope": "requested-post-state",
+      "preservationScope": null,
+      "notProven": [],
+      "overheadMs": "<t>",
+      "failureReason": null
+     }
+    },
+    "cleanupOutcome": "SUCCESS"
+   },
+   "events": [
+    "gate.enter#1",
+    "createDriver#1(xlsx)",
+    "lease#1.track(d1)",
+    "d1.open",
+    "d1.readLive",
+    "d1.dispatch",
+    "d1.readLive",
+    "d1.canSave",
+    "d1.forceSave",
+    "d1.canSave",
+    "d1.close",
+    "lease#1.release",
+    "gate.enter#2",
+    "createDriver#2(xlsx)",
+    "lease#2.track(d2)",
+    "d2.open",
+    "d2.readLive",
+    "d2.close",
+    "lease#2.release"
+   ],
+   "saves": 1
+  },
+  {
+   "layer": "product",
+   "format": "xlsx",
+   "id": "verified-two-steps",
+   "threw": null,
+   "result": {
+    "ok": true,
+    "stage": "EXECUTED",
+    "tool": "xlsx_execute_task",
+    "fileId": "1303626",
+    "taskId": "t",
+    "outcome": "task-complete",
+    "editOk": true,
+    "documentOutcome": "SUCCESS",
+    "mutationCertainty": "CERTAIN",
+    "authority": "LIVE_VERIFY",
+    "noOp": false,
+    "operations": [
+     {
+      "id": "s",
+      "status": "APPLIED",
+      "verification": "LIVE_VERIFY",
+      "l1": "PASS",
+      "l3": "PASS"
+     },
+     {
+      "id": "s2",
+      "status": "APPLIED",
+      "verification": "LIVE_VERIFY",
+      "l1": "PASS",
+      "l3": "PASS"
+     }
+    ],
+    "wholeTask": "PASS",
+    "preservation": {
+     "scope": null
+    },
+    "operationAccounting": {
+     "planned": 2,
+     "applied": 2,
+     "satisfied": 0,
+     "failed": 0,
+     "uncertain": 0,
+     "skippedDueToPriorFailure": 0,
+     "taskLevelEntries": 0,
+     "terminalEntries": 2,
+     "duplicateEntries": 0,
+     "balanced": true
+    },
+    "persistence": {
+     "outcome": "SUCCESS",
+     "state": "FORCESAVE_CONFIRMED",
+     "reason": "forcesave-confirmed",
+     "storedContentVerified": true,
+     "editorCleanSource": null,
+     "confirmation": {
+      "state": "confirmed",
+      "reason": "forcesave-confirmed"
+     },
+     "viewModeTimeline": {
+      "atReady": null,
+      "afterDispatch": null,
+      "underBarrierFirstTrueAtMs": null
+     },
+     "error": null,
+     "storedContent": {
+      "status": "VERIFIED",
+      "scope": "requested-post-state",
+      "preservationScope": null,
+      "notProven": [],
+      "overheadMs": "<t>",
+      "failureReason": null
+     }
+    },
+    "cleanupOutcome": "SUCCESS"
+   },
+   "events": [
+    "gate.enter#1",
+    "createDriver#1(xlsx)",
+    "lease#1.track(d1)",
+    "d1.open",
+    "d1.readLive",
+    "d1.dispatch",
+    "d1.dispatch",
+    "d1.readLive",
+    "d1.canSave",
+    "d1.forceSave",
+    "d1.canSave",
+    "d1.close",
+    "lease#1.release",
+    "gate.enter#2",
+    "createDriver#2(xlsx)",
+    "lease#2.track(d2)",
+    "d2.open",
+    "d2.readLive",
+    "d2.readLive",
+    "d2.close",
+    "lease#2.release"
+   ],
+   "saves": 1
+  },
+  {
+   "layer": "product",
+   "format": "xlsx",
+   "id": "verified-formula",
+   "threw": null,
+   "result": {
+    "ok": true,
+    "stage": "EXECUTED",
+    "tool": "xlsx_execute_task",
+    "fileId": "1303626",
+    "taskId": "t",
+    "outcome": "task-complete",
+    "editOk": true,
+    "documentOutcome": "SUCCESS",
+    "mutationCertainty": "CERTAIN",
+    "authority": "LIVE_VERIFY",
+    "noOp": false,
+    "operations": [
+     {
+      "id": "s",
+      "status": "APPLIED",
+      "verification": "LIVE_VERIFY",
+      "l1": "PASS",
+      "l3": "PASS"
+     }
+    ],
+    "wholeTask": "PASS",
+    "preservation": {
+     "scope": null
+    },
+    "operationAccounting": {
+     "planned": 1,
+     "applied": 1,
+     "satisfied": 0,
+     "failed": 0,
+     "uncertain": 0,
+     "skippedDueToPriorFailure": 0,
+     "taskLevelEntries": 0,
+     "terminalEntries": 1,
+     "duplicateEntries": 0,
+     "balanced": true
+    },
+    "persistence": {
+     "outcome": "SUCCESS",
+     "state": "FORCESAVE_CONFIRMED",
+     "reason": "forcesave-confirmed",
+     "storedContentVerified": true,
+     "editorCleanSource": null,
+     "confirmation": {
+      "state": "confirmed",
+      "reason": "forcesave-confirmed"
+     },
+     "viewModeTimeline": {
+      "atReady": null,
+      "afterDispatch": null,
+      "underBarrierFirstTrueAtMs": null
+     },
+     "error": null,
+     "storedContent": {
+      "status": "VERIFIED",
+      "scope": "requested-post-state",
+      "preservationScope": null,
+      "notProven": [],
+      "overheadMs": "<t>",
+      "failureReason": null
+     }
+    },
+    "cleanupOutcome": "SUCCESS"
+   },
+   "events": [
+    "gate.enter#1",
+    "createDriver#1(xlsx)",
+    "lease#1.track(d1)",
+    "d1.open",
+    "d1.readLive",
+    "d1.dispatch",
+    "d1.readLive",
+    "d1.canSave",
+    "d1.forceSave",
+    "d1.canSave",
+    "d1.close",
+    "lease#1.release",
+    "gate.enter#2",
+    "createDriver#2(xlsx)",
+    "lease#2.track(d2)",
+    "d2.open",
+    "d2.readLive",
+    "d2.close",
+    "lease#2.release"
+   ],
+   "saves": 1
+  },
+  {
+   "layer": "product",
+   "format": "xlsx",
+   "id": "mismatch",
+   "threw": null,
+   "result": {
+    "ok": false,
+    "stage": "EXECUTED",
+    "tool": "xlsx_execute_task",
+    "fileId": "1303626",
+    "taskId": "t",
+    "outcome": "task-complete",
+    "editOk": true,
+    "documentOutcome": "SUCCESS",
+    "mutationCertainty": "CERTAIN",
+    "authority": "LIVE_VERIFY",
+    "noOp": false,
+    "operations": [
+     {
+      "id": "s",
+      "status": "APPLIED",
+      "verification": "LIVE_VERIFY",
+      "l1": "PASS",
+      "l3": "PASS"
+     }
+    ],
+    "wholeTask": "PASS",
+    "preservation": {
+     "scope": null
+    },
+    "operationAccounting": {
+     "planned": 1,
+     "applied": 1,
+     "satisfied": 0,
+     "failed": 0,
+     "uncertain": 0,
+     "skippedDueToPriorFailure": 0,
+     "taskLevelEntries": 0,
+     "terminalEntries": 1,
+     "duplicateEntries": 0,
+     "balanced": true
+    },
+    "persistence": {
+     "outcome": "SUCCESS",
+     "state": "FORCESAVE_CONFIRMED",
+     "reason": "forcesave-confirmed",
+     "storedContentVerified": false,
+     "editorCleanSource": null,
+     "confirmation": {
+      "state": "confirmed",
+      "reason": "forcesave-confirmed"
+     },
+     "viewModeTimeline": {
+      "atReady": null,
+      "afterDispatch": null,
+      "underBarrierFirstTrueAtMs": null
+     },
+     "error": null,
+     "storedContent": {
+      "status": "MISMATCH",
+      "scope": "requested-post-state",
+      "preservationScope": null,
+      "notProven": [
+       "stored-poststate-mismatch:A1:product:value"
+      ],
+      "overheadMs": "<t>",
+      "failureReason": null
+     }
+    },
+    "cleanupOutcome": "SUCCESS",
+    "code": "STORED_CONTENT_MISMATCH",
+    "reason": "stored content does not hold the requested post-state: stored-poststate-mismatch:A1:product:value"
+   },
+   "events": [
+    "gate.enter#1",
+    "createDriver#1(xlsx)",
+    "lease#1.track(d1)",
+    "d1.open",
+    "d1.readLive",
+    "d1.dispatch",
+    "d1.readLive",
+    "d1.canSave",
+    "d1.forceSave",
+    "d1.canSave",
+    "d1.close",
+    "lease#1.release",
+    "gate.enter#2",
+    "createDriver#2(xlsx)",
+    "lease#2.track(d2)",
+    "d2.open",
+    "d2.readLive",
+    "d2.close",
+    "lease#2.release"
+   ],
+   "saves": 1
+  },
+  {
+   "layer": "product",
+   "format": "xlsx",
+   "id": "not-applicable-retry",
+   "threw": null,
+   "result": {
+    "ok": true,
+    "stage": "EXECUTED",
+    "tool": "xlsx_execute_task",
+    "fileId": "1303626",
+    "taskId": "t",
+    "outcome": "task-complete",
+    "editOk": true,
+    "documentOutcome": "SUCCESS",
+    "mutationCertainty": "CERTAIN",
+    "authority": "LIVE_READ",
+    "noOp": true,
+    "operations": [
+     {
+      "id": "s",
+      "status": "SATISFIED",
+      "verification": "NONE",
+      "l1": null,
+      "l3": null
+     }
+    ],
+    "wholeTask": "PASS",
+    "preservation": {
+     "scope": null
+    },
+    "operationAccounting": {
+     "planned": 1,
+     "applied": 0,
+     "satisfied": 1,
+     "failed": 0,
+     "uncertain": 0,
+     "skippedDueToPriorFailure": 0,
+     "taskLevelEntries": 0,
+     "terminalEntries": 1,
+     "duplicateEntries": 0,
+     "balanced": true
+    },
+    "persistence": {
+     "outcome": "NOT_REQUIRED",
+     "state": "NOT_REQUIRED",
+     "reason": "no-verified-write",
+     "storedContentVerified": false,
+     "editorCleanSource": null,
+     "error": null,
+     "storedContent": {
+      "status": "NOT_APPLICABLE",
+      "scope": "requested-post-state",
+      "preservationScope": null,
+      "notProven": [],
+      "overheadMs": "<t>",
+      "failureReason": "no-confirmed-save:NOT_REQUIRED"
+     }
+    },
+    "cleanupOutcome": "SUCCESS"
+   },
+   "events": [
+    "gate.enter#1",
+    "createDriver#1(xlsx)",
+    "lease#1.track(d1)",
+    "d1.open",
+    "d1.readLive",
+    "d1.dispatch",
+    "d1.readLive",
+    "d1.canSave",
+    "d1.forceSave",
+    "d1.canSave",
+    "d1.close",
+    "lease#1.release",
+    "retry.first.ok=true",
+    "gate.enter#2",
+    "createDriver#2(xlsx)",
+    "lease#2.track(d2)",
+    "d2.open",
+    "d2.readLive",
+    "d2.close",
+    "lease#2.release"
+   ],
+   "saves": 1
+  },
+  {
+   "layer": "product",
+   "format": "xlsx",
+   "id": "not-applicable-save-unconfirmed",
+   "threw": null,
+   "result": {
+    "ok": false,
+    "stage": "EXECUTED",
+    "code": "EXECUTION_FAILED",
+    "reason": "task-save-not-confirmed",
+    "tool": "xlsx_execute_task",
+    "fileId": "1303626",
+    "taskId": "t",
+    "outcome": "task-save-not-confirmed",
+    "editOk": true,
+    "documentOutcome": "SUCCESS",
+    "mutationCertainty": "CERTAIN",
+    "authority": "LIVE_VERIFY",
+    "noOp": false,
+    "operations": [
+     {
+      "id": "s",
+      "status": "APPLIED",
+      "verification": "LIVE_VERIFY",
+      "l1": "PASS",
+      "l3": "PASS"
+     }
+    ],
+    "wholeTask": "PASS",
+    "preservation": {
+     "scope": null
+    },
+    "operationAccounting": {
+     "planned": 1,
+     "applied": 1,
+     "satisfied": 0,
+     "failed": 0,
+     "uncertain": 0,
+     "skippedDueToPriorFailure": 0,
+     "taskLevelEntries": 0,
+     "terminalEntries": 1,
+     "duplicateEntries": 0,
+     "balanced": true
+    },
+    "persistence": {
+     "outcome": "SUCCESS",
+     "state": "EDITOR_CLEAN",
+     "reason": "barrier:fake-unconfirmed",
+     "storedContentVerified": false,
+     "editorCleanSource": "fresh-canSave-poll-after-forceSave",
+     "confirmation": {
+      "state": "unconfirmed",
+      "reason": "fake-unconfirmed"
+     },
+     "viewModeTimeline": {
+      "atReady": null,
+      "afterDispatch": null,
+      "underBarrierFirstTrueAtMs": null
+     },
+     "error": null,
+     "storedContent": {
+      "status": "NOT_APPLICABLE",
+      "scope": "requested-post-state",
+      "preservationScope": null,
+      "notProven": [],
+      "overheadMs": "<t>",
+      "failureReason": "no-confirmed-save:EDITOR_CLEAN"
+     }
+    },
+    "cleanupOutcome": "SUCCESS"
+   },
+   "events": [
+    "gate.enter#1",
+    "createDriver#1(xlsx)",
+    "lease#1.track(d1)",
+    "d1.open",
+    "d1.readLive",
+    "d1.dispatch",
+    "d1.readLive",
+    "d1.canSave",
+    "d1.forceSave",
+    "d1.canSave",
+    "d1.close",
+    "lease#1.release"
+   ],
+   "saves": 1
+  },
+  {
+   "layer": "product",
+   "format": "xlsx",
+   "id": "write-open-failed-with-verify",
+   "threw": null,
+   "result": {
+    "ok": false,
+    "stage": "OPEN",
+    "code": "OPEN_FAILED",
+    "reason": "fake xlsx open refused",
+    "dispatched": false,
+    "diagnostics": null,
+    "tool": "xlsx_execute_task",
+    "fileId": "1303626",
+    "taskId": "t",
+    "persistence": {
+     "storedContent": {
+      "status": "NOT_APPLICABLE",
+      "scope": "requested-post-state",
+      "preservationScope": null,
+      "notProven": [],
+      "overheadMs": "<t>",
+      "failureReason": "no-confirmed-save:none"
+     },
+     "storedContentVerified": false
+    }
+   },
+   "events": [
+    "gate.enter#1",
+    "createDriver#1(xlsx)",
+    "lease#1.track(d1)",
+    "d1.open",
+    "lease#1.release"
+   ],
+   "saves": 0
+  },
+  {
+   "layer": "product",
+   "format": "xlsx",
+   "id": "targets-empty",
+   "threw": null,
+   "result": {
+    "ok": true,
+    "stage": "EXECUTED",
+    "tool": "xlsx_execute_task",
+    "fileId": "1303626",
+    "taskId": "t",
+    "outcome": "task-complete",
+    "editOk": true,
+    "documentOutcome": "SUCCESS",
+    "mutationCertainty": "CERTAIN",
+    "authority": "LIVE_VERIFY",
+    "noOp": false,
+    "operations": [
+     {
+      "id": "f",
+      "status": "APPLIED",
+      "verification": "LIVE_VERIFY",
+      "l1": "PASS",
+      "l3": "PASS",
+      "l3Scope": {
+       "scope": "FULL"
+      }
+     }
+    ],
+    "wholeTask": "PASS",
+    "preservation": {
+     "scope": "FULL"
+    },
+    "operationAccounting": {
+     "planned": 1,
+     "applied": 1,
+     "satisfied": 0,
+     "failed": 0,
+     "uncertain": 0,
+     "skippedDueToPriorFailure": 0,
+     "taskLevelEntries": 0,
+     "terminalEntries": 1,
+     "duplicateEntries": 0,
+     "balanced": true
+    },
+    "persistence": {
+     "outcome": "SUCCESS",
+     "state": "FORCESAVE_CONFIRMED",
+     "reason": "forcesave-confirmed",
+     "storedContentVerified": false,
+     "editorCleanSource": null,
+     "confirmation": {
+      "state": "confirmed",
+      "reason": "forcesave-confirmed"
+     },
+     "viewModeTimeline": {
+      "atReady": null,
+      "afterDispatch": null,
+      "underBarrierFirstTrueAtMs": null
+     },
+     "error": null,
+     "storedContent": {
+      "status": "UNCERTAIN",
+      "scope": "requested-post-state",
+      "preservationScope": "FULL",
+      "notProven": [
+       "format_range-verify-not-implemented"
+      ],
+      "overheadMs": "<t>",
+      "failureReason": "read-incomplete"
+     }
+    },
+    "cleanupOutcome": "SUCCESS"
+   },
+   "events": [
+    "gate.enter#1",
+    "createDriver#1(xlsx)",
+    "lease#1.track(d1)",
+    "d1.open",
+    "d1.readLive",
+    "d1.dispatch",
+    "d1.readLive",
+    "d1.canSave",
+    "d1.forceSave",
+    "d1.canSave",
+    "d1.close",
+    "lease#1.release"
+   ],
+   "saves": 1
+  },
+  {
+   "layer": "product",
+   "format": "xlsx",
+   "id": "key-not-rotated",
+   "threw": null,
+   "result": {
+    "ok": true,
+    "stage": "EXECUTED",
+    "tool": "xlsx_execute_task",
+    "fileId": "1303626",
+    "taskId": "t",
+    "outcome": "task-complete",
+    "editOk": true,
+    "documentOutcome": "SUCCESS",
+    "mutationCertainty": "CERTAIN",
+    "authority": "LIVE_VERIFY",
+    "noOp": false,
+    "operations": [
+     {
+      "id": "s",
+      "status": "APPLIED",
+      "verification": "LIVE_VERIFY",
+      "l1": "PASS",
+      "l3": "PASS"
+     }
+    ],
+    "wholeTask": "PASS",
+    "preservation": {
+     "scope": null
+    },
+    "operationAccounting": {
+     "planned": 1,
+     "applied": 1,
+     "satisfied": 0,
+     "failed": 0,
+     "uncertain": 0,
+     "skippedDueToPriorFailure": 0,
+     "taskLevelEntries": 0,
+     "terminalEntries": 1,
+     "duplicateEntries": 0,
+     "balanced": true
+    },
+    "persistence": {
+     "outcome": "SUCCESS",
+     "state": "FORCESAVE_CONFIRMED",
+     "reason": "forcesave-confirmed",
+     "storedContentVerified": false,
+     "editorCleanSource": null,
+     "confirmation": {
+      "state": "confirmed",
+      "reason": "forcesave-confirmed"
+     },
+     "viewModeTimeline": {
+      "atReady": null,
+      "afterDispatch": null,
+      "underBarrierFirstTrueAtMs": null
+     },
+     "error": null,
+     "storedContent": {
+      "status": "UNCERTAIN",
+      "scope": "requested-post-state",
+      "preservationScope": null,
+      "notProven": [],
+      "overheadMs": "<t>",
+      "failureReason": "key-not-rotated"
+     }
+    },
+    "cleanupOutcome": "SUCCESS"
+   },
+   "events": [
+    "gate.enter#1",
+    "createDriver#1(xlsx)",
+    "lease#1.track(d1)",
+    "d1.open",
+    "d1.readLive",
+    "d1.dispatch",
+    "d1.readLive",
+    "d1.canSave",
+    "d1.forceSave",
+    "d1.canSave",
+    "d1.close",
+    "lease#1.release"
+   ],
+   "saves": 1
+  },
+  {
+   "layer": "product",
+   "format": "xlsx",
+   "id": "key-config-throws",
+   "threw": null,
+   "result": {
+    "ok": true,
+    "stage": "EXECUTED",
+    "tool": "xlsx_execute_task",
+    "fileId": "1303626",
+    "taskId": "t",
+    "outcome": "task-complete",
+    "editOk": true,
+    "documentOutcome": "SUCCESS",
+    "mutationCertainty": "CERTAIN",
+    "authority": "LIVE_VERIFY",
+    "noOp": false,
+    "operations": [
+     {
+      "id": "s",
+      "status": "APPLIED",
+      "verification": "LIVE_VERIFY",
+      "l1": "PASS",
+      "l3": "PASS"
+     }
+    ],
+    "wholeTask": "PASS",
+    "preservation": {
+     "scope": null
+    },
+    "operationAccounting": {
+     "planned": 1,
+     "applied": 1,
+     "satisfied": 0,
+     "failed": 0,
+     "uncertain": 0,
+     "skippedDueToPriorFailure": 0,
+     "taskLevelEntries": 0,
+     "terminalEntries": 1,
+     "duplicateEntries": 0,
+     "balanced": true
+    },
+    "persistence": {
+     "outcome": "SUCCESS",
+     "state": "FORCESAVE_CONFIRMED",
+     "reason": "forcesave-confirmed",
+     "storedContentVerified": false,
+     "editorCleanSource": null,
+     "confirmation": {
+      "state": "confirmed",
+      "reason": "forcesave-confirmed"
+     },
+     "viewModeTimeline": {
+      "atReady": null,
+      "afterDispatch": null,
+      "underBarrierFirstTrueAtMs": null
+     },
+     "error": null,
+     "storedContent": {
+      "status": "UNCERTAIN",
+      "scope": "requested-post-state",
+      "preservationScope": null,
+      "notProven": [],
+      "overheadMs": "<t>",
+      "failureReason": "key-not-rotated"
+     }
+    },
+    "cleanupOutcome": "SUCCESS"
+   },
+   "events": [
+    "gate.enter#1",
+    "createDriver#1(xlsx)",
+    "lease#1.track(d1)",
+    "d1.open",
+    "d1.readLive",
+    "d1.dispatch",
+    "d1.readLive",
+    "d1.canSave",
+    "d1.forceSave",
+    "d1.canSave",
+    "d1.close",
+    "lease#1.release",
+    "cfg.throw",
+    "cfg.throw",
+    "cfg.throw",
+    "cfg.throw",
+    "cfg.throw",
+    "cfg.throw"
+   ],
+   "saves": 1
+  },
+  {
+   "layer": "product",
+   "format": "xlsx",
+   "id": "lease-refused",
+   "threw": null,
+   "result": {
+    "ok": true,
+    "stage": "EXECUTED",
+    "tool": "xlsx_execute_task",
+    "fileId": "1303626",
+    "taskId": "t",
+    "outcome": "task-complete",
+    "editOk": true,
+    "documentOutcome": "SUCCESS",
+    "mutationCertainty": "CERTAIN",
+    "authority": "LIVE_VERIFY",
+    "noOp": false,
+    "operations": [
+     {
+      "id": "s",
+      "status": "APPLIED",
+      "verification": "LIVE_VERIFY",
+      "l1": "PASS",
+      "l3": "PASS"
+     }
+    ],
+    "wholeTask": "PASS",
+    "preservation": {
+     "scope": null
+    },
+    "operationAccounting": {
+     "planned": 1,
+     "applied": 1,
+     "satisfied": 0,
+     "failed": 0,
+     "uncertain": 0,
+     "skippedDueToPriorFailure": 0,
+     "taskLevelEntries": 0,
+     "terminalEntries": 1,
+     "duplicateEntries": 0,
+     "balanced": true
+    },
+    "persistence": {
+     "outcome": "SUCCESS",
+     "state": "FORCESAVE_CONFIRMED",
+     "reason": "forcesave-confirmed",
+     "storedContentVerified": false,
+     "editorCleanSource": null,
+     "confirmation": {
+      "state": "confirmed",
+      "reason": "forcesave-confirmed"
+     },
+     "viewModeTimeline": {
+      "atReady": null,
+      "afterDispatch": null,
+      "underBarrierFirstTrueAtMs": null
+     },
+     "error": null,
+     "storedContent": {
+      "status": "UNCERTAIN",
+      "scope": "requested-post-state",
+      "preservationScope": null,
+      "notProven": [],
+      "overheadMs": "<t>",
+      "failureReason": "open-failed"
+     }
+    },
+    "cleanupOutcome": "SUCCESS"
+   },
+   "events": [
+    "gate.enter#1",
+    "createDriver#1(xlsx)",
+    "lease#1.track(d1)",
+    "d1.open",
+    "d1.readLive",
+    "d1.dispatch",
+    "d1.readLive",
+    "d1.canSave",
+    "d1.forceSave",
+    "d1.canSave",
+    "d1.close",
+    "lease#1.release",
+    "gate.enter#2:refused"
+   ],
+   "saves": 1
+  },
+  {
+   "layer": "product",
+   "format": "xlsx",
+   "id": "track-throws",
+   "threw": "Error: track boom",
+   "result": null,
+   "events": [
+    "gate.enter#1",
+    "createDriver#1(xlsx)",
+    "lease#1.track(d1)",
+    "d1.open",
+    "d1.readLive",
+    "d1.dispatch",
+    "d1.readLive",
+    "d1.canSave",
+    "d1.forceSave",
+    "d1.canSave",
+    "d1.close",
+    "lease#1.release",
+    "gate.enter#2",
+    "createDriver#2(xlsx)",
+    "lease#2.track(d2)",
+    "lease#2.release"
+   ],
+   "saves": 1
+  },
+  {
+   "layer": "product",
+   "format": "xlsx",
+   "id": "release-throws",
+   "threw": "Error: release boom",
+   "result": null,
+   "events": [
+    "gate.enter#1",
+    "createDriver#1(xlsx)",
+    "lease#1.track(d1)",
+    "d1.open",
+    "d1.readLive",
+    "d1.dispatch",
+    "d1.readLive",
+    "d1.canSave",
+    "d1.forceSave",
+    "d1.canSave",
+    "d1.close",
+    "lease#1.release",
+    "gate.enter#2",
+    "createDriver#2(xlsx)",
+    "lease#2.track(d2)",
+    "d2.open",
+    "d2.readLive",
+    "d2.close",
+    "lease#2.release"
+   ],
+   "saves": 1
+  },
+  {
+   "layer": "product",
+   "format": "xlsx",
+   "id": "release-throws-after-open-failed",
+   "threw": "Error: release boom",
+   "result": null,
+   "events": [
+    "gate.enter#1",
+    "createDriver#1(xlsx)",
+    "lease#1.track(d1)",
+    "d1.open",
+    "d1.readLive",
+    "d1.dispatch",
+    "d1.readLive",
+    "d1.canSave",
+    "d1.forceSave",
+    "d1.canSave",
+    "d1.close",
+    "lease#1.release",
+    "gate.enter#2",
+    "createDriver#2(xlsx)",
+    "lease#2.track(d2)",
+    "d2.open",
+    "lease#2.release"
+   ],
+   "saves": 1
+  },
+  {
+   "layer": "product",
+   "format": "xlsx",
+   "id": "create-driver-throws",
+   "threw": "Error: createDriver boom",
+   "result": null,
+   "events": [
+    "gate.enter#1",
+    "createDriver#1(xlsx)",
+    "lease#1.track(d1)",
+    "d1.open",
+    "d1.readLive",
+    "d1.dispatch",
+    "d1.readLive",
+    "d1.canSave",
+    "d1.forceSave",
+    "d1.canSave",
+    "d1.close",
+    "lease#1.release",
+    "gate.enter#2",
+    "createDriver#2(xlsx)",
+    "lease#2.release"
+   ],
+   "saves": 1
+  },
+  {
+   "layer": "product",
+   "format": "xlsx",
+   "id": "open-notok",
+   "threw": null,
+   "result": {
+    "ok": true,
+    "stage": "EXECUTED",
+    "tool": "xlsx_execute_task",
+    "fileId": "1303626",
+    "taskId": "t",
+    "outcome": "task-complete",
+    "editOk": true,
+    "documentOutcome": "SUCCESS",
+    "mutationCertainty": "CERTAIN",
+    "authority": "LIVE_VERIFY",
+    "noOp": false,
+    "operations": [
+     {
+      "id": "s",
+      "status": "APPLIED",
+      "verification": "LIVE_VERIFY",
+      "l1": "PASS",
+      "l3": "PASS"
+     }
+    ],
+    "wholeTask": "PASS",
+    "preservation": {
+     "scope": null
+    },
+    "operationAccounting": {
+     "planned": 1,
+     "applied": 1,
+     "satisfied": 0,
+     "failed": 0,
+     "uncertain": 0,
+     "skippedDueToPriorFailure": 0,
+     "taskLevelEntries": 0,
+     "terminalEntries": 1,
+     "duplicateEntries": 0,
+     "balanced": true
+    },
+    "persistence": {
+     "outcome": "SUCCESS",
+     "state": "FORCESAVE_CONFIRMED",
+     "reason": "forcesave-confirmed",
+     "storedContentVerified": false,
+     "editorCleanSource": null,
+     "confirmation": {
+      "state": "confirmed",
+      "reason": "forcesave-confirmed"
+     },
+     "viewModeTimeline": {
+      "atReady": null,
+      "afterDispatch": null,
+      "underBarrierFirstTrueAtMs": null
+     },
+     "error": null,
+     "storedContent": {
+      "status": "UNCERTAIN",
+      "scope": "requested-post-state",
+      "preservationScope": null,
+      "notProven": [],
+      "overheadMs": "<t>",
+      "failureReason": "open-failed"
+     }
+    },
+    "cleanupOutcome": "SUCCESS"
+   },
+   "events": [
+    "gate.enter#1",
+    "createDriver#1(xlsx)",
+    "lease#1.track(d1)",
+    "d1.open",
+    "d1.readLive",
+    "d1.dispatch",
+    "d1.readLive",
+    "d1.canSave",
+    "d1.forceSave",
+    "d1.canSave",
+    "d1.close",
+    "lease#1.release",
+    "gate.enter#2",
+    "createDriver#2(xlsx)",
+    "lease#2.track(d2)",
+    "d2.open",
+    "lease#2.release"
+   ],
+   "saves": 1
+  },
+  {
+   "layer": "product",
+   "format": "xlsx",
+   "id": "open-null",
+   "threw": null,
+   "result": {
+    "ok": true,
+    "stage": "EXECUTED",
+    "tool": "xlsx_execute_task",
+    "fileId": "1303626",
+    "taskId": "t",
+    "outcome": "task-complete",
+    "editOk": true,
+    "documentOutcome": "SUCCESS",
+    "mutationCertainty": "CERTAIN",
+    "authority": "LIVE_VERIFY",
+    "noOp": false,
+    "operations": [
+     {
+      "id": "s",
+      "status": "APPLIED",
+      "verification": "LIVE_VERIFY",
+      "l1": "PASS",
+      "l3": "PASS"
+     }
+    ],
+    "wholeTask": "PASS",
+    "preservation": {
+     "scope": null
+    },
+    "operationAccounting": {
+     "planned": 1,
+     "applied": 1,
+     "satisfied": 0,
+     "failed": 0,
+     "uncertain": 0,
+     "skippedDueToPriorFailure": 0,
+     "taskLevelEntries": 0,
+     "terminalEntries": 1,
+     "duplicateEntries": 0,
+     "balanced": true
+    },
+    "persistence": {
+     "outcome": "SUCCESS",
+     "state": "FORCESAVE_CONFIRMED",
+     "reason": "forcesave-confirmed",
+     "storedContentVerified": false,
+     "editorCleanSource": null,
+     "confirmation": {
+      "state": "confirmed",
+      "reason": "forcesave-confirmed"
+     },
+     "viewModeTimeline": {
+      "atReady": null,
+      "afterDispatch": null,
+      "underBarrierFirstTrueAtMs": null
+     },
+     "error": null,
+     "storedContent": {
+      "status": "UNCERTAIN",
+      "scope": "requested-post-state",
+      "preservationScope": null,
+      "notProven": [],
+      "overheadMs": "<t>",
+      "failureReason": "open-failed"
+     }
+    },
+    "cleanupOutcome": "SUCCESS"
+   },
+   "events": [
+    "gate.enter#1",
+    "createDriver#1(xlsx)",
+    "lease#1.track(d1)",
+    "d1.open",
+    "d1.readLive",
+    "d1.dispatch",
+    "d1.readLive",
+    "d1.canSave",
+    "d1.forceSave",
+    "d1.canSave",
+    "d1.close",
+    "lease#1.release",
+    "gate.enter#2",
+    "createDriver#2(xlsx)",
+    "lease#2.track(d2)",
+    "d2.open",
+    "lease#2.release"
+   ],
+   "saves": 1
+  },
+  {
+   "layer": "product",
+   "format": "xlsx",
+   "id": "open-throws-sync",
+   "threw": "Error: d2.open sync boom",
+   "result": null,
+   "events": [
+    "gate.enter#1",
+    "createDriver#1(xlsx)",
+    "lease#1.track(d1)",
+    "d1.open",
+    "d1.readLive",
+    "d1.dispatch",
+    "d1.readLive",
+    "d1.canSave",
+    "d1.forceSave",
+    "d1.canSave",
+    "d1.close",
+    "lease#1.release",
+    "gate.enter#2",
+    "createDriver#2(xlsx)",
+    "lease#2.track(d2)",
+    "d2.open",
+    "lease#2.release"
+   ],
+   "saves": 1
+  },
+  {
+   "layer": "product",
+   "format": "xlsx",
+   "id": "open-rejects",
+   "threw": "Error: d2.open async boom",
+   "result": null,
+   "events": [
+    "gate.enter#1",
+    "createDriver#1(xlsx)",
+    "lease#1.track(d1)",
+    "d1.open",
+    "d1.readLive",
+    "d1.dispatch",
+    "d1.readLive",
+    "d1.canSave",
+    "d1.forceSave",
+    "d1.canSave",
+    "d1.close",
+    "lease#1.release",
+    "gate.enter#2",
+    "createDriver#2(xlsx)",
+    "lease#2.track(d2)",
+    "d2.open",
+    "lease#2.release"
+   ],
+   "saves": 1
+  },
+  {
+   "layer": "product",
+   "format": "xlsx",
+   "id": "read-notok",
+   "threw": null,
+   "result": {
+    "ok": true,
+    "stage": "EXECUTED",
+    "tool": "xlsx_execute_task",
+    "fileId": "1303626",
+    "taskId": "t",
+    "outcome": "task-complete",
+    "editOk": true,
+    "documentOutcome": "SUCCESS",
+    "mutationCertainty": "CERTAIN",
+    "authority": "LIVE_VERIFY",
+    "noOp": false,
+    "operations": [
+     {
+      "id": "s",
+      "status": "APPLIED",
+      "verification": "LIVE_VERIFY",
+      "l1": "PASS",
+      "l3": "PASS"
+     }
+    ],
+    "wholeTask": "PASS",
+    "preservation": {
+     "scope": null
+    },
+    "operationAccounting": {
+     "planned": 1,
+     "applied": 1,
+     "satisfied": 0,
+     "failed": 0,
+     "uncertain": 0,
+     "skippedDueToPriorFailure": 0,
+     "taskLevelEntries": 0,
+     "terminalEntries": 1,
+     "duplicateEntries": 0,
+     "balanced": true
+    },
+    "persistence": {
+     "outcome": "SUCCESS",
+     "state": "FORCESAVE_CONFIRMED",
+     "reason": "forcesave-confirmed",
+     "storedContentVerified": false,
+     "editorCleanSource": null,
+     "confirmation": {
+      "state": "confirmed",
+      "reason": "forcesave-confirmed"
+     },
+     "viewModeTimeline": {
+      "atReady": null,
+      "afterDispatch": null,
+      "underBarrierFirstTrueAtMs": null
+     },
+     "error": null,
+     "storedContent": {
+      "status": "UNCERTAIN",
+      "scope": "requested-post-state",
+      "preservationScope": null,
+      "notProven": [],
+      "overheadMs": "<t>",
+      "failureReason": "read-incomplete"
+     }
+    },
+    "cleanupOutcome": "SUCCESS"
+   },
+   "events": [
+    "gate.enter#1",
+    "createDriver#1(xlsx)",
+    "lease#1.track(d1)",
+    "d1.open",
+    "d1.readLive",
+    "d1.dispatch",
+    "d1.readLive",
+    "d1.canSave",
+    "d1.forceSave",
+    "d1.canSave",
+    "d1.close",
+    "lease#1.release",
+    "gate.enter#2",
+    "createDriver#2(xlsx)",
+    "lease#2.track(d2)",
+    "d2.open",
+    "d2.readLive",
+    "d2.close",
+    "lease#2.release"
+   ],
+   "saves": 1
+  },
+  {
+   "layer": "product",
+   "format": "xlsx",
+   "id": "read-null",
+   "threw": null,
+   "result": {
+    "ok": true,
+    "stage": "EXECUTED",
+    "tool": "xlsx_execute_task",
+    "fileId": "1303626",
+    "taskId": "t",
+    "outcome": "task-complete",
+    "editOk": true,
+    "documentOutcome": "SUCCESS",
+    "mutationCertainty": "CERTAIN",
+    "authority": "LIVE_VERIFY",
+    "noOp": false,
+    "operations": [
+     {
+      "id": "s",
+      "status": "APPLIED",
+      "verification": "LIVE_VERIFY",
+      "l1": "PASS",
+      "l3": "PASS"
+     }
+    ],
+    "wholeTask": "PASS",
+    "preservation": {
+     "scope": null
+    },
+    "operationAccounting": {
+     "planned": 1,
+     "applied": 1,
+     "satisfied": 0,
+     "failed": 0,
+     "uncertain": 0,
+     "skippedDueToPriorFailure": 0,
+     "taskLevelEntries": 0,
+     "terminalEntries": 1,
+     "duplicateEntries": 0,
+     "balanced": true
+    },
+    "persistence": {
+     "outcome": "SUCCESS",
+     "state": "FORCESAVE_CONFIRMED",
+     "reason": "forcesave-confirmed",
+     "storedContentVerified": false,
+     "editorCleanSource": null,
+     "confirmation": {
+      "state": "confirmed",
+      "reason": "forcesave-confirmed"
+     },
+     "viewModeTimeline": {
+      "atReady": null,
+      "afterDispatch": null,
+      "underBarrierFirstTrueAtMs": null
+     },
+     "error": null,
+     "storedContent": {
+      "status": "UNCERTAIN",
+      "scope": "requested-post-state",
+      "preservationScope": null,
+      "notProven": [],
+      "overheadMs": "<t>",
+      "failureReason": "read-incomplete"
+     }
+    },
+    "cleanupOutcome": "SUCCESS"
+   },
+   "events": [
+    "gate.enter#1",
+    "createDriver#1(xlsx)",
+    "lease#1.track(d1)",
+    "d1.open",
+    "d1.readLive",
+    "d1.dispatch",
+    "d1.readLive",
+    "d1.canSave",
+    "d1.forceSave",
+    "d1.canSave",
+    "d1.close",
+    "lease#1.release",
+    "gate.enter#2",
+    "createDriver#2(xlsx)",
+    "lease#2.track(d2)",
+    "d2.open",
+    "d2.readLive",
+    "d2.close",
+    "lease#2.release"
+   ],
+   "saves": 1
+  },
+  {
+   "layer": "product",
+   "format": "xlsx",
+   "id": "read-rejects",
+   "threw": null,
+   "result": {
+    "ok": true,
+    "stage": "EXECUTED",
+    "tool": "xlsx_execute_task",
+    "fileId": "1303626",
+    "taskId": "t",
+    "outcome": "task-complete",
+    "editOk": true,
+    "documentOutcome": "SUCCESS",
+    "mutationCertainty": "CERTAIN",
+    "authority": "LIVE_VERIFY",
+    "noOp": false,
+    "operations": [
+     {
+      "id": "s",
+      "status": "APPLIED",
+      "verification": "LIVE_VERIFY",
+      "l1": "PASS",
+      "l3": "PASS"
+     }
+    ],
+    "wholeTask": "PASS",
+    "preservation": {
+     "scope": null
+    },
+    "operationAccounting": {
+     "planned": 1,
+     "applied": 1,
+     "satisfied": 0,
+     "failed": 0,
+     "uncertain": 0,
+     "skippedDueToPriorFailure": 0,
+     "taskLevelEntries": 0,
+     "terminalEntries": 1,
+     "duplicateEntries": 0,
+     "balanced": true
+    },
+    "persistence": {
+     "outcome": "SUCCESS",
+     "state": "FORCESAVE_CONFIRMED",
+     "reason": "forcesave-confirmed",
+     "storedContentVerified": false,
+     "editorCleanSource": null,
+     "confirmation": {
+      "state": "confirmed",
+      "reason": "forcesave-confirmed"
+     },
+     "viewModeTimeline": {
+      "atReady": null,
+      "afterDispatch": null,
+      "underBarrierFirstTrueAtMs": null
+     },
+     "error": null,
+     "storedContent": {
+      "status": "UNCERTAIN",
+      "scope": "requested-post-state",
+      "preservationScope": null,
+      "notProven": [],
+      "overheadMs": "<t>",
+      "failureReason": "read-incomplete"
+     }
+    },
+    "cleanupOutcome": "SUCCESS"
+   },
+   "events": [
+    "gate.enter#1",
+    "createDriver#1(xlsx)",
+    "lease#1.track(d1)",
+    "d1.open",
+    "d1.readLive",
+    "d1.dispatch",
+    "d1.readLive",
+    "d1.canSave",
+    "d1.forceSave",
+    "d1.canSave",
+    "d1.close",
+    "lease#1.release",
+    "gate.enter#2",
+    "createDriver#2(xlsx)",
+    "lease#2.track(d2)",
+    "d2.open",
+    "d2.readLive",
+    "d2.close",
+    "lease#2.release"
+   ],
+   "saves": 1
+  },
+  {
+   "layer": "product",
+   "format": "xlsx",
+   "id": "read-throws-sync",
+   "threw": null,
+   "result": {
+    "ok": true,
+    "stage": "EXECUTED",
+    "tool": "xlsx_execute_task",
+    "fileId": "1303626",
+    "taskId": "t",
+    "outcome": "task-complete",
+    "editOk": true,
+    "documentOutcome": "SUCCESS",
+    "mutationCertainty": "CERTAIN",
+    "authority": "LIVE_VERIFY",
+    "noOp": false,
+    "operations": [
+     {
+      "id": "s",
+      "status": "APPLIED",
+      "verification": "LIVE_VERIFY",
+      "l1": "PASS",
+      "l3": "PASS"
+     }
+    ],
+    "wholeTask": "PASS",
+    "preservation": {
+     "scope": null
+    },
+    "operationAccounting": {
+     "planned": 1,
+     "applied": 1,
+     "satisfied": 0,
+     "failed": 0,
+     "uncertain": 0,
+     "skippedDueToPriorFailure": 0,
+     "taskLevelEntries": 0,
+     "terminalEntries": 1,
+     "duplicateEntries": 0,
+     "balanced": true
+    },
+    "persistence": {
+     "outcome": "SUCCESS",
+     "state": "FORCESAVE_CONFIRMED",
+     "reason": "forcesave-confirmed",
+     "storedContentVerified": false,
+     "editorCleanSource": null,
+     "confirmation": {
+      "state": "confirmed",
+      "reason": "forcesave-confirmed"
+     },
+     "viewModeTimeline": {
+      "atReady": null,
+      "afterDispatch": null,
+      "underBarrierFirstTrueAtMs": null
+     },
+     "error": null,
+     "storedContent": {
+      "status": "UNCERTAIN",
+      "scope": "requested-post-state",
+      "preservationScope": null,
+      "notProven": [],
+      "overheadMs": "<t>",
+      "failureReason": "read-incomplete"
+     }
+    },
+    "cleanupOutcome": "SUCCESS"
+   },
+   "events": [
+    "gate.enter#1",
+    "createDriver#1(xlsx)",
+    "lease#1.track(d1)",
+    "d1.open",
+    "d1.readLive",
+    "d1.dispatch",
+    "d1.readLive",
+    "d1.canSave",
+    "d1.forceSave",
+    "d1.canSave",
+    "d1.close",
+    "lease#1.release",
+    "gate.enter#2",
+    "createDriver#2(xlsx)",
+    "lease#2.track(d2)",
+    "d2.open",
+    "d2.readLive",
+    "d2.close",
+    "lease#2.release"
+   ],
+   "saves": 1
+  },
+  {
+   "layer": "product",
+   "format": "xlsx",
+   "id": "read-partial-second-notok",
+   "threw": null,
+   "result": {
+    "ok": true,
+    "stage": "EXECUTED",
+    "tool": "xlsx_execute_task",
+    "fileId": "1303626",
+    "taskId": "t",
+    "outcome": "task-complete",
+    "editOk": true,
+    "documentOutcome": "SUCCESS",
+    "mutationCertainty": "CERTAIN",
+    "authority": "LIVE_VERIFY",
+    "noOp": false,
+    "operations": [
+     {
+      "id": "s",
+      "status": "APPLIED",
+      "verification": "LIVE_VERIFY",
+      "l1": "PASS",
+      "l3": "PASS"
+     },
+     {
+      "id": "s2",
+      "status": "APPLIED",
+      "verification": "LIVE_VERIFY",
+      "l1": "PASS",
+      "l3": "PASS"
+     }
+    ],
+    "wholeTask": "PASS",
+    "preservation": {
+     "scope": null
+    },
+    "operationAccounting": {
+     "planned": 2,
+     "applied": 2,
+     "satisfied": 0,
+     "failed": 0,
+     "uncertain": 0,
+     "skippedDueToPriorFailure": 0,
+     "taskLevelEntries": 0,
+     "terminalEntries": 2,
+     "duplicateEntries": 0,
+     "balanced": true
+    },
+    "persistence": {
+     "outcome": "SUCCESS",
+     "state": "FORCESAVE_CONFIRMED",
+     "reason": "forcesave-confirmed",
+     "storedContentVerified": false,
+     "editorCleanSource": null,
+     "confirmation": {
+      "state": "confirmed",
+      "reason": "forcesave-confirmed"
+     },
+     "viewModeTimeline": {
+      "atReady": null,
+      "afterDispatch": null,
+      "underBarrierFirstTrueAtMs": null
+     },
+     "error": null,
+     "storedContent": {
+      "status": "UNCERTAIN",
+      "scope": "requested-post-state",
+      "preservationScope": null,
+      "notProven": [],
+      "overheadMs": "<t>",
+      "failureReason": "read-incomplete"
+     }
+    },
+    "cleanupOutcome": "SUCCESS"
+   },
+   "events": [
+    "gate.enter#1",
+    "createDriver#1(xlsx)",
+    "lease#1.track(d1)",
+    "d1.open",
+    "d1.readLive",
+    "d1.dispatch",
+    "d1.dispatch",
+    "d1.readLive",
+    "d1.canSave",
+    "d1.forceSave",
+    "d1.canSave",
+    "d1.close",
+    "lease#1.release",
+    "gate.enter#2",
+    "createDriver#2(xlsx)",
+    "lease#2.track(d2)",
+    "d2.open",
+    "d2.readLive",
+    "d2.readLive",
+    "d2.close",
+    "lease#2.release"
+   ],
+   "saves": 1
+  },
+  {
+   "layer": "product",
+   "format": "xlsx",
+   "id": "close-rejects",
+   "threw": null,
+   "result": {
+    "ok": true,
+    "stage": "EXECUTED",
+    "tool": "xlsx_execute_task",
+    "fileId": "1303626",
+    "taskId": "t",
+    "outcome": "task-complete",
+    "editOk": true,
+    "documentOutcome": "SUCCESS",
+    "mutationCertainty": "CERTAIN",
+    "authority": "LIVE_VERIFY",
+    "noOp": false,
+    "operations": [
+     {
+      "id": "s",
+      "status": "APPLIED",
+      "verification": "LIVE_VERIFY",
+      "l1": "PASS",
+      "l3": "PASS"
+     }
+    ],
+    "wholeTask": "PASS",
+    "preservation": {
+     "scope": null
+    },
+    "operationAccounting": {
+     "planned": 1,
+     "applied": 1,
+     "satisfied": 0,
+     "failed": 0,
+     "uncertain": 0,
+     "skippedDueToPriorFailure": 0,
+     "taskLevelEntries": 0,
+     "terminalEntries": 1,
+     "duplicateEntries": 0,
+     "balanced": true
+    },
+    "persistence": {
+     "outcome": "SUCCESS",
+     "state": "FORCESAVE_CONFIRMED",
+     "reason": "forcesave-confirmed",
+     "storedContentVerified": true,
+     "editorCleanSource": null,
+     "confirmation": {
+      "state": "confirmed",
+      "reason": "forcesave-confirmed"
+     },
+     "viewModeTimeline": {
+      "atReady": null,
+      "afterDispatch": null,
+      "underBarrierFirstTrueAtMs": null
+     },
+     "error": null,
+     "storedContent": {
+      "status": "VERIFIED",
+      "scope": "requested-post-state",
+      "preservationScope": null,
+      "notProven": [],
+      "overheadMs": "<t>",
+      "failureReason": null
+     }
+    },
+    "cleanupOutcome": "SUCCESS"
+   },
+   "events": [
+    "gate.enter#1",
+    "createDriver#1(xlsx)",
+    "lease#1.track(d1)",
+    "d1.open",
+    "d1.readLive",
+    "d1.dispatch",
+    "d1.readLive",
+    "d1.canSave",
+    "d1.forceSave",
+    "d1.canSave",
+    "d1.close",
+    "lease#1.release",
+    "gate.enter#2",
+    "createDriver#2(xlsx)",
+    "lease#2.track(d2)",
+    "d2.open",
+    "d2.readLive",
+    "d2.close",
+    "lease#2.release"
+   ],
+   "saves": 1
+  },
+  {
+   "layer": "product",
+   "format": "xlsx",
+   "id": "close-throws-sync",
+   "threw": "Error: d2.close sync boom",
+   "result": null,
+   "events": [
+    "gate.enter#1",
+    "createDriver#1(xlsx)",
+    "lease#1.track(d1)",
+    "d1.open",
+    "d1.readLive",
+    "d1.dispatch",
+    "d1.readLive",
+    "d1.canSave",
+    "d1.forceSave",
+    "d1.canSave",
+    "d1.close",
+    "lease#1.release",
+    "gate.enter#2",
+    "createDriver#2(xlsx)",
+    "lease#2.track(d2)",
+    "d2.open",
+    "d2.readLive",
+    "d2.close",
+    "lease#2.release"
+   ],
+   "saves": 1
+  },
+  {
+   "layer": "product",
+   "format": "xlsx",
+   "id": "close-notok",
+   "threw": null,
+   "result": {
+    "ok": true,
+    "stage": "EXECUTED",
+    "tool": "xlsx_execute_task",
+    "fileId": "1303626",
+    "taskId": "t",
+    "outcome": "task-complete",
+    "editOk": true,
+    "documentOutcome": "SUCCESS",
+    "mutationCertainty": "CERTAIN",
+    "authority": "LIVE_VERIFY",
+    "noOp": false,
+    "operations": [
+     {
+      "id": "s",
+      "status": "APPLIED",
+      "verification": "LIVE_VERIFY",
+      "l1": "PASS",
+      "l3": "PASS"
+     }
+    ],
+    "wholeTask": "PASS",
+    "preservation": {
+     "scope": null
+    },
+    "operationAccounting": {
+     "planned": 1,
+     "applied": 1,
+     "satisfied": 0,
+     "failed": 0,
+     "uncertain": 0,
+     "skippedDueToPriorFailure": 0,
+     "taskLevelEntries": 0,
+     "terminalEntries": 1,
+     "duplicateEntries": 0,
+     "balanced": true
+    },
+    "persistence": {
+     "outcome": "SUCCESS",
+     "state": "FORCESAVE_CONFIRMED",
+     "reason": "forcesave-confirmed",
+     "storedContentVerified": true,
+     "editorCleanSource": null,
+     "confirmation": {
+      "state": "confirmed",
+      "reason": "forcesave-confirmed"
+     },
+     "viewModeTimeline": {
+      "atReady": null,
+      "afterDispatch": null,
+      "underBarrierFirstTrueAtMs": null
+     },
+     "error": null,
+     "storedContent": {
+      "status": "VERIFIED",
+      "scope": "requested-post-state",
+      "preservationScope": null,
+      "notProven": [],
+      "overheadMs": "<t>",
+      "failureReason": null
+     }
+    },
+    "cleanupOutcome": "SUCCESS"
+   },
+   "events": [
+    "gate.enter#1",
+    "createDriver#1(xlsx)",
+    "lease#1.track(d1)",
+    "d1.open",
+    "d1.readLive",
+    "d1.dispatch",
+    "d1.readLive",
+    "d1.canSave",
+    "d1.forceSave",
+    "d1.canSave",
+    "d1.close",
+    "lease#1.release",
+    "gate.enter#2",
+    "createDriver#2(xlsx)",
+    "lease#2.track(d2)",
+    "d2.open",
+    "d2.readLive",
+    "d2.close",
+    "lease#2.release"
+   ],
+   "saves": 1
+  },
+  {
+   "layer": "product",
+   "format": "xlsx",
+   "id": "read-rejects-and-close-rejects",
+   "threw": null,
+   "result": {
+    "ok": true,
+    "stage": "EXECUTED",
+    "tool": "xlsx_execute_task",
+    "fileId": "1303626",
+    "taskId": "t",
+    "outcome": "task-complete",
+    "editOk": true,
+    "documentOutcome": "SUCCESS",
+    "mutationCertainty": "CERTAIN",
+    "authority": "LIVE_VERIFY",
+    "noOp": false,
+    "operations": [
+     {
+      "id": "s",
+      "status": "APPLIED",
+      "verification": "LIVE_VERIFY",
+      "l1": "PASS",
+      "l3": "PASS"
+     }
+    ],
+    "wholeTask": "PASS",
+    "preservation": {
+     "scope": null
+    },
+    "operationAccounting": {
+     "planned": 1,
+     "applied": 1,
+     "satisfied": 0,
+     "failed": 0,
+     "uncertain": 0,
+     "skippedDueToPriorFailure": 0,
+     "taskLevelEntries": 0,
+     "terminalEntries": 1,
+     "duplicateEntries": 0,
+     "balanced": true
+    },
+    "persistence": {
+     "outcome": "SUCCESS",
+     "state": "FORCESAVE_CONFIRMED",
+     "reason": "forcesave-confirmed",
+     "storedContentVerified": false,
+     "editorCleanSource": null,
+     "confirmation": {
+      "state": "confirmed",
+      "reason": "forcesave-confirmed"
+     },
+     "viewModeTimeline": {
+      "atReady": null,
+      "afterDispatch": null,
+      "underBarrierFirstTrueAtMs": null
+     },
+     "error": null,
+     "storedContent": {
+      "status": "UNCERTAIN",
+      "scope": "requested-post-state",
+      "preservationScope": null,
+      "notProven": [],
+      "overheadMs": "<t>",
+      "failureReason": "read-incomplete"
+     }
+    },
+    "cleanupOutcome": "SUCCESS"
+   },
+   "events": [
+    "gate.enter#1",
+    "createDriver#1(xlsx)",
+    "lease#1.track(d1)",
+    "d1.open",
+    "d1.readLive",
+    "d1.dispatch",
+    "d1.readLive",
+    "d1.canSave",
+    "d1.forceSave",
+    "d1.canSave",
+    "d1.close",
+    "lease#1.release",
+    "gate.enter#2",
+    "createDriver#2(xlsx)",
+    "lease#2.track(d2)",
+    "d2.open",
+    "d2.readLive",
+    "d2.close",
+    "lease#2.release"
+   ],
+   "saves": 1
+  },
+  {
+   "layer": "product",
+   "format": "xlsx",
+   "id": "shutdown-during-verify-open",
+   "threw": null,
+   "result": {
+    "ok": true,
+    "stage": "EXECUTED",
+    "tool": "xlsx_execute_task",
+    "fileId": "1303626",
+    "taskId": "t",
+    "outcome": "task-complete",
+    "editOk": true,
+    "documentOutcome": "SUCCESS",
+    "mutationCertainty": "CERTAIN",
+    "authority": "LIVE_VERIFY",
+    "noOp": false,
+    "operations": [
+     {
+      "id": "s",
+      "status": "APPLIED",
+      "verification": "LIVE_VERIFY",
+      "l1": "PASS",
+      "l3": "PASS"
+     }
+    ],
+    "wholeTask": "PASS",
+    "preservation": {
+     "scope": null
+    },
+    "operationAccounting": {
+     "planned": 1,
+     "applied": 1,
+     "satisfied": 0,
+     "failed": 0,
+     "uncertain": 0,
+     "skippedDueToPriorFailure": 0,
+     "taskLevelEntries": 0,
+     "terminalEntries": 1,
+     "duplicateEntries": 0,
+     "balanced": true
+    },
+    "persistence": {
+     "outcome": "SUCCESS",
+     "state": "FORCESAVE_CONFIRMED",
+     "reason": "forcesave-confirmed",
+     "storedContentVerified": true,
+     "editorCleanSource": null,
+     "confirmation": {
+      "state": "confirmed",
+      "reason": "forcesave-confirmed"
+     },
+     "viewModeTimeline": {
+      "atReady": null,
+      "afterDispatch": null,
+      "underBarrierFirstTrueAtMs": null
+     },
+     "error": null,
+     "storedContent": {
+      "status": "VERIFIED",
+      "scope": "requested-post-state",
+      "preservationScope": null,
+      "notProven": [],
+      "overheadMs": "<t>",
+      "failureReason": null
+     }
+    },
+    "cleanupOutcome": "SUCCESS"
+   },
+   "events": [
+    "gate.enter#1",
+    "createDriver#1(xlsx)",
+    "lease#1.track(d1)",
+    "d1.open",
+    "d1.readLive",
+    "d1.dispatch",
+    "d1.readLive",
+    "d1.canSave",
+    "d1.forceSave",
+    "d1.canSave",
+    "d1.close",
+    "lease#1.release",
+    "gate.enter#2",
+    "createDriver#2(xlsx)",
+    "lease#2.track(d2)",
+    "d2.open",
+    "gate.shutdown",
+    "d2.close",
+    "d2.readLive",
+    "d2.close",
+    "shutdown.done:1:CLOSED",
+    "lease#2.release"
+   ],
+   "saves": 1
+  },
+  {
+   "layer": "product",
+   "format": "docx",
+   "id": "opt-out-absent",
+   "threw": null,
+   "result": {
+    "ok": true,
+    "stage": "EXECUTED",
+    "tool": "docx_execute_task",
+    "fileId": "1303626",
+    "taskId": "t",
+    "outcome": "task-complete",
+    "editOk": true,
+    "documentOutcome": "SUCCESS",
+    "mutationCertainty": "CERTAIN",
+    "authority": "LIVE_VERIFY",
+    "noOp": false,
+    "operations": [
+     {
+      "id": "s0",
+      "status": "APPLIED",
+      "verification": "LIVE_VERIFY",
+      "l1": "PASS",
+      "l3": "PASS",
+      "readback": null,
+      "readbackSource": "none",
+      "readbackReason": "no-readback-extractor:rewrite_paragraph"
+     }
+    ],
+    "wholeTask": "PASS",
+    "preservation": {
+     "scope": null,
+     "engineSaveLosses": [
+      {
+       "kind": "connector-bindings-unknown",
+       "reason": "before-package-unreadable",
+       "observed": null
+      }
+     ]
+    },
+    "operationAccounting": {
+     "planned": 1,
+     "applied": 1,
+     "satisfied": 0,
+     "failed": 0,
+     "uncertain": 0,
+     "skippedDueToPriorFailure": 0,
+     "taskLevelEntries": 0,
+     "terminalEntries": 1,
+     "duplicateEntries": 0,
+     "balanced": true
+    },
+    "persistence": {
+     "outcome": "SUCCESS",
+     "state": "FORCESAVE_CONFIRMED",
+     "reason": "forcesave-confirmed",
+     "storedContentVerified": false,
+     "editorCleanSource": null,
+     "confirmation": {
+      "state": "confirmed",
+      "reason": "forcesave-confirmed"
+     },
+     "viewModeTimeline": {
+      "atReady": null,
+      "afterDispatch": null,
+      "underBarrierFirstTrueAtMs": null
+     },
+     "error": null
+    },
+    "cleanupOutcome": "SUCCESS"
+   },
+   "events": [
+    "gate.enter#1",
+    "createDriver#1(docx)",
+    "lease#1.track(d1)",
+    "d1.open",
+    "d1.readLive",
+    "d1.dispatch",
+    "d1.readLive",
+    "d1.canSave",
+    "d1.forceSave",
+    "d1.canSave",
+    "d1.close",
+    "lease#1.release"
+   ],
+   "saves": 1
+  },
+  {
+   "layer": "product",
+   "format": "docx",
+   "id": "opt-out-false",
+   "threw": null,
+   "result": {
+    "ok": true,
+    "stage": "EXECUTED",
+    "tool": "docx_execute_task",
+    "fileId": "1303626",
+    "taskId": "t",
+    "outcome": "task-complete",
+    "editOk": true,
+    "documentOutcome": "SUCCESS",
+    "mutationCertainty": "CERTAIN",
+    "authority": "LIVE_VERIFY",
+    "noOp": false,
+    "operations": [
+     {
+      "id": "s0",
+      "status": "APPLIED",
+      "verification": "LIVE_VERIFY",
+      "l1": "PASS",
+      "l3": "PASS",
+      "readback": null,
+      "readbackSource": "none",
+      "readbackReason": "no-readback-extractor:rewrite_paragraph"
+     }
+    ],
+    "wholeTask": "PASS",
+    "preservation": {
+     "scope": null,
+     "engineSaveLosses": [
+      {
+       "kind": "connector-bindings-unknown",
+       "reason": "before-package-unreadable",
+       "observed": null
+      }
+     ]
+    },
+    "operationAccounting": {
+     "planned": 1,
+     "applied": 1,
+     "satisfied": 0,
+     "failed": 0,
+     "uncertain": 0,
+     "skippedDueToPriorFailure": 0,
+     "taskLevelEntries": 0,
+     "terminalEntries": 1,
+     "duplicateEntries": 0,
+     "balanced": true
+    },
+    "persistence": {
+     "outcome": "SUCCESS",
+     "state": "FORCESAVE_CONFIRMED",
+     "reason": "forcesave-confirmed",
+     "storedContentVerified": false,
+     "editorCleanSource": null,
+     "confirmation": {
+      "state": "confirmed",
+      "reason": "forcesave-confirmed"
+     },
+     "viewModeTimeline": {
+      "atReady": null,
+      "afterDispatch": null,
+      "underBarrierFirstTrueAtMs": null
+     },
+     "error": null
+    },
+    "cleanupOutcome": "SUCCESS"
+   },
+   "events": [
+    "gate.enter#1",
+    "createDriver#1(docx)",
+    "lease#1.track(d1)",
+    "d1.open",
+    "d1.readLive",
+    "d1.dispatch",
+    "d1.readLive",
+    "d1.canSave",
+    "d1.forceSave",
+    "d1.canSave",
+    "d1.close",
+    "lease#1.release"
+   ],
+   "saves": 1
+  },
+  {
+   "layer": "product",
+   "format": "docx",
+   "id": "verified",
+   "threw": null,
+   "result": {
+    "ok": true,
+    "stage": "EXECUTED",
+    "tool": "docx_execute_task",
+    "fileId": "1303626",
+    "taskId": "t",
+    "outcome": "task-complete",
+    "editOk": true,
+    "documentOutcome": "SUCCESS",
+    "mutationCertainty": "CERTAIN",
+    "authority": "LIVE_VERIFY",
+    "noOp": false,
+    "operations": [
+     {
+      "id": "s0",
+      "status": "APPLIED",
+      "verification": "LIVE_VERIFY",
+      "l1": "PASS",
+      "l3": "PASS",
+      "readback": null,
+      "readbackSource": "none",
+      "readbackReason": "no-readback-extractor:rewrite_paragraph"
+     }
+    ],
+    "wholeTask": "PASS",
+    "preservation": {
+     "scope": null,
+     "engineSaveLosses": [
+      {
+       "kind": "connector-bindings-unknown",
+       "reason": "before-package-unreadable",
+       "observed": null
+      }
+     ]
+    },
+    "operationAccounting": {
+     "planned": 1,
+     "applied": 1,
+     "satisfied": 0,
+     "failed": 0,
+     "uncertain": 0,
+     "skippedDueToPriorFailure": 0,
+     "taskLevelEntries": 0,
+     "terminalEntries": 1,
+     "duplicateEntries": 0,
+     "balanced": true
+    },
+    "persistence": {
+     "outcome": "SUCCESS",
+     "state": "FORCESAVE_CONFIRMED",
+     "reason": "forcesave-confirmed",
+     "storedContentVerified": true,
+     "editorCleanSource": null,
+     "confirmation": {
+      "state": "confirmed",
+      "reason": "forcesave-confirmed"
+     },
+     "viewModeTimeline": {
+      "atReady": null,
+      "afterDispatch": null,
+      "underBarrierFirstTrueAtMs": null
+     },
+     "error": null,
+     "storedContent": {
+      "status": "VERIFIED",
+      "scope": "requested-post-state",
+      "preservationScope": null,
+      "notProven": [],
+      "overheadMs": "<t>",
+      "failureReason": null
+     }
+    },
+    "cleanupOutcome": "SUCCESS"
+   },
+   "events": [
+    "gate.enter#1",
+    "createDriver#1(docx)",
+    "lease#1.track(d1)",
+    "d1.open",
+    "d1.readLive",
+    "d1.dispatch",
+    "d1.readLive",
+    "d1.canSave",
+    "d1.forceSave",
+    "d1.canSave",
+    "d1.close",
+    "lease#1.release",
+    "gate.enter#2",
+    "createDriver#2(docx)",
+    "lease#2.track(d2)",
+    "d2.open",
+    "d2.readLive",
+    "d2.close",
+    "lease#2.release"
+   ],
+   "saves": 1
+  },
+  {
+   "layer": "product",
+   "format": "docx",
+   "id": "verified-bold-preservation",
+   "threw": null,
+   "result": {
+    "ok": true,
+    "stage": "EXECUTED",
+    "tool": "docx_execute_task",
+    "fileId": "1303626",
+    "taskId": "t",
+    "outcome": "task-complete",
+    "editOk": true,
+    "documentOutcome": "SUCCESS",
+    "mutationCertainty": "CERTAIN",
+    "authority": "LIVE_VERIFY",
+    "noOp": false,
+    "operations": [
+     {
+      "id": "s0",
+      "status": "APPLIED",
+      "verification": "LIVE_VERIFY",
+      "l1": "PASS",
+      "l3": "PASS",
+      "readback": null,
+      "readbackSource": "none",
+      "readbackReason": "no-readback-extractor:rewrite_paragraph"
+     }
+    ],
+    "wholeTask": "PASS",
+    "preservation": {
+     "scope": null,
+     "engineSaveLosses": [
+      {
+       "kind": "connector-bindings-unknown",
+       "reason": "before-package-unreadable",
+       "observed": null
+      }
+     ]
+    },
+    "operationAccounting": {
+     "planned": 1,
+     "applied": 1,
+     "satisfied": 0,
+     "failed": 0,
+     "uncertain": 0,
+     "skippedDueToPriorFailure": 0,
+     "taskLevelEntries": 0,
+     "terminalEntries": 1,
+     "duplicateEntries": 0,
+     "balanced": true
+    },
+    "persistence": {
+     "outcome": "SUCCESS",
+     "state": "FORCESAVE_CONFIRMED",
+     "reason": "forcesave-confirmed",
+     "storedContentVerified": true,
+     "editorCleanSource": null,
+     "confirmation": {
+      "state": "confirmed",
+      "reason": "forcesave-confirmed"
+     },
+     "viewModeTimeline": {
+      "atReady": null,
+      "afterDispatch": null,
+      "underBarrierFirstTrueAtMs": null
+     },
+     "error": null,
+     "storedContent": {
+      "status": "VERIFIED",
+      "scope": "requested-post-state",
+      "preservationScope": null,
+      "notProven": [],
+      "overheadMs": "<t>",
+      "failureReason": null
+     }
+    },
+    "cleanupOutcome": "SUCCESS"
+   },
+   "events": [
+    "gate.enter#1",
+    "createDriver#1(docx)",
+    "lease#1.track(d1)",
+    "d1.open",
+    "d1.readLive",
+    "d1.dispatch",
+    "d1.readLive",
+    "d1.canSave",
+    "d1.forceSave",
+    "d1.canSave",
+    "d1.close",
+    "lease#1.release",
+    "gate.enter#2",
+    "createDriver#2(docx)",
+    "lease#2.track(d2)",
+    "d2.open",
+    "d2.readLive",
+    "d2.close",
+    "lease#2.release"
+   ],
+   "saves": 1
+  },
+  {
+   "layer": "product",
+   "format": "docx",
+   "id": "mismatch",
+   "threw": null,
+   "result": {
+    "ok": false,
+    "stage": "EXECUTED",
+    "tool": "docx_execute_task",
+    "fileId": "1303626",
+    "taskId": "t",
+    "outcome": "task-complete",
+    "editOk": true,
+    "documentOutcome": "SUCCESS",
+    "mutationCertainty": "CERTAIN",
+    "authority": "LIVE_VERIFY",
+    "noOp": false,
+    "operations": [
+     {
+      "id": "s0",
+      "status": "APPLIED",
+      "verification": "LIVE_VERIFY",
+      "l1": "PASS",
+      "l3": "PASS",
+      "readback": null,
+      "readbackSource": "none",
+      "readbackReason": "no-readback-extractor:rewrite_paragraph"
+     }
+    ],
+    "wholeTask": "PASS",
+    "preservation": {
+     "scope": null,
+     "engineSaveLosses": [
+      {
+       "kind": "connector-bindings-unknown",
+       "reason": "before-package-unreadable",
+       "observed": null
+      }
+     ]
+    },
+    "operationAccounting": {
+     "planned": 1,
+     "applied": 1,
+     "satisfied": 0,
+     "failed": 0,
+     "uncertain": 0,
+     "skippedDueToPriorFailure": 0,
+     "taskLevelEntries": 0,
+     "terminalEntries": 1,
+     "duplicateEntries": 0,
+     "balanced": true
+    },
+    "persistence": {
+     "outcome": "SUCCESS",
+     "state": "FORCESAVE_CONFIRMED",
+     "reason": "forcesave-confirmed",
+     "storedContentVerified": false,
+     "editorCleanSource": null,
+     "confirmation": {
+      "state": "confirmed",
+      "reason": "forcesave-confirmed"
+     },
+     "viewModeTimeline": {
+      "atReady": null,
+      "afterDispatch": null,
+      "underBarrierFirstTrueAtMs": null
+     },
+     "error": null,
+     "storedContent": {
+      "status": "MISMATCH",
+      "scope": "requested-post-state",
+      "preservationScope": null,
+      "notProven": [
+       "stored-poststate-mismatch:GH76 NEW paragraph.:product:missing"
+      ],
+      "overheadMs": "<t>",
+      "failureReason": null
+     }
+    },
+    "cleanupOutcome": "SUCCESS",
+    "code": "STORED_CONTENT_MISMATCH",
+    "reason": "stored content does not hold the requested post-state: stored-poststate-mismatch:GH76 NEW paragraph.:product:missing"
+   },
+   "events": [
+    "gate.enter#1",
+    "createDriver#1(docx)",
+    "lease#1.track(d1)",
+    "d1.open",
+    "d1.readLive",
+    "d1.dispatch",
+    "d1.readLive",
+    "d1.canSave",
+    "d1.forceSave",
+    "d1.canSave",
+    "d1.close",
+    "lease#1.release",
+    "gate.enter#2",
+    "createDriver#2(docx)",
+    "lease#2.track(d2)",
+    "d2.open",
+    "d2.readLive",
+    "d2.close",
+    "lease#2.release"
+   ],
+   "saves": 1
+  },
+  {
+   "layer": "product",
+   "format": "docx",
+   "id": "not-applicable-retry",
+   "threw": null,
+   "result": {
+    "ok": true,
+    "stage": "EXECUTED",
+    "tool": "docx_execute_task",
+    "fileId": "1303626",
+    "taskId": "t",
+    "outcome": "task-complete",
+    "editOk": true,
+    "documentOutcome": "SUCCESS",
+    "mutationCertainty": "CERTAIN",
+    "authority": "LIVE_READ",
+    "noOp": true,
+    "operations": [
+     {
+      "id": "s0",
+      "status": "SATISFIED",
+      "verification": "NONE",
+      "l1": null,
+      "l3": null,
+      "readback": null,
+      "readbackSource": "none",
+      "readbackReason": "no-readback-extractor:rewrite_paragraph"
+     }
+    ],
+    "wholeTask": "PASS",
+    "preservation": {
+     "scope": null
+    },
+    "operationAccounting": {
+     "planned": 1,
+     "applied": 0,
+     "satisfied": 1,
+     "failed": 0,
+     "uncertain": 0,
+     "skippedDueToPriorFailure": 0,
+     "taskLevelEntries": 0,
+     "terminalEntries": 1,
+     "duplicateEntries": 0,
+     "balanced": true
+    },
+    "persistence": {
+     "outcome": "NOT_REQUIRED",
+     "state": "NOT_REQUIRED",
+     "reason": "no-verified-write",
+     "storedContentVerified": false,
+     "editorCleanSource": null,
+     "error": null,
+     "storedContent": {
+      "status": "NOT_APPLICABLE",
+      "scope": "requested-post-state",
+      "preservationScope": null,
+      "notProven": [],
+      "overheadMs": "<t>",
+      "failureReason": "no-confirmed-save:NOT_REQUIRED"
+     }
+    },
+    "cleanupOutcome": "SUCCESS"
+   },
+   "events": [
+    "gate.enter#1",
+    "createDriver#1(docx)",
+    "lease#1.track(d1)",
+    "d1.open",
+    "d1.readLive",
+    "d1.dispatch",
+    "d1.readLive",
+    "d1.canSave",
+    "d1.forceSave",
+    "d1.canSave",
+    "d1.close",
+    "lease#1.release",
+    "retry.first.ok=true",
+    "gate.enter#2",
+    "createDriver#2(docx)",
+    "lease#2.track(d2)",
+    "d2.open",
+    "d2.readLive",
+    "d2.close",
+    "lease#2.release"
+   ],
+   "saves": 1
+  },
+  {
+   "layer": "product",
+   "format": "docx",
+   "id": "not-applicable-save-unconfirmed",
+   "threw": null,
+   "result": {
+    "ok": false,
+    "stage": "EXECUTED",
+    "code": "EXECUTION_FAILED",
+    "reason": "task-save-not-confirmed",
+    "tool": "docx_execute_task",
+    "fileId": "1303626",
+    "taskId": "t",
+    "outcome": "task-save-not-confirmed",
+    "editOk": true,
+    "documentOutcome": "SUCCESS",
+    "mutationCertainty": "CERTAIN",
+    "authority": "LIVE_VERIFY",
+    "noOp": false,
+    "operations": [
+     {
+      "id": "s0",
+      "status": "APPLIED",
+      "verification": "LIVE_VERIFY",
+      "l1": "PASS",
+      "l3": "PASS",
+      "readback": null,
+      "readbackSource": "none",
+      "readbackReason": "no-readback-extractor:rewrite_paragraph"
+     }
+    ],
+    "wholeTask": "PASS",
+    "preservation": {
+     "scope": null
+    },
+    "operationAccounting": {
+     "planned": 1,
+     "applied": 1,
+     "satisfied": 0,
+     "failed": 0,
+     "uncertain": 0,
+     "skippedDueToPriorFailure": 0,
+     "taskLevelEntries": 0,
+     "terminalEntries": 1,
+     "duplicateEntries": 0,
+     "balanced": true
+    },
+    "persistence": {
+     "outcome": "SUCCESS",
+     "state": "EDITOR_CLEAN",
+     "reason": "barrier:driver-provides-no-save-confirmation",
+     "storedContentVerified": false,
+     "editorCleanSource": "fresh-canSave-poll-after-forceSave",
+     "confirmation": {
+      "state": "unconfirmed",
+      "reason": "driver-provides-no-save-confirmation"
+     },
+     "viewModeTimeline": {
+      "atReady": null,
+      "afterDispatch": null,
+      "underBarrierFirstTrueAtMs": null
+     },
+     "error": null,
+     "storedContent": {
+      "status": "NOT_APPLICABLE",
+      "scope": "requested-post-state",
+      "preservationScope": null,
+      "notProven": [],
+      "overheadMs": "<t>",
+      "failureReason": "no-confirmed-save:EDITOR_CLEAN"
+     }
+    },
+    "cleanupOutcome": "SUCCESS"
+   },
+   "events": [
+    "gate.enter#1",
+    "createDriver#1(docx)",
+    "lease#1.track(d1)",
+    "d1.open",
+    "d1.readLive",
+    "d1.dispatch",
+    "d1.readLive",
+    "d1.canSave",
+    "d1.forceSave",
+    "d1.canSave",
+    "d1.close",
+    "lease#1.release"
+   ],
+   "saves": 1
+  },
+  {
+   "layer": "product",
+   "format": "docx",
+   "id": "write-open-failed-with-verify",
+   "threw": null,
+   "result": {
+    "ok": false,
+    "stage": "OPEN",
+    "code": "OPEN_FAILED",
+    "reason": "fake docx open refused",
+    "dispatched": false,
+    "diagnostics": null,
+    "tool": "docx_execute_task",
+    "fileId": "1303626",
+    "taskId": "t",
+    "operations": [],
+    "persistence": {
+     "storedContent": {
+      "status": "NOT_APPLICABLE",
+      "scope": "requested-post-state",
+      "preservationScope": null,
+      "notProven": [],
+      "overheadMs": "<t>",
+      "failureReason": "no-confirmed-save:none"
+     },
+     "storedContentVerified": false
+    }
+   },
+   "events": [
+    "gate.enter#1",
+    "createDriver#1(docx)",
+    "lease#1.track(d1)",
+    "d1.open",
+    "lease#1.release"
+   ],
+   "saves": 0
+  },
+  {
+   "layer": "product",
+   "format": "docx",
+   "id": "targets-empty",
+   "threw": null,
+   "result": {
+    "ok": true,
+    "stage": "EXECUTED",
+    "tool": "docx_execute_task",
+    "fileId": "1303626",
+    "taskId": "t",
+    "outcome": "task-complete",
+    "editOk": true,
+    "documentOutcome": "SUCCESS",
+    "mutationCertainty": "CERTAIN",
+    "authority": "LIVE_VERIFY",
+    "noOp": false,
+    "operations": [
+     {
+      "id": "s0",
+      "status": "APPLIED",
+      "verification": "LIVE_VERIFY",
+      "l1": "PASS",
+      "l3": null,
+      "readback": null,
+      "readbackSource": "none",
+      "readbackReason": "no-readback-extractor:delete_paragraph"
+     }
+    ],
+    "wholeTask": "PASS",
+    "preservation": {
+     "scope": null,
+     "engineSaveLosses": [
+      {
+       "kind": "connector-bindings-unknown",
+       "reason": "before-package-unreadable",
+       "observed": null
+      }
+     ]
+    },
+    "operationAccounting": {
+     "planned": 1,
+     "applied": 1,
+     "satisfied": 0,
+     "failed": 0,
+     "uncertain": 0,
+     "skippedDueToPriorFailure": 0,
+     "taskLevelEntries": 0,
+     "terminalEntries": 1,
+     "duplicateEntries": 0,
+     "balanced": true
+    },
+    "persistence": {
+     "outcome": "SUCCESS",
+     "state": "FORCESAVE_CONFIRMED",
+     "reason": "forcesave-confirmed",
+     "storedContentVerified": false,
+     "editorCleanSource": null,
+     "confirmation": {
+      "state": "confirmed",
+      "reason": "forcesave-confirmed"
+     },
+     "viewModeTimeline": {
+      "atReady": null,
+      "afterDispatch": null,
+      "underBarrierFirstTrueAtMs": null
+     },
+     "error": null,
+     "storedContent": {
+      "status": "UNCERTAIN",
+      "scope": "requested-post-state",
+      "preservationScope": null,
+      "notProven": [
+       "delete_paragraph-verify-not-implemented"
+      ],
+      "overheadMs": "<t>",
+      "failureReason": "read-incomplete"
+     }
+    },
+    "cleanupOutcome": "SUCCESS"
+   },
+   "events": [
+    "gate.enter#1",
+    "createDriver#1(docx)",
+    "lease#1.track(d1)",
+    "d1.open",
+    "d1.readLive",
+    "d1.dispatch",
+    "d1.readLive",
+    "d1.canSave",
+    "d1.forceSave",
+    "d1.canSave",
+    "d1.close",
+    "lease#1.release"
+   ],
+   "saves": 1
+  },
+  {
+   "layer": "product",
+   "format": "docx",
+   "id": "key-not-rotated",
+   "threw": null,
+   "result": {
+    "ok": true,
+    "stage": "EXECUTED",
+    "tool": "docx_execute_task",
+    "fileId": "1303626",
+    "taskId": "t",
+    "outcome": "task-complete",
+    "editOk": true,
+    "documentOutcome": "SUCCESS",
+    "mutationCertainty": "CERTAIN",
+    "authority": "LIVE_VERIFY",
+    "noOp": false,
+    "operations": [
+     {
+      "id": "s0",
+      "status": "APPLIED",
+      "verification": "LIVE_VERIFY",
+      "l1": "PASS",
+      "l3": "PASS",
+      "readback": null,
+      "readbackSource": "none",
+      "readbackReason": "no-readback-extractor:rewrite_paragraph"
+     }
+    ],
+    "wholeTask": "PASS",
+    "preservation": {
+     "scope": null,
+     "engineSaveLosses": [
+      {
+       "kind": "connector-bindings-unknown",
+       "reason": "before-package-unreadable",
+       "observed": null
+      }
+     ]
+    },
+    "operationAccounting": {
+     "planned": 1,
+     "applied": 1,
+     "satisfied": 0,
+     "failed": 0,
+     "uncertain": 0,
+     "skippedDueToPriorFailure": 0,
+     "taskLevelEntries": 0,
+     "terminalEntries": 1,
+     "duplicateEntries": 0,
+     "balanced": true
+    },
+    "persistence": {
+     "outcome": "SUCCESS",
+     "state": "FORCESAVE_CONFIRMED",
+     "reason": "forcesave-confirmed",
+     "storedContentVerified": false,
+     "editorCleanSource": null,
+     "confirmation": {
+      "state": "confirmed",
+      "reason": "forcesave-confirmed"
+     },
+     "viewModeTimeline": {
+      "atReady": null,
+      "afterDispatch": null,
+      "underBarrierFirstTrueAtMs": null
+     },
+     "error": null,
+     "storedContent": {
+      "status": "UNCERTAIN",
+      "scope": "requested-post-state",
+      "preservationScope": null,
+      "notProven": [],
+      "overheadMs": "<t>",
+      "failureReason": "key-not-rotated"
+     }
+    },
+    "cleanupOutcome": "SUCCESS"
+   },
+   "events": [
+    "gate.enter#1",
+    "createDriver#1(docx)",
+    "lease#1.track(d1)",
+    "d1.open",
+    "d1.readLive",
+    "d1.dispatch",
+    "d1.readLive",
+    "d1.canSave",
+    "d1.forceSave",
+    "d1.canSave",
+    "d1.close",
+    "lease#1.release"
+   ],
+   "saves": 1
+  },
+  {
+   "layer": "product",
+   "format": "docx",
+   "id": "key-config-throws",
+   "threw": null,
+   "result": {
+    "ok": true,
+    "stage": "EXECUTED",
+    "tool": "docx_execute_task",
+    "fileId": "1303626",
+    "taskId": "t",
+    "outcome": "task-complete",
+    "editOk": true,
+    "documentOutcome": "SUCCESS",
+    "mutationCertainty": "CERTAIN",
+    "authority": "LIVE_VERIFY",
+    "noOp": false,
+    "operations": [
+     {
+      "id": "s0",
+      "status": "APPLIED",
+      "verification": "LIVE_VERIFY",
+      "l1": "PASS",
+      "l3": "PASS",
+      "readback": null,
+      "readbackSource": "none",
+      "readbackReason": "no-readback-extractor:rewrite_paragraph"
+     }
+    ],
+    "wholeTask": "PASS",
+    "preservation": {
+     "scope": null,
+     "engineSaveLosses": [
+      {
+       "kind": "connector-bindings-unknown",
+       "reason": "before-package-unreadable",
+       "observed": null
+      }
+     ]
+    },
+    "operationAccounting": {
+     "planned": 1,
+     "applied": 1,
+     "satisfied": 0,
+     "failed": 0,
+     "uncertain": 0,
+     "skippedDueToPriorFailure": 0,
+     "taskLevelEntries": 0,
+     "terminalEntries": 1,
+     "duplicateEntries": 0,
+     "balanced": true
+    },
+    "persistence": {
+     "outcome": "SUCCESS",
+     "state": "FORCESAVE_CONFIRMED",
+     "reason": "forcesave-confirmed",
+     "storedContentVerified": false,
+     "editorCleanSource": null,
+     "confirmation": {
+      "state": "confirmed",
+      "reason": "forcesave-confirmed"
+     },
+     "viewModeTimeline": {
+      "atReady": null,
+      "afterDispatch": null,
+      "underBarrierFirstTrueAtMs": null
+     },
+     "error": null,
+     "storedContent": {
+      "status": "UNCERTAIN",
+      "scope": "requested-post-state",
+      "preservationScope": null,
+      "notProven": [],
+      "overheadMs": "<t>",
+      "failureReason": "key-not-rotated"
+     }
+    },
+    "cleanupOutcome": "SUCCESS"
+   },
+   "events": [
+    "gate.enter#1",
+    "createDriver#1(docx)",
+    "lease#1.track(d1)",
+    "d1.open",
+    "d1.readLive",
+    "d1.dispatch",
+    "d1.readLive",
+    "d1.canSave",
+    "d1.forceSave",
+    "d1.canSave",
+    "d1.close",
+    "lease#1.release",
+    "cfg.throw",
+    "cfg.throw",
+    "cfg.throw",
+    "cfg.throw",
+    "cfg.throw",
+    "cfg.throw"
+   ],
+   "saves": 1
+  },
+  {
+   "layer": "product",
+   "format": "docx",
+   "id": "lease-refused",
+   "threw": null,
+   "result": {
+    "ok": true,
+    "stage": "EXECUTED",
+    "tool": "docx_execute_task",
+    "fileId": "1303626",
+    "taskId": "t",
+    "outcome": "task-complete",
+    "editOk": true,
+    "documentOutcome": "SUCCESS",
+    "mutationCertainty": "CERTAIN",
+    "authority": "LIVE_VERIFY",
+    "noOp": false,
+    "operations": [
+     {
+      "id": "s0",
+      "status": "APPLIED",
+      "verification": "LIVE_VERIFY",
+      "l1": "PASS",
+      "l3": "PASS",
+      "readback": null,
+      "readbackSource": "none",
+      "readbackReason": "no-readback-extractor:rewrite_paragraph"
+     }
+    ],
+    "wholeTask": "PASS",
+    "preservation": {
+     "scope": null,
+     "engineSaveLosses": [
+      {
+       "kind": "connector-bindings-unknown",
+       "reason": "before-package-unreadable",
+       "observed": null
+      }
+     ]
+    },
+    "operationAccounting": {
+     "planned": 1,
+     "applied": 1,
+     "satisfied": 0,
+     "failed": 0,
+     "uncertain": 0,
+     "skippedDueToPriorFailure": 0,
+     "taskLevelEntries": 0,
+     "terminalEntries": 1,
+     "duplicateEntries": 0,
+     "balanced": true
+    },
+    "persistence": {
+     "outcome": "SUCCESS",
+     "state": "FORCESAVE_CONFIRMED",
+     "reason": "forcesave-confirmed",
+     "storedContentVerified": false,
+     "editorCleanSource": null,
+     "confirmation": {
+      "state": "confirmed",
+      "reason": "forcesave-confirmed"
+     },
+     "viewModeTimeline": {
+      "atReady": null,
+      "afterDispatch": null,
+      "underBarrierFirstTrueAtMs": null
+     },
+     "error": null,
+     "storedContent": {
+      "status": "UNCERTAIN",
+      "scope": "requested-post-state",
+      "preservationScope": null,
+      "notProven": [],
+      "overheadMs": "<t>",
+      "failureReason": "open-failed"
+     }
+    },
+    "cleanupOutcome": "SUCCESS"
+   },
+   "events": [
+    "gate.enter#1",
+    "createDriver#1(docx)",
+    "lease#1.track(d1)",
+    "d1.open",
+    "d1.readLive",
+    "d1.dispatch",
+    "d1.readLive",
+    "d1.canSave",
+    "d1.forceSave",
+    "d1.canSave",
+    "d1.close",
+    "lease#1.release",
+    "gate.enter#2:refused"
+   ],
+   "saves": 1
+  },
+  {
+   "layer": "product",
+   "format": "docx",
+   "id": "track-throws",
+   "threw": "Error: track boom",
+   "result": null,
+   "events": [
+    "gate.enter#1",
+    "createDriver#1(docx)",
+    "lease#1.track(d1)",
+    "d1.open",
+    "d1.readLive",
+    "d1.dispatch",
+    "d1.readLive",
+    "d1.canSave",
+    "d1.forceSave",
+    "d1.canSave",
+    "d1.close",
+    "lease#1.release",
+    "gate.enter#2",
+    "createDriver#2(docx)",
+    "lease#2.track(d2)",
+    "lease#2.release"
+   ],
+   "saves": 1
+  },
+  {
+   "layer": "product",
+   "format": "docx",
+   "id": "release-throws",
+   "threw": "Error: release boom",
+   "result": null,
+   "events": [
+    "gate.enter#1",
+    "createDriver#1(docx)",
+    "lease#1.track(d1)",
+    "d1.open",
+    "d1.readLive",
+    "d1.dispatch",
+    "d1.readLive",
+    "d1.canSave",
+    "d1.forceSave",
+    "d1.canSave",
+    "d1.close",
+    "lease#1.release",
+    "gate.enter#2",
+    "createDriver#2(docx)",
+    "lease#2.track(d2)",
+    "d2.open",
+    "d2.readLive",
+    "d2.close",
+    "lease#2.release"
+   ],
+   "saves": 1
+  },
+  {
+   "layer": "product",
+   "format": "docx",
+   "id": "release-throws-after-open-failed",
+   "threw": "Error: release boom",
+   "result": null,
+   "events": [
+    "gate.enter#1",
+    "createDriver#1(docx)",
+    "lease#1.track(d1)",
+    "d1.open",
+    "d1.readLive",
+    "d1.dispatch",
+    "d1.readLive",
+    "d1.canSave",
+    "d1.forceSave",
+    "d1.canSave",
+    "d1.close",
+    "lease#1.release",
+    "gate.enter#2",
+    "createDriver#2(docx)",
+    "lease#2.track(d2)",
+    "d2.open",
+    "lease#2.release"
+   ],
+   "saves": 1
+  },
+  {
+   "layer": "product",
+   "format": "docx",
+   "id": "create-driver-throws",
+   "threw": "Error: createDriver boom",
+   "result": null,
+   "events": [
+    "gate.enter#1",
+    "createDriver#1(docx)",
+    "lease#1.track(d1)",
+    "d1.open",
+    "d1.readLive",
+    "d1.dispatch",
+    "d1.readLive",
+    "d1.canSave",
+    "d1.forceSave",
+    "d1.canSave",
+    "d1.close",
+    "lease#1.release",
+    "gate.enter#2",
+    "createDriver#2(docx)",
+    "lease#2.release"
+   ],
+   "saves": 1
+  },
+  {
+   "layer": "product",
+   "format": "docx",
+   "id": "open-notok",
+   "threw": null,
+   "result": {
+    "ok": true,
+    "stage": "EXECUTED",
+    "tool": "docx_execute_task",
+    "fileId": "1303626",
+    "taskId": "t",
+    "outcome": "task-complete",
+    "editOk": true,
+    "documentOutcome": "SUCCESS",
+    "mutationCertainty": "CERTAIN",
+    "authority": "LIVE_VERIFY",
+    "noOp": false,
+    "operations": [
+     {
+      "id": "s0",
+      "status": "APPLIED",
+      "verification": "LIVE_VERIFY",
+      "l1": "PASS",
+      "l3": "PASS",
+      "readback": null,
+      "readbackSource": "none",
+      "readbackReason": "no-readback-extractor:rewrite_paragraph"
+     }
+    ],
+    "wholeTask": "PASS",
+    "preservation": {
+     "scope": null,
+     "engineSaveLosses": [
+      {
+       "kind": "connector-bindings-unknown",
+       "reason": "before-package-unreadable",
+       "observed": null
+      }
+     ]
+    },
+    "operationAccounting": {
+     "planned": 1,
+     "applied": 1,
+     "satisfied": 0,
+     "failed": 0,
+     "uncertain": 0,
+     "skippedDueToPriorFailure": 0,
+     "taskLevelEntries": 0,
+     "terminalEntries": 1,
+     "duplicateEntries": 0,
+     "balanced": true
+    },
+    "persistence": {
+     "outcome": "SUCCESS",
+     "state": "FORCESAVE_CONFIRMED",
+     "reason": "forcesave-confirmed",
+     "storedContentVerified": false,
+     "editorCleanSource": null,
+     "confirmation": {
+      "state": "confirmed",
+      "reason": "forcesave-confirmed"
+     },
+     "viewModeTimeline": {
+      "atReady": null,
+      "afterDispatch": null,
+      "underBarrierFirstTrueAtMs": null
+     },
+     "error": null,
+     "storedContent": {
+      "status": "UNCERTAIN",
+      "scope": "requested-post-state",
+      "preservationScope": null,
+      "notProven": [],
+      "overheadMs": "<t>",
+      "failureReason": "open-failed"
+     }
+    },
+    "cleanupOutcome": "SUCCESS"
+   },
+   "events": [
+    "gate.enter#1",
+    "createDriver#1(docx)",
+    "lease#1.track(d1)",
+    "d1.open",
+    "d1.readLive",
+    "d1.dispatch",
+    "d1.readLive",
+    "d1.canSave",
+    "d1.forceSave",
+    "d1.canSave",
+    "d1.close",
+    "lease#1.release",
+    "gate.enter#2",
+    "createDriver#2(docx)",
+    "lease#2.track(d2)",
+    "d2.open",
+    "lease#2.release"
+   ],
+   "saves": 1
+  },
+  {
+   "layer": "product",
+   "format": "docx",
+   "id": "open-null",
+   "threw": null,
+   "result": {
+    "ok": true,
+    "stage": "EXECUTED",
+    "tool": "docx_execute_task",
+    "fileId": "1303626",
+    "taskId": "t",
+    "outcome": "task-complete",
+    "editOk": true,
+    "documentOutcome": "SUCCESS",
+    "mutationCertainty": "CERTAIN",
+    "authority": "LIVE_VERIFY",
+    "noOp": false,
+    "operations": [
+     {
+      "id": "s0",
+      "status": "APPLIED",
+      "verification": "LIVE_VERIFY",
+      "l1": "PASS",
+      "l3": "PASS",
+      "readback": null,
+      "readbackSource": "none",
+      "readbackReason": "no-readback-extractor:rewrite_paragraph"
+     }
+    ],
+    "wholeTask": "PASS",
+    "preservation": {
+     "scope": null,
+     "engineSaveLosses": [
+      {
+       "kind": "connector-bindings-unknown",
+       "reason": "before-package-unreadable",
+       "observed": null
+      }
+     ]
+    },
+    "operationAccounting": {
+     "planned": 1,
+     "applied": 1,
+     "satisfied": 0,
+     "failed": 0,
+     "uncertain": 0,
+     "skippedDueToPriorFailure": 0,
+     "taskLevelEntries": 0,
+     "terminalEntries": 1,
+     "duplicateEntries": 0,
+     "balanced": true
+    },
+    "persistence": {
+     "outcome": "SUCCESS",
+     "state": "FORCESAVE_CONFIRMED",
+     "reason": "forcesave-confirmed",
+     "storedContentVerified": false,
+     "editorCleanSource": null,
+     "confirmation": {
+      "state": "confirmed",
+      "reason": "forcesave-confirmed"
+     },
+     "viewModeTimeline": {
+      "atReady": null,
+      "afterDispatch": null,
+      "underBarrierFirstTrueAtMs": null
+     },
+     "error": null,
+     "storedContent": {
+      "status": "UNCERTAIN",
+      "scope": "requested-post-state",
+      "preservationScope": null,
+      "notProven": [],
+      "overheadMs": "<t>",
+      "failureReason": "open-failed"
+     }
+    },
+    "cleanupOutcome": "SUCCESS"
+   },
+   "events": [
+    "gate.enter#1",
+    "createDriver#1(docx)",
+    "lease#1.track(d1)",
+    "d1.open",
+    "d1.readLive",
+    "d1.dispatch",
+    "d1.readLive",
+    "d1.canSave",
+    "d1.forceSave",
+    "d1.canSave",
+    "d1.close",
+    "lease#1.release",
+    "gate.enter#2",
+    "createDriver#2(docx)",
+    "lease#2.track(d2)",
+    "d2.open",
+    "lease#2.release"
+   ],
+   "saves": 1
+  },
+  {
+   "layer": "product",
+   "format": "docx",
+   "id": "open-throws-sync",
+   "threw": "Error: d2.open sync boom",
+   "result": null,
+   "events": [
+    "gate.enter#1",
+    "createDriver#1(docx)",
+    "lease#1.track(d1)",
+    "d1.open",
+    "d1.readLive",
+    "d1.dispatch",
+    "d1.readLive",
+    "d1.canSave",
+    "d1.forceSave",
+    "d1.canSave",
+    "d1.close",
+    "lease#1.release",
+    "gate.enter#2",
+    "createDriver#2(docx)",
+    "lease#2.track(d2)",
+    "d2.open",
+    "lease#2.release"
+   ],
+   "saves": 1
+  },
+  {
+   "layer": "product",
+   "format": "docx",
+   "id": "open-rejects",
+   "threw": "Error: d2.open async boom",
+   "result": null,
+   "events": [
+    "gate.enter#1",
+    "createDriver#1(docx)",
+    "lease#1.track(d1)",
+    "d1.open",
+    "d1.readLive",
+    "d1.dispatch",
+    "d1.readLive",
+    "d1.canSave",
+    "d1.forceSave",
+    "d1.canSave",
+    "d1.close",
+    "lease#1.release",
+    "gate.enter#2",
+    "createDriver#2(docx)",
+    "lease#2.track(d2)",
+    "d2.open",
+    "lease#2.release"
+   ],
+   "saves": 1
+  },
+  {
+   "layer": "product",
+   "format": "docx",
+   "id": "read-notok",
+   "threw": null,
+   "result": {
+    "ok": true,
+    "stage": "EXECUTED",
+    "tool": "docx_execute_task",
+    "fileId": "1303626",
+    "taskId": "t",
+    "outcome": "task-complete",
+    "editOk": true,
+    "documentOutcome": "SUCCESS",
+    "mutationCertainty": "CERTAIN",
+    "authority": "LIVE_VERIFY",
+    "noOp": false,
+    "operations": [
+     {
+      "id": "s0",
+      "status": "APPLIED",
+      "verification": "LIVE_VERIFY",
+      "l1": "PASS",
+      "l3": "PASS",
+      "readback": null,
+      "readbackSource": "none",
+      "readbackReason": "no-readback-extractor:rewrite_paragraph"
+     }
+    ],
+    "wholeTask": "PASS",
+    "preservation": {
+     "scope": null,
+     "engineSaveLosses": [
+      {
+       "kind": "connector-bindings-unknown",
+       "reason": "before-package-unreadable",
+       "observed": null
+      }
+     ]
+    },
+    "operationAccounting": {
+     "planned": 1,
+     "applied": 1,
+     "satisfied": 0,
+     "failed": 0,
+     "uncertain": 0,
+     "skippedDueToPriorFailure": 0,
+     "taskLevelEntries": 0,
+     "terminalEntries": 1,
+     "duplicateEntries": 0,
+     "balanced": true
+    },
+    "persistence": {
+     "outcome": "SUCCESS",
+     "state": "FORCESAVE_CONFIRMED",
+     "reason": "forcesave-confirmed",
+     "storedContentVerified": false,
+     "editorCleanSource": null,
+     "confirmation": {
+      "state": "confirmed",
+      "reason": "forcesave-confirmed"
+     },
+     "viewModeTimeline": {
+      "atReady": null,
+      "afterDispatch": null,
+      "underBarrierFirstTrueAtMs": null
+     },
+     "error": null,
+     "storedContent": {
+      "status": "UNCERTAIN",
+      "scope": "requested-post-state",
+      "preservationScope": null,
+      "notProven": [],
+      "overheadMs": "<t>",
+      "failureReason": "read-incomplete"
+     }
+    },
+    "cleanupOutcome": "SUCCESS"
+   },
+   "events": [
+    "gate.enter#1",
+    "createDriver#1(docx)",
+    "lease#1.track(d1)",
+    "d1.open",
+    "d1.readLive",
+    "d1.dispatch",
+    "d1.readLive",
+    "d1.canSave",
+    "d1.forceSave",
+    "d1.canSave",
+    "d1.close",
+    "lease#1.release",
+    "gate.enter#2",
+    "createDriver#2(docx)",
+    "lease#2.track(d2)",
+    "d2.open",
+    "d2.readLive",
+    "d2.close",
+    "lease#2.release"
+   ],
+   "saves": 1
+  },
+  {
+   "layer": "product",
+   "format": "docx",
+   "id": "read-null",
+   "threw": null,
+   "result": {
+    "ok": true,
+    "stage": "EXECUTED",
+    "tool": "docx_execute_task",
+    "fileId": "1303626",
+    "taskId": "t",
+    "outcome": "task-complete",
+    "editOk": true,
+    "documentOutcome": "SUCCESS",
+    "mutationCertainty": "CERTAIN",
+    "authority": "LIVE_VERIFY",
+    "noOp": false,
+    "operations": [
+     {
+      "id": "s0",
+      "status": "APPLIED",
+      "verification": "LIVE_VERIFY",
+      "l1": "PASS",
+      "l3": "PASS",
+      "readback": null,
+      "readbackSource": "none",
+      "readbackReason": "no-readback-extractor:rewrite_paragraph"
+     }
+    ],
+    "wholeTask": "PASS",
+    "preservation": {
+     "scope": null,
+     "engineSaveLosses": [
+      {
+       "kind": "connector-bindings-unknown",
+       "reason": "before-package-unreadable",
+       "observed": null
+      }
+     ]
+    },
+    "operationAccounting": {
+     "planned": 1,
+     "applied": 1,
+     "satisfied": 0,
+     "failed": 0,
+     "uncertain": 0,
+     "skippedDueToPriorFailure": 0,
+     "taskLevelEntries": 0,
+     "terminalEntries": 1,
+     "duplicateEntries": 0,
+     "balanced": true
+    },
+    "persistence": {
+     "outcome": "SUCCESS",
+     "state": "FORCESAVE_CONFIRMED",
+     "reason": "forcesave-confirmed",
+     "storedContentVerified": false,
+     "editorCleanSource": null,
+     "confirmation": {
+      "state": "confirmed",
+      "reason": "forcesave-confirmed"
+     },
+     "viewModeTimeline": {
+      "atReady": null,
+      "afterDispatch": null,
+      "underBarrierFirstTrueAtMs": null
+     },
+     "error": null,
+     "storedContent": {
+      "status": "UNCERTAIN",
+      "scope": "requested-post-state",
+      "preservationScope": null,
+      "notProven": [],
+      "overheadMs": "<t>",
+      "failureReason": "read-incomplete"
+     }
+    },
+    "cleanupOutcome": "SUCCESS"
+   },
+   "events": [
+    "gate.enter#1",
+    "createDriver#1(docx)",
+    "lease#1.track(d1)",
+    "d1.open",
+    "d1.readLive",
+    "d1.dispatch",
+    "d1.readLive",
+    "d1.canSave",
+    "d1.forceSave",
+    "d1.canSave",
+    "d1.close",
+    "lease#1.release",
+    "gate.enter#2",
+    "createDriver#2(docx)",
+    "lease#2.track(d2)",
+    "d2.open",
+    "d2.readLive",
+    "d2.close",
+    "lease#2.release"
+   ],
+   "saves": 1
+  },
+  {
+   "layer": "product",
+   "format": "docx",
+   "id": "read-rejects",
+   "threw": null,
+   "result": {
+    "ok": true,
+    "stage": "EXECUTED",
+    "tool": "docx_execute_task",
+    "fileId": "1303626",
+    "taskId": "t",
+    "outcome": "task-complete",
+    "editOk": true,
+    "documentOutcome": "SUCCESS",
+    "mutationCertainty": "CERTAIN",
+    "authority": "LIVE_VERIFY",
+    "noOp": false,
+    "operations": [
+     {
+      "id": "s0",
+      "status": "APPLIED",
+      "verification": "LIVE_VERIFY",
+      "l1": "PASS",
+      "l3": "PASS",
+      "readback": null,
+      "readbackSource": "none",
+      "readbackReason": "no-readback-extractor:rewrite_paragraph"
+     }
+    ],
+    "wholeTask": "PASS",
+    "preservation": {
+     "scope": null,
+     "engineSaveLosses": [
+      {
+       "kind": "connector-bindings-unknown",
+       "reason": "before-package-unreadable",
+       "observed": null
+      }
+     ]
+    },
+    "operationAccounting": {
+     "planned": 1,
+     "applied": 1,
+     "satisfied": 0,
+     "failed": 0,
+     "uncertain": 0,
+     "skippedDueToPriorFailure": 0,
+     "taskLevelEntries": 0,
+     "terminalEntries": 1,
+     "duplicateEntries": 0,
+     "balanced": true
+    },
+    "persistence": {
+     "outcome": "SUCCESS",
+     "state": "FORCESAVE_CONFIRMED",
+     "reason": "forcesave-confirmed",
+     "storedContentVerified": false,
+     "editorCleanSource": null,
+     "confirmation": {
+      "state": "confirmed",
+      "reason": "forcesave-confirmed"
+     },
+     "viewModeTimeline": {
+      "atReady": null,
+      "afterDispatch": null,
+      "underBarrierFirstTrueAtMs": null
+     },
+     "error": null,
+     "storedContent": {
+      "status": "UNCERTAIN",
+      "scope": "requested-post-state",
+      "preservationScope": null,
+      "notProven": [],
+      "overheadMs": "<t>",
+      "failureReason": "read-incomplete"
+     }
+    },
+    "cleanupOutcome": "SUCCESS"
+   },
+   "events": [
+    "gate.enter#1",
+    "createDriver#1(docx)",
+    "lease#1.track(d1)",
+    "d1.open",
+    "d1.readLive",
+    "d1.dispatch",
+    "d1.readLive",
+    "d1.canSave",
+    "d1.forceSave",
+    "d1.canSave",
+    "d1.close",
+    "lease#1.release",
+    "gate.enter#2",
+    "createDriver#2(docx)",
+    "lease#2.track(d2)",
+    "d2.open",
+    "d2.readLive",
+    "d2.close",
+    "lease#2.release"
+   ],
+   "saves": 1
+  },
+  {
+   "layer": "product",
+   "format": "docx",
+   "id": "read-throws-sync",
+   "threw": null,
+   "result": {
+    "ok": true,
+    "stage": "EXECUTED",
+    "tool": "docx_execute_task",
+    "fileId": "1303626",
+    "taskId": "t",
+    "outcome": "task-complete",
+    "editOk": true,
+    "documentOutcome": "SUCCESS",
+    "mutationCertainty": "CERTAIN",
+    "authority": "LIVE_VERIFY",
+    "noOp": false,
+    "operations": [
+     {
+      "id": "s0",
+      "status": "APPLIED",
+      "verification": "LIVE_VERIFY",
+      "l1": "PASS",
+      "l3": "PASS",
+      "readback": null,
+      "readbackSource": "none",
+      "readbackReason": "no-readback-extractor:rewrite_paragraph"
+     }
+    ],
+    "wholeTask": "PASS",
+    "preservation": {
+     "scope": null,
+     "engineSaveLosses": [
+      {
+       "kind": "connector-bindings-unknown",
+       "reason": "before-package-unreadable",
+       "observed": null
+      }
+     ]
+    },
+    "operationAccounting": {
+     "planned": 1,
+     "applied": 1,
+     "satisfied": 0,
+     "failed": 0,
+     "uncertain": 0,
+     "skippedDueToPriorFailure": 0,
+     "taskLevelEntries": 0,
+     "terminalEntries": 1,
+     "duplicateEntries": 0,
+     "balanced": true
+    },
+    "persistence": {
+     "outcome": "SUCCESS",
+     "state": "FORCESAVE_CONFIRMED",
+     "reason": "forcesave-confirmed",
+     "storedContentVerified": false,
+     "editorCleanSource": null,
+     "confirmation": {
+      "state": "confirmed",
+      "reason": "forcesave-confirmed"
+     },
+     "viewModeTimeline": {
+      "atReady": null,
+      "afterDispatch": null,
+      "underBarrierFirstTrueAtMs": null
+     },
+     "error": null,
+     "storedContent": {
+      "status": "UNCERTAIN",
+      "scope": "requested-post-state",
+      "preservationScope": null,
+      "notProven": [],
+      "overheadMs": "<t>",
+      "failureReason": "read-incomplete"
+     }
+    },
+    "cleanupOutcome": "SUCCESS"
+   },
+   "events": [
+    "gate.enter#1",
+    "createDriver#1(docx)",
+    "lease#1.track(d1)",
+    "d1.open",
+    "d1.readLive",
+    "d1.dispatch",
+    "d1.readLive",
+    "d1.canSave",
+    "d1.forceSave",
+    "d1.canSave",
+    "d1.close",
+    "lease#1.release",
+    "gate.enter#2",
+    "createDriver#2(docx)",
+    "lease#2.track(d2)",
+    "d2.open",
+    "d2.readLive",
+    "d2.close",
+    "lease#2.release"
+   ],
+   "saves": 1
+  },
+  {
+   "layer": "product",
+   "format": "docx",
+   "id": "close-rejects",
+   "threw": null,
+   "result": {
+    "ok": true,
+    "stage": "EXECUTED",
+    "tool": "docx_execute_task",
+    "fileId": "1303626",
+    "taskId": "t",
+    "outcome": "task-complete",
+    "editOk": true,
+    "documentOutcome": "SUCCESS",
+    "mutationCertainty": "CERTAIN",
+    "authority": "LIVE_VERIFY",
+    "noOp": false,
+    "operations": [
+     {
+      "id": "s0",
+      "status": "APPLIED",
+      "verification": "LIVE_VERIFY",
+      "l1": "PASS",
+      "l3": "PASS",
+      "readback": null,
+      "readbackSource": "none",
+      "readbackReason": "no-readback-extractor:rewrite_paragraph"
+     }
+    ],
+    "wholeTask": "PASS",
+    "preservation": {
+     "scope": null,
+     "engineSaveLosses": [
+      {
+       "kind": "connector-bindings-unknown",
+       "reason": "before-package-unreadable",
+       "observed": null
+      }
+     ]
+    },
+    "operationAccounting": {
+     "planned": 1,
+     "applied": 1,
+     "satisfied": 0,
+     "failed": 0,
+     "uncertain": 0,
+     "skippedDueToPriorFailure": 0,
+     "taskLevelEntries": 0,
+     "terminalEntries": 1,
+     "duplicateEntries": 0,
+     "balanced": true
+    },
+    "persistence": {
+     "outcome": "SUCCESS",
+     "state": "FORCESAVE_CONFIRMED",
+     "reason": "forcesave-confirmed",
+     "storedContentVerified": true,
+     "editorCleanSource": null,
+     "confirmation": {
+      "state": "confirmed",
+      "reason": "forcesave-confirmed"
+     },
+     "viewModeTimeline": {
+      "atReady": null,
+      "afterDispatch": null,
+      "underBarrierFirstTrueAtMs": null
+     },
+     "error": null,
+     "storedContent": {
+      "status": "VERIFIED",
+      "scope": "requested-post-state",
+      "preservationScope": null,
+      "notProven": [],
+      "overheadMs": "<t>",
+      "failureReason": null
+     }
+    },
+    "cleanupOutcome": "SUCCESS"
+   },
+   "events": [
+    "gate.enter#1",
+    "createDriver#1(docx)",
+    "lease#1.track(d1)",
+    "d1.open",
+    "d1.readLive",
+    "d1.dispatch",
+    "d1.readLive",
+    "d1.canSave",
+    "d1.forceSave",
+    "d1.canSave",
+    "d1.close",
+    "lease#1.release",
+    "gate.enter#2",
+    "createDriver#2(docx)",
+    "lease#2.track(d2)",
+    "d2.open",
+    "d2.readLive",
+    "d2.close",
+    "lease#2.release"
+   ],
+   "saves": 1
+  },
+  {
+   "layer": "product",
+   "format": "docx",
+   "id": "close-throws-sync",
+   "threw": "Error: d2.close sync boom",
+   "result": null,
+   "events": [
+    "gate.enter#1",
+    "createDriver#1(docx)",
+    "lease#1.track(d1)",
+    "d1.open",
+    "d1.readLive",
+    "d1.dispatch",
+    "d1.readLive",
+    "d1.canSave",
+    "d1.forceSave",
+    "d1.canSave",
+    "d1.close",
+    "lease#1.release",
+    "gate.enter#2",
+    "createDriver#2(docx)",
+    "lease#2.track(d2)",
+    "d2.open",
+    "d2.readLive",
+    "d2.close",
+    "lease#2.release"
+   ],
+   "saves": 1
+  },
+  {
+   "layer": "product",
+   "format": "docx",
+   "id": "close-notok",
+   "threw": null,
+   "result": {
+    "ok": true,
+    "stage": "EXECUTED",
+    "tool": "docx_execute_task",
+    "fileId": "1303626",
+    "taskId": "t",
+    "outcome": "task-complete",
+    "editOk": true,
+    "documentOutcome": "SUCCESS",
+    "mutationCertainty": "CERTAIN",
+    "authority": "LIVE_VERIFY",
+    "noOp": false,
+    "operations": [
+     {
+      "id": "s0",
+      "status": "APPLIED",
+      "verification": "LIVE_VERIFY",
+      "l1": "PASS",
+      "l3": "PASS",
+      "readback": null,
+      "readbackSource": "none",
+      "readbackReason": "no-readback-extractor:rewrite_paragraph"
+     }
+    ],
+    "wholeTask": "PASS",
+    "preservation": {
+     "scope": null,
+     "engineSaveLosses": [
+      {
+       "kind": "connector-bindings-unknown",
+       "reason": "before-package-unreadable",
+       "observed": null
+      }
+     ]
+    },
+    "operationAccounting": {
+     "planned": 1,
+     "applied": 1,
+     "satisfied": 0,
+     "failed": 0,
+     "uncertain": 0,
+     "skippedDueToPriorFailure": 0,
+     "taskLevelEntries": 0,
+     "terminalEntries": 1,
+     "duplicateEntries": 0,
+     "balanced": true
+    },
+    "persistence": {
+     "outcome": "SUCCESS",
+     "state": "FORCESAVE_CONFIRMED",
+     "reason": "forcesave-confirmed",
+     "storedContentVerified": true,
+     "editorCleanSource": null,
+     "confirmation": {
+      "state": "confirmed",
+      "reason": "forcesave-confirmed"
+     },
+     "viewModeTimeline": {
+      "atReady": null,
+      "afterDispatch": null,
+      "underBarrierFirstTrueAtMs": null
+     },
+     "error": null,
+     "storedContent": {
+      "status": "VERIFIED",
+      "scope": "requested-post-state",
+      "preservationScope": null,
+      "notProven": [],
+      "overheadMs": "<t>",
+      "failureReason": null
+     }
+    },
+    "cleanupOutcome": "SUCCESS"
+   },
+   "events": [
+    "gate.enter#1",
+    "createDriver#1(docx)",
+    "lease#1.track(d1)",
+    "d1.open",
+    "d1.readLive",
+    "d1.dispatch",
+    "d1.readLive",
+    "d1.canSave",
+    "d1.forceSave",
+    "d1.canSave",
+    "d1.close",
+    "lease#1.release",
+    "gate.enter#2",
+    "createDriver#2(docx)",
+    "lease#2.track(d2)",
+    "d2.open",
+    "d2.readLive",
+    "d2.close",
+    "lease#2.release"
+   ],
+   "saves": 1
+  },
+  {
+   "layer": "product",
+   "format": "docx",
+   "id": "read-rejects-and-close-rejects",
+   "threw": null,
+   "result": {
+    "ok": true,
+    "stage": "EXECUTED",
+    "tool": "docx_execute_task",
+    "fileId": "1303626",
+    "taskId": "t",
+    "outcome": "task-complete",
+    "editOk": true,
+    "documentOutcome": "SUCCESS",
+    "mutationCertainty": "CERTAIN",
+    "authority": "LIVE_VERIFY",
+    "noOp": false,
+    "operations": [
+     {
+      "id": "s0",
+      "status": "APPLIED",
+      "verification": "LIVE_VERIFY",
+      "l1": "PASS",
+      "l3": "PASS",
+      "readback": null,
+      "readbackSource": "none",
+      "readbackReason": "no-readback-extractor:rewrite_paragraph"
+     }
+    ],
+    "wholeTask": "PASS",
+    "preservation": {
+     "scope": null,
+     "engineSaveLosses": [
+      {
+       "kind": "connector-bindings-unknown",
+       "reason": "before-package-unreadable",
+       "observed": null
+      }
+     ]
+    },
+    "operationAccounting": {
+     "planned": 1,
+     "applied": 1,
+     "satisfied": 0,
+     "failed": 0,
+     "uncertain": 0,
+     "skippedDueToPriorFailure": 0,
+     "taskLevelEntries": 0,
+     "terminalEntries": 1,
+     "duplicateEntries": 0,
+     "balanced": true
+    },
+    "persistence": {
+     "outcome": "SUCCESS",
+     "state": "FORCESAVE_CONFIRMED",
+     "reason": "forcesave-confirmed",
+     "storedContentVerified": false,
+     "editorCleanSource": null,
+     "confirmation": {
+      "state": "confirmed",
+      "reason": "forcesave-confirmed"
+     },
+     "viewModeTimeline": {
+      "atReady": null,
+      "afterDispatch": null,
+      "underBarrierFirstTrueAtMs": null
+     },
+     "error": null,
+     "storedContent": {
+      "status": "UNCERTAIN",
+      "scope": "requested-post-state",
+      "preservationScope": null,
+      "notProven": [],
+      "overheadMs": "<t>",
+      "failureReason": "read-incomplete"
+     }
+    },
+    "cleanupOutcome": "SUCCESS"
+   },
+   "events": [
+    "gate.enter#1",
+    "createDriver#1(docx)",
+    "lease#1.track(d1)",
+    "d1.open",
+    "d1.readLive",
+    "d1.dispatch",
+    "d1.readLive",
+    "d1.canSave",
+    "d1.forceSave",
+    "d1.canSave",
+    "d1.close",
+    "lease#1.release",
+    "gate.enter#2",
+    "createDriver#2(docx)",
+    "lease#2.track(d2)",
+    "d2.open",
+    "d2.readLive",
+    "d2.close",
+    "lease#2.release"
+   ],
+   "saves": 1
+  },
+  {
+   "layer": "product",
+   "format": "docx",
+   "id": "shutdown-during-verify-open",
+   "threw": null,
+   "result": {
+    "ok": true,
+    "stage": "EXECUTED",
+    "tool": "docx_execute_task",
+    "fileId": "1303626",
+    "taskId": "t",
+    "outcome": "task-complete",
+    "editOk": true,
+    "documentOutcome": "SUCCESS",
+    "mutationCertainty": "CERTAIN",
+    "authority": "LIVE_VERIFY",
+    "noOp": false,
+    "operations": [
+     {
+      "id": "s0",
+      "status": "APPLIED",
+      "verification": "LIVE_VERIFY",
+      "l1": "PASS",
+      "l3": "PASS",
+      "readback": null,
+      "readbackSource": "none",
+      "readbackReason": "no-readback-extractor:rewrite_paragraph"
+     }
+    ],
+    "wholeTask": "PASS",
+    "preservation": {
+     "scope": null,
+     "engineSaveLosses": [
+      {
+       "kind": "connector-bindings-unknown",
+       "reason": "before-package-unreadable",
+       "observed": null
+      }
+     ]
+    },
+    "operationAccounting": {
+     "planned": 1,
+     "applied": 1,
+     "satisfied": 0,
+     "failed": 0,
+     "uncertain": 0,
+     "skippedDueToPriorFailure": 0,
+     "taskLevelEntries": 0,
+     "terminalEntries": 1,
+     "duplicateEntries": 0,
+     "balanced": true
+    },
+    "persistence": {
+     "outcome": "SUCCESS",
+     "state": "FORCESAVE_CONFIRMED",
+     "reason": "forcesave-confirmed",
+     "storedContentVerified": true,
+     "editorCleanSource": null,
+     "confirmation": {
+      "state": "confirmed",
+      "reason": "forcesave-confirmed"
+     },
+     "viewModeTimeline": {
+      "atReady": null,
+      "afterDispatch": null,
+      "underBarrierFirstTrueAtMs": null
+     },
+     "error": null,
+     "storedContent": {
+      "status": "VERIFIED",
+      "scope": "requested-post-state",
+      "preservationScope": null,
+      "notProven": [],
+      "overheadMs": "<t>",
+      "failureReason": null
+     }
+    },
+    "cleanupOutcome": "SUCCESS"
+   },
+   "events": [
+    "gate.enter#1",
+    "createDriver#1(docx)",
+    "lease#1.track(d1)",
+    "d1.open",
+    "d1.readLive",
+    "d1.dispatch",
+    "d1.readLive",
+    "d1.canSave",
+    "d1.forceSave",
+    "d1.canSave",
+    "d1.close",
+    "lease#1.release",
+    "gate.enter#2",
+    "createDriver#2(docx)",
+    "lease#2.track(d2)",
+    "d2.open",
+    "gate.shutdown",
+    "d2.close",
+    "d2.readLive",
+    "shutdown.done:1:CLOSED",
+    "d2.close",
+    "lease#2.release"
+   ],
+   "saves": 1
+  }
+ ]
+}

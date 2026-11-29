@@ -31,7 +31,20 @@ test('the property query calls no mutating editor method', () => {
   // W-10 (style DEFINITIONS, #ref): ToJSON() on an ApiStyle is the SAME read-only class -- a
   // pure serialization query, never matches MUTATING -- allowing exactly this one name does not
   // weaken the gate either (the W07 numbering precedent for this exact exception).
-  for (const c of calls) assert.match(c, /^(Get\w*|IsAutoColor|ToJSON|Search)$/, `unexpected editor call in a read: ${c}`);
+  // GH #418: IsTrackRevisions() is a pure boolean query on ApiDocument, the SAME read-only class
+  // as IsAutoColor() above -- it never matches MUTATING, so allowing exactly this one name (not
+  // every Is*) does not weaken the gate. GetReviewReport() already matches Get\w* and needs no
+  // new exception; its own .ToJSON() call is the already-allowed ToJSON exception, reused.
+  // GH #420 U2: IsCheckBoxChecked() and IsDropDownList() are pure boolean type-probe queries on a
+  // content control (ApiContentControl), the SAME read-only class as IsAutoColor() / IsTrackRevisions()
+  // above -- IsCheckBoxChecked() throws on a non-checkbox control (caught in the driver, never
+  // avoided by a pre-check) but never mutates either way. Two named exceptions, not every Is*.
+  // GH #486 U2a: ToString() on a field instruction (FieldInstructionBase)
+  // is a pure field-code serialization query -- the SAME read-only class as ToJSON() above, called
+  // with no arguments to identify a field as HYPERLINK by content (source-confirmed, sdk-all.js:
+  // it returns a string built from the instruction's own stored code, never mutates). One named
+  // exception, not every ToString-shaped name on every object.
+  for (const c of calls) assert.match(c, /^(Get\w*|IsAutoColor|IsTrackRevisions|IsCheckBoxChecked|IsDropDownList|ToJSON|ToString|Search)$/, `unexpected editor call in a read: ${c}`);
 });
 
 test('NEGATIVE CONTROL: the pattern catches a mutation smuggled into a read', () => {

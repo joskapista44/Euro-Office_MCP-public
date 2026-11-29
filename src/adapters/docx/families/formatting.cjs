@@ -1,7 +1,7 @@
 'use strict';
 
-const { EXACT_PARAGRAPH_LOOKUP } = require('./paragraph-lookup.cjs');
-const { norm, blockText, resolveTextUnit } = require('../inventory.cjs');
+const { EXACT_PARAGRAPH_LOOKUP, trackChangesRefusal } = require('./paragraph-lookup.cjs');
+const { norm, blockText, resolveTextUnit, pendingRevisionCarryAt, selectorTextOverlapsPendingChange, trackedChangesListOf } = require('../inventory.cjs');
 const { resolveStableTarget } = require('../resolver.cjs');
 // GH #324/follow-up: the SAME language-tag shape define_style/modify_style already refuses pre-
 // dispatch (style-definition.cjs) -- ONE constant, not a second copy, so the two families cannot
@@ -139,7 +139,11 @@ const LINE_SPACING_RULES = Object.freeze(['exact', 'atLeast']);
 // LIVE-MEASURED (same evidence as above): the twips hypothesis (ECMA-376 §17.3.2.34, w:spacing/
 // @w:val) HOLDS -- GetSpacing() == written-points*20 across all 5 tested points, negative and
 // explicit-zero included.
-const KNOWN_KEYS = Object.freeze([...BOOLEAN_KEYS, ...NUMBER_KEYS, ...NAME_KEYS, 'alignment', 'color', 'highlight', 'vertAlign', SHADING_KEY, 'tabs', ...BORDER_KEYS, ...PAGINATION_KEYS, 'lineSpacingRule', 'lineHeight']);
+// GH #483 U4: `noProof` is a KNOWN key (schema-accepted, see docx-write-tools.cjs's own
+// FORMAT_TEXT_VALUE) but NEVER one normalizeWanted() below lets through to a write -- it is listed
+// here only so the generic `unknown format properties` branch never fires for it, letting the
+// DEDICATED, named rejection below run instead.
+const KNOWN_KEYS = Object.freeze([...BOOLEAN_KEYS, ...NUMBER_KEYS, ...NAME_KEYS, 'alignment', 'color', 'highlight', 'vertAlign', SHADING_KEY, 'tabs', ...BORDER_KEYS, ...PAGINATION_KEYS, 'lineSpacingRule', 'lineHeight', 'noProof']);
 // shading compares like a NAME_KEY (case-insensitive string) without joining NAME_KEYS itself --
 // NAME_KEYS also drives normalizeWanted's blind trim-and-accept loop, and shading must instead be
 // format-validated (SHADING_HEX_RE) and rejected outright when malformed (measured: a malformed
@@ -272,6 +276,18 @@ function normalizeW08(format, out) {
 
 function normalizeWanted(format) {
   if (!format || typeof format !== 'object' || Array.isArray(format)) return { ok: false, detail: 'format must be an object' };
+  // GH #483 U4: `noProof` is REFUSED here, unconditionally, BEFORE any engine call is even
+  // attempted -- not a defensive "no such setter" check like `language`'s own pattern above (U1
+  // already confirmed there is no SetNoProof at all, LIVE), and not something a successful-looking
+  // call could silently undo either: U2c (LIVE, a write to a DIFFERENT paragraph) and the
+  // follow-up x2t-only round-trip (docx -> internal binary -> docx, the JS editor never touched)
+  // both confirmed the document server's own converter drops EVERY existing `w:noProof`
+  // mark on EVERY save, independent of what this write does or whether it even reaches the engine.
+  // A write here would therefore never be a genuine, lasting primitive -- refused, named, never a
+  // silent no-op (the whole `format` object is refused, the SAME "one bad field refuses the whole
+  // step" discipline every other check in this function already follows, e.g. lineSpacingRule/
+  // lineHeight above).
+  if ('noProof' in format) return { ok: false, detail: 'noproof-not-preserved-by-engine: the document server silently discards any noProof mark on save (confirmed at the converter level, independent of this write) -- never written' };
   const unknown = Object.keys(format).filter(k => !KNOWN_KEYS.includes(k));
   if (unknown.length) return { ok: false, detail: `unknown format properties: ${unknown.join(', ')}` };
   const out = {};
@@ -392,6 +408,15 @@ function plan(step, index) {
     if (typeof step.matchText !== 'string' || step.matchText === '' || !step.matchText.trim()) return { ok: false, detail: `step ${index}: matchText must be a non-empty string` };
     matchText = step.matchText;
   }
+  // GH #388: targets ONE of several occurrences of matchText in the SAME paragraph (1-based, the
+  // SAME shape comment-write.cjs's add_comment_on_match already ships). Meaningless without
+  // matchText (there is no "occurrence" of a whole-paragraph target) -- refused, named.
+  let occurrence;
+  if (step.occurrence !== undefined) {
+    if (matchText === undefined) return { ok: false, detail: `step ${index}: occurrence requires matchText` };
+    if (!Number.isInteger(step.occurrence) || step.occurrence < 1) return { ok: false, detail: `step ${index}: occurrence must be a positive integer (1-based)` };
+    occurrence = step.occurrence;
+  }
   if (!step.selector || typeof step.selector !== 'object') return { ok: false, detail: `step ${index}: format_text requires a selector${matchText !== undefined ? ' (the parent paragraph of matchText)' : ''}` };
   if (step.selector.contains === true) return { ok: false, detail: `step ${index}: format_text on a contained substring is not migrated in M4 Wave 1` };
   const w = normalizeWanted(step.format);
@@ -403,6 +428,7 @@ function plan(step, index) {
       intent: 'format_text',
       selector: step.selector,
       ...(matchText !== undefined ? { matchText } : {}),
+      ...(occurrence !== undefined ? { occurrence } : {}),
       format: w.wanted,
       preservationMode: 'PRIMITIVE_INTEGRAL',
       ...(Array.isArray(step.dependsOn) ? { dependsOn: step.dependsOn } : {}),
@@ -429,6 +455,41 @@ function resolveFormattable(primary, selector) {
   return r;
 }
 
+/**
+ * GH #479 U3 (reusing the U1 mechanism text.cjs's own rewrite_paragraph already has, past its
+ * resolution-independent core -- inventory.cjs's `pendingRevisionCarryAt`, never a new
+ * mechanism): does this format_text op's own target -- the SAME block `classifyInner` already
+ * resolves via `resolveFormattable(primary, effectiveSelector(op))`, whether the op formats the
+ * WHOLE block or a range inside it (a range's target IS the containing block; the range itself
+ * is a sub-selection within it, not a different resolution) -- carry one of the document's
+ * pending revisions. `carries: null` (never guessed into `false`) when the target cannot be
+ * resolved this way at all -- SCOPED, NAMED, NOT silently widened: a list-item target (resolved
+ * instead via `successorUnit`, a different path that never produces a top-level blockIndex) is
+ * NOT covered here, so it stays at the unconditional blanket refusal below, exactly as before
+ * this round -- a known, named boundary, not a guess.
+ */
+function diagnosePendingRevisionGate(primary, op) {
+  const selector = effectiveSelector(op);
+  const r = resolveFormattable(primary, selector);
+  // GH #479 U3 v3 (a LIVE finding): a selector that does not
+  // resolve here (e.g. the target paragraph the pending revision itself altered, GH #393DEL's
+  // own live text) previously ALWAYS reported `target-unresolved`, letting adapter.cjs's r7 rule
+  // override the public reason with this family's own generic not-found message, masking the
+  // pending-revisions cause entirely -- the SAME overlap check text.cjs's own
+  // selectorOverlapsPendingChange already did for rewrite_paragraph, reused here verbatim via
+  // inventory.cjs's `selectorTextOverlapsPendingChange` (never a new mechanism).
+  const selText = selector && typeof selector.text === 'string' ? selector.text : '';
+  const overlapReason = () => (selectorTextOverlapsPendingChange(primary.document, primary.blocks, selText) ? 'target-in-pending-change' : 'target-unresolved');
+  if (!r.ok) return { carries: null, reason: overlapReason() };
+  const blockIndex = (primary.blocks || []).indexOf(r.target);
+  if (blockIndex < 0) return { carries: null, reason: overlapReason() };
+  return pendingRevisionCarryAt(primary.document, primary.blocks, blockIndex);
+}
+
+function rewriteTargetCarriesPendingRevision(primary, op) {
+  return diagnosePendingRevisionGate(primary, op).carries;
+}
+
 const isRange = op => typeof op.matchText === 'string';
 const splitWanted = wanted => ({
   text: Object.fromEntries(Object.entries(wanted).filter(([k]) => TEXT_KEYS.includes(k))),
@@ -444,18 +505,41 @@ function charFormats(block) {
   return out.length === block.liveText.length ? out : null;
 }
 
+/** The start index of the `n`-th (1-based) NON-OVERLAPPING occurrence of `needle` in `hay` -- the
+ * SAME left-to-right, non-overlapping match `occurrences()` above already counts (so the two never
+ * disagree on what "occurrence n of n" means). -1 if there is no such occurrence. */
+function nthOccurrenceStart(hay, needle, n) {
+  let at = 0;
+  for (let i = 1; i <= n; i += 1) {
+    const idx = hay.indexOf(needle, at);
+    if (idx < 0) return -1;
+    if (i === n) return idx;
+    at = idx + needle.length;
+  }
+  return -1;
+}
+
 /**
  * The formatting of the exact range `matchText` inside `block`, composed from the runs it overlaps.
  * Per text key: `format[k]` when every character agrees; `mixed` when they disagree; `unknown` when
  * any character's run did not return the property.
+ *
+ * GH #388: `occurrence` (1-based, optional) targets ONE of several occurrences in the same
+ * paragraph -- without it, more than one is still refused, named (now naming the escape hatch);
+ * with it, out-of-range is refused, named, the SAME shape comment-write.cjs's add_comment_on_match
+ * already uses for the identical situation.
  */
-function rangeState(block, matchText) {
+function rangeState(block, matchText, occurrence) {
   const chars = charFormats(block);
   if (!chars) return { ok: false, reason: 'range-format-unobservable' };
   const n = occurrences(block.liveText, matchText);
   if (n === 0) return { ok: false, reason: 'range-absent' };
-  if (n > 1) return { ok: false, reason: 'range-ambiguous-in-paragraph', occurrences: n };
-  const start = block.liveText.indexOf(matchText);
+  if (occurrence === undefined) {
+    if (n > 1) return { ok: false, reason: 'range-ambiguous-in-paragraph-use-occurrence', occurrences: n };
+  } else if (occurrence > n) {
+    return { ok: false, reason: `occurrence-out-of-range:${occurrence}/${n}`, occurrences: n };
+  }
+  const start = nthOccurrenceStart(block.liveText, matchText, occurrence === undefined ? 1 : occurrence);
   const end = start + matchText.length;
   const format = {};
   const mixed = [];
@@ -484,8 +568,8 @@ function parentAddressable(primary, block) {
 /** Range classification / verification core: {state, evidence} with state HOLDS | NOT_TERMINAL | FAIL_CLOSED. */
 function rangeTerminal(primary, block, op) {
   if (!parentAddressable(primary, block)) return { state: 'FAIL_CLOSED', evidence: { reason: 'format-parent-not-addressable', text: block.text } };
-  const r = rangeState(block, op.matchText);
-  if (!r.ok) return { state: 'FAIL_CLOSED', evidence: { reason: r.reason, text: block.text, matchText: op.matchText, occurrences: r.occurrences } };
+  const r = rangeState(block, op.matchText, op.occurrence);
+  if (!r.ok) return { state: 'FAIL_CLOSED', evidence: { reason: r.reason, text: block.text, matchText: op.matchText, occurrence: op.occurrence, occurrences: r.occurrences } };
   const w = splitWanted(op.format);
   const unknown = Object.keys(w.text).filter(k => r.unknown.includes(k));
   if (unknown.length) return { state: 'FAIL_CLOSED', evidence: { reason: 'range-terminal-property-unobservable', properties: unknown } };
@@ -570,7 +654,134 @@ function styleNamesOf(task) {
   return [...new Set(names)];
 }
 
+/**
+ * GH #418 v2: a pre-existing, MORE SPECIFIC FAIL_CLOSED reason from this family's own
+ * classifyInner() (e.g. a feature-specific unreadable-list refusal) always wins -- the
+ * document-wide tracked-changes check only overrides a result that was about to let a
+ * write through (APPLY/SATISFIED). This still refuses EVERY dispatch on a document whose
+ * track-changes state is unobservable or carries a pending revision (paragraph-lookup.cjs's
+ * own header comment has the full reasoning), it just never masks a MORE specific existing
+ * refusal with the generic one.
+ */
 function classify(primary, op) {
+  const result = classifyInner(primary, op);
+  // GH #479 U3 (reusing the U1 pattern verbatim -- text.cjs's own classify(), the SAME
+  // reasoning): SATISFIED means classifyInner already proved the terminal state holds -- ZERO
+  // dispatch, so the pending-revisions gate below (which exists to protect a WRITE from landing
+  // on an unproven target) has nothing to protect here.
+  if (result.state === 'SATISFIED') return result;
+  if (result.state !== 'FAIL_CLOSED') {
+    const trackGate = trackChangesRefusal(primary);
+    if (trackGate) {
+      const reason = trackGate.evidence && trackGate.evidence.reason;
+      // GH #479 U5b (a LIVE finding -- the FAZIS 1 ROUND_R/S diagnostic is in):
+      // `document-track-changes-on-unsupported` is deferred to this family's own
+      // classifyUnderTrackMode for a RANGE-TARGETED format_text ONLY (op.matchText present, the
+      // SAME `isRange(op)` this family already uses to pick rangeCommandBody over commandBody) --
+      // a WHOLE-PARAGRAPH format_text target stays at the UNCONDITIONAL blanket refusal below,
+      // out of this round's own scope (see trackedRangeCommandBody's own header comment for why
+      // this round is scoped to the range-level Builder primitives the LIVE diagnostic above
+      // measured, never the whole-paragraph ones commandBody issues). `revision-state-
+      // unobservable` stays the blanket refusal too, unaffected.
+      if (reason === 'document-track-changes-on-unsupported') {
+        if (isRange(op)) return classifyUnderTrackMode(primary, op, result);
+        return trackGate;
+      }
+      if (reason !== 'document-has-pending-revisions') return trackGate;
+      const diagnosis = diagnosePendingRevisionGate(primary, op);
+      if (diagnosis.carries === false) return result;
+      const diagnosisFields = { ...diagnosis };
+      delete diagnosisFields.carries;
+      return { ...trackGate, evidence: { ...trackGate.evidence, targetRevisionGate: diagnosisFields } };
+    }
+  }
+  return result;
+}
+
+/**
+ * GH #479 U5b (a LIVE finding -- the FAZIS 1 ROUND_R/S diagnostic is in): reached only
+ * when classifyInner() already said APPLY, track mode is on, AND op is RANGE-targeted (classify()'s
+ * own check, above -- a whole-paragraph target never reaches here).
+ *
+ * GH #479 U5b v2 (a code-review finding on v1, not LIVE): a RANGE-targeted format_text may STILL carry
+ * PARAGRAPH-level keys via `splitWanted()` (alignment/spacing/indent/shading/tabs/the four
+ * border sides/keepNext/keepLines/pageBreakBefore/widowControl/style -- `rangeCommandBody`'s own
+ * paraPr/SetStyle calls apply to the PARAGRAPH, never the matched run). v1's own `trackedRangeCommandBody`
+ * would still WRITE these under track mode, but this engine's own tracking for a paragraph-level
+ * property is NOT MEASURED here (ParaPr/pPrChange, or untracked entirely) -- `verifyFormatTracked`
+ * only ever looks for a new TextPr change, so a para-key write under track mode would mutate the
+ * LIVE document while verify reports FAIL, a dangerous asymmetry (a FAIL response hides a REAL
+ * side effect). Refused here, named, BEFORE the pending-revisions check (the SAME unconditional
+ * boundary the whole-paragraph case already has, classify()'s own check above) -- 0 dispatch, the
+ * document never touched.
+ *
+ * Otherwise, reuses diagnosePendingRevisionGate verbatim -- the SAME U1/U3 mechanism this family
+ * already has for track mode OFF, applied unconditionally here too (the SAME mechanism as track
+ * mode OFF, never a new gate): a target that carries one of the document's EXISTING pending
+ * revisions stays refused (document-has-pending-revisions); a target that could not be resolved
+ * at all stays refused too (carries === null, the SAME fail-closed direction every other
+ * U1-descended check in this card takes). Otherwise (a provably clean, TEXT-KEYS-ONLY target),
+ * classifyInner's OWN already-computed APPLY is returned verbatim -- resolve()/lower() (below)
+ * separately detect track mode is on and route the dispatch through this family's own tracked
+ * write mechanism (trackedRangeCommandBody), LIVE-measured to fit (the FAZIS 1 ROUND_R/S
+ * diagnostic).
+ */
+function classifyUnderTrackMode(primary, op, result) {
+  const unsupportedUnderTrackMode = Object.keys(splitWanted(op.format).para);
+  if (unsupportedUnderTrackMode.length) {
+    return { state: 'FAIL_CLOSED', evidence: { reason: 'document-track-changes-on-unsupported', unsupportedUnderTrackMode } };
+  }
+  const diagnosis = diagnosePendingRevisionGate(primary, op);
+  if (diagnosis.carries !== false) {
+    const diagnosisFields = { ...diagnosis };
+    delete diagnosisFields.carries;
+    return { state: 'FAIL_CLOSED', evidence: { reason: 'document-has-pending-revisions', targetRevisionGate: diagnosisFields } };
+  }
+  return result;
+}
+
+/** GH #479 U5b: the SAME field paragraph-lookup.cjs's own `trackChangesRefusal` reads
+ * (`primary.document.trackChanges.trackModeOn`), duplicated here rather than imported -- neither
+ * this family nor paragraph.cjs/text.cjs export it (paragraph.cjs's own `isTrackModeOn` header
+ * comment explains why: a shared helper across unrelated families is not any one round's own
+ * scope). */
+function isTrackModeOn(primary) {
+  return !!(primary && primary.document && primary.document.trackChanges && primary.document.trackChanges.trackModeOn === true);
+}
+
+/** GH #479 U5b: the target's own `engineInternalId`, when it resolves to a real one (never
+ * 'UNOBSERVABLE:...') -- the SAME paragraph-binding paragraph.cjs's own `engineIdOf` already uses
+ * (U5a/U5c), duplicated here for the SAME reason `isTrackModeOn` above is. */
+function engineIdOf(target) {
+  return target && typeof target.engineInternalId === 'string' && target.engineInternalId.indexOf('UNOBSERVABLE:') !== 0 ? target.engineInternalId : null;
+}
+
+function trackedListOf(primary) {
+  return trackedChangesListOf((primary && primary.document) || null, (primary && primary.blocks) || []);
+}
+
+/**
+ * Positional attach (write gate) (the review of the first version, narrowing it in this round): EVEN when
+ * inventory.cjs's own document-wide positional attach (Positional attach) resolved `target.format`
+ * (no longer null for a duplicate-text paragraph, positional mode proven), the WRITE chain past
+ * classifyInner() -- `rangeTerminal()`/`parentAddressable()` (document-wide text-uniqueness,
+ * BELOW) and `verifyPrimitive()` (formatting.cjs, the post-dispatch re-resolution; see its own
+ * comment) -- is STILL purely text-based and knows nothing about `attachMode`. Dispatching here
+ * regardless would land on an UNPROVEN occurrence under track mode, or (measured, offline) come
+ * back `VERIFY_CANNOT_PROVE_TERMINAL_STATE` after already mutating -- WORSE than today's clean,
+ * zero-dispatch refusal. So this check stands INDEPENDENTLY of `attachMode`, for BOTH
+ * whole-paragraph and range targeting, and runs AFTER the `!r.target.format` check above (that
+ * check already catches every case where position was NOT provable -- a length mismatch, or any
+ * failed pair -- with its own, unchanged `format-state-unreadable` reason; this one is reached
+ * ONLY when `target.format` is non-null, i.e. ONLY the newly-unblocked positional-rescue case).
+ * Binding the write chain itself to position (U3, a LATER, separate unit) is what will lift this.
+ */
+function formattableTextOccurrences(primary, text) {
+  return ((primary && primary.blocks) || []).filter(b => FORMATTABLE_KINDS.includes(b.kind) && norm(b.text) === norm(text)).length;
+}
+
+function classifyInner(primary, op) {
+
   if (op.format && op.format.style !== undefined && !styleExists(primary, op.format.style)) {
     return { state: 'FAIL_CLOSED', evidence: { reason: `format-style-does-not-exist:${op.format.style}` } };
   }
@@ -582,6 +793,9 @@ function classify(primary, op) {
   const r = resolveFormattable(primary, effectiveSelector(op));
   if (!r.ok) return { state: 'FAIL_CLOSED', evidence: { reason: `format-target-${String(r.ambiguity).toLowerCase()}` } };
   if (!r.target.format) return { state: 'FAIL_CLOSED', evidence: { reason: 'format-state-unreadable', text: r.target.text } };
+  if (formattableTextOccurrences(primary, r.target.text) > 1) {
+    return { state: 'FAIL_CLOSED', evidence: { reason: 'format-target-text-not-unique-write-unverifiable', text: r.target.text } };
+  }
   if (isRange(op)) {
     const t = rangeTerminal(primary, r.target, op);
     if (t.state === 'FAIL_CLOSED') return t;
@@ -595,17 +809,31 @@ function classify(primary, op) {
 }
 
 function resolve(primary, selector, ctx = {}) {
+  const op = ctx.operation || {};
+  let r;
   if (selector && selector.ref !== undefined) {
     const ref = ctx.refs && ctx.refs[selector.ref];
     const text = ref && ref.evidence && ref.evidence.text;
     if (typeof text !== 'string') return { ok: false, target: null, selector, ambiguity: 'REF_WITHOUT_TEXT' };
-    const op = ctx.operation;
-    if (op && typeof op.refText === 'string' && norm(op.refText) !== norm(text)) {
+    if (typeof op.refText === 'string' && norm(op.refText) !== norm(text)) {
       return { ok: false, target: null, selector, ambiguity: 'REF_RESULT_MISMATCH' };
     }
-    return resolveFormattable(primary, { text });
+    r = resolveFormattable(primary, { text });
+  } else {
+    r = resolveFormattable(primary, selector);
   }
-  return resolveFormattable(primary, selector);
+  // GH #479 U5b: tag the resolved target so lower() (which has no `primary` of its own) can pick
+  // the tracked write path -- the SAME `__trackedWrite` convention paragraph.cjs's own resolve()
+  // already uses (U5a/U5c), re-derived here at the EXECUTION-time resolution path. Scoped to a
+  // RANGE-targeted op (isRange(op)) ONLY -- a whole-paragraph format_text never reaches APPLY
+  // under track mode in the first place (classify()'s own check, above), so this branch is
+  // correctly unreachable for it in practice; checked here too, defensively, the SAME "never
+  // trust a prior stage's own gate alone" discipline this file's own diagnosePendingRevisionGate
+  // pairing already follows elsewhere.
+  if (r.ok && isRange(op) && isTrackModeOn(primary)) {
+    return { ...r, target: { ...r.target, __trackedWrite: true } };
+  }
+  return r;
 }
 
 function preDispatchCheck(op, target) {
@@ -617,10 +845,24 @@ function preDispatchCheck(op, target) {
 function lower(op, target) {
   if (isRange(op)) {
     const parentText = String(target.liveText);
+    // GH #388: the planned occurrence (1-based, default 1 -- the pre-existing single-occurrence
+    // case) and the planned total count -- the command re-counts live and writes ONLY when its own
+    // count still matches (comment-write.cjs's addBody does the same drift guard for the same reason).
+    const occurrence = op.occurrence === undefined ? 1 : op.occurrence;
+    const total = occurrences(parentText, op.matchText);
+    // GH #479 U5b: resolve()'s own `__trackedWrite` tag -- dispatch via this family's own tracked
+    // range primitive (trackedRangeCommandBody, below), never the untracked rangeCommandBody.
+    if (target.__trackedWrite === true) {
+      return {
+        kind: 'callCommand',
+        body: trackedRangeCommandBody(parentText, op.matchText, op.format, occurrence, total),
+        meta: Object.freeze({ family: 'formatting', action: 'formatTracked', targetText: parentText, matchText: op.matchText, occurrence, total, format: op.format, sessionAuthor: true, publicReceipt: true }),
+      };
+    }
     return {
       kind: 'callCommand',
-      body: rangeCommandBody(parentText, op.matchText, op.format),
-      meta: Object.freeze({ family: 'formatting', action: 'format', targetText: parentText, matchText: op.matchText, format: op.format }),
+      body: rangeCommandBody(parentText, op.matchText, op.format, occurrence, total),
+      meta: Object.freeze({ family: 'formatting', action: 'format', targetText: parentText, matchText: op.matchText, occurrence, total, format: op.format }),
     };
   }
   const targetText = String(target.text || '');
@@ -723,15 +965,20 @@ ${EXACT_PARAGRAPH_LOOKUP}
 }
 
 /**
- * The substring write: the parent by its exact text (one hit), then the literal matchText exactly
- * once INSIDE that paragraph (ApiParagraph.Search, measured live: paragraph-scoped counts 2 vs 1).
- * Text properties on the range, paragraph properties on the paragraph -- the source's split.
+ * The substring write: the parent by its exact text (one hit), then the matchText occurrence'th
+ * literal occurrence INSIDE that paragraph (ApiParagraph.Search, measured live: paragraph-scoped
+ * counts 2 vs 1). Text properties on the range, paragraph properties on the paragraph -- the
+ * source's split. GH #388: writes ONLY when the live re-count still equals the planned `total` (the
+ * SAME drift guard comment-write.cjs's addBody uses) -- a paragraph edited between plan and dispatch
+ * could otherwise land on the WRONG occurrence silently.
  */
-function rangeCommandBody(parentText, matchText, wanted) {
+function rangeCommandBody(parentText, matchText, wanted, occurrence, total) {
   return `
 try {
   const parentText = ${JSON.stringify(parentText)};
   const matchText = ${JSON.stringify(matchText)};
+  const occurrence = ${JSON.stringify(occurrence)};
+  const total = ${JSON.stringify(total)};
   const wanted = ${JSON.stringify(wanted)};
   const SPACE_WRITE_INPUT = ${JSON.stringify(BORDER_SPACE_WRITE_INPUT)}; // GH #314, see this family's own header comment
   const textOpts = { Numbering: false };
@@ -741,8 +988,9 @@ ${EXACT_PARAGRAPH_LOOKUP}
   const paragraph = exactParagraphOf(parentText);
   if (!paragraph || typeof paragraph.Search !== 'function') return;
   const hits = (paragraph.Search(matchText, true) || []).filter(r => String(r.GetText(textOpts) || '') === matchText);
-  if (hits.length !== 1) return;
-  const range = hits[0];
+  if (hits.length !== total) return;
+  const range = hits[occurrence - 1];
+  if (!range) return;
   let requestedStyle = null;
   // W-10-9: the SAME GetName()===name guard as commandBody above -- see its comment.
   if (Object.prototype.hasOwnProperty.call(wanted, 'style')) {
@@ -817,13 +1065,259 @@ ${EXACT_PARAGRAPH_LOOKUP}
 `;
 }
 
+/**
+ * GH #479 U5b (a LIVE finding -- the FAZIS 1 ROUND_R/S diagnostic already measured the
+ * mechanism): the SAME property-writes `rangeCommandBody` above
+ * already issues (`range.SetBold`/SetItalic/.../paraPr), wrapped in the SAME document-global
+ * `SetTrackRevisions(true)->op->restore` bracket paragraph.cjs's own `trackedInsertBody`/
+ * `trackedDeleteBody` (U5a/U5c) already prove LIVE -- not a new engine mechanism, one structural
+ * level DOWN from those (a run/range-level write, the SAME granularity track-insert.cjs/
+ * track-delete.cjs already use, but calling THIS family's own formatting primitives directly,
+ * never delegating to those modules' text-insert/-delete commands, which write TEXT content,
+ * never a property change). MEASURED LIVE: the engine records a NEW `w:rPrChange` on the target
+ * run (carrying the OLD values), bound by the change's own `reviewedElement` -- never
+ * `object.engineInternalId` alone, even though the same diagnostic found it DOES resolve here
+ * (unlike a pending-deletion paragraph, paragraph.cjs's own `verifyDeleteTracked` header comment);
+ * `verifyFormatTracked` below binds the SAME way, for the SAME reason.
+ *
+ * Every property-write line below is BYTE-IDENTICAL to `rangeCommandBody`'s own (never
+ * re-derived, to guarantee the two can never silently drift on which properties this family
+ * supports) -- the ONLY difference is the track-mode bracket around them, the style/occurrence
+ * pre-checks happening BEFORE the bracket (an unresolvable style or a drifted occurrence count is
+ * refused before track mode is ever toggled, the SAME ordering `rangeCommandBody`'s own silent
+ * `return` already uses), and a `{ok, reason, stage}` receipt replacing the original's silent
+ * `try {} catch (_) {}` (the SAME `publicReceipt` discipline every other tracked primitive in
+ * this adapter already follows -- a drift/style/write failure is NAMED here, never a silent
+ * no-op). This round is scoped to the RANGE-targeted shape only (classify()'s own `isRange(op)`
+ * check) -- a whole-paragraph format_text under track mode stays at the unconditional blanket
+ * refusal, out of scope (every LIVE round this unit measured is range-targeted:
+ * a matchText word, never a bare paragraph target).
+ *
+ * GH #479 U5b v2 (a code-review finding, not LIVE): `classifyUnderTrackMode` (above `classify()`) now
+ * refuses, named, BEFORE track mode is ever reached, whenever `op.format` carries a
+ * PARAGRAPH-level key (`splitWanted(op.format).para` non-empty) -- so the paraPr/SetStyle branches
+ * below are UNREACHABLE in practice with any `wanted` object this round's own dispatch path can
+ * ever produce. Left in, byte-identical to `rangeCommandBody`, rather than stripped: this function
+ * is a template-string GENERATOR, never executed by this harness itself (only the LIVE editor
+ * runs the text it returns) -- removing the paragraph-level branches here would diverge the two
+ * bodies for no live-measured benefit, and the actual safety boundary is the classify()-level
+ * gate, not this function's own shape.
+ *
+ * GH #479 U5b v4 (a LIVE finding: ROUND_T2A/T2B isolated the two halves of a combined
+ * italic+color request -- EACH alone APPLIES and lands live; ROUND_T2's own COMBINED request
+ * dispatches two writes onto the SAME `range` object fetched once, and the SECOND write (color)
+ * never reaches the live document, even though the engine still records a new `w:rPrChange` for
+ * it -- `freshFormatHolds` catches exactly this, correctly, reading `color:auto` after the write).
+ * v4's OWN fix (re-fetching a fresh range immediately before every individual write) was ITSELF
+ * measured wrong by a FOLLOW-UP LIVE run: the refusal still fired (`format-text-tracked-range-
+ * lost`), because the cause is not a stale `range` HANDLE -- it is that `paragraph.Search
+ * (matchText)` itself no longer reliably returns the SAME match-set (count or text) after a
+ * FIRST tracked property write, a precedent this adapter already names elsewhere (rich.cjs:365-
+ * 367, "the in-paragraph search [does not find] the text again" after `add_link`). Re-searching
+ * a SECOND time therefore does not help; v4's own `freshRange()` mechanism is REMOVED below.
+ *
+ * GH #479 U5b v5 (the fix that follows from that LIVE finding): every requested TEXT-KEY is
+ * written through ONE, single `range.SetTextPr(tp)` call on a FRESH `Api.CreateTextPr()`
+ * instance (`tp`), never through N separate `range.SetX()`/`range.GetTextPr().SetX()` calls --
+ * there is exactly ONE engine-visible mutation of the range's own formatting per dispatch, so a
+ * second write can never observe a search result the first write already moved. Every requested
+ * setter's EXISTENCE on `tp` is checked BEFORE track mode is ever toggled (the SAME ordering the
+ * style/occurrence pre-checks already use) -- a missing setter refuses named
+ * (`format-text-tracked-textpr-setter-unavailable`), 0 dispatch, document never touched.
+ * `range.SetTextPr(tp)` itself is skipped entirely when NO text key was requested (an op carrying
+ * ONLY paragraph-level keys) -- calling it with an untouched `tp` is NOT measured and is not
+ * risked here. Whether this single write MERGES onto the run's existing formatting or RESETS
+ * every UNREQUESTED text property to the engine's own defaults is this round's own open LIVE
+ * question (ROUND_T2/T4's own new `unrequested_properties_unchanged` check, plus the T2C/T2D/T2E
+ * diagnostic-only rounds) -- NOT assumed here either way. The paraPr/SetStyle branches are
+ * UNCHANGED (they write through `paragraph`, never `range`/`tp`, and are unreachable in practice
+ * regardless, per the v2 paragraph above) -- "byte-identical to `rangeCommandBody`" from here on
+ * describes ONLY those paraPr/SetStyle lines; the TEXT-KEY lines intentionally diverge from
+ * `rangeCommandBody` (which has no tracked-write ordering hazard to guard against, per this
+ * round's own scope -- `rangeCommandBody` itself is UNCHANGED).
+ *
+ * GH #479 U5b v6 (a LIVE finding): v5's own open question (above) is answered -- the single
+ * `SetTextPr(tp)` write MERGES, it does not reset unrequested properties (ROUND_T2's own
+ * `unrequested_properties_unchanged` check PASSED). ROUND_T4 still failed, on `fontSize` alone:
+ * `ApiRange.SetFontSize` (the direct `range` call `rangeCommandBody` above uses) takes POINTS,
+ * but `ApiTextPr.SetFontSize` (this `tp` instance) takes HALF-POINTS -- MEASURED, a request of
+ * 16 read back as 8 after the write (and the v5 raw-script T2C diagnostic shows the SAME
+ * doubling the OTHER direction: an existing 11-point run reads as 22 inside the script). `* 2` on
+ * write below. LIVE-confirmed on `tp` with track mode on (ROUND_T/T2/T4/T5): bold, italic, color,
+ * underline, fontSize (after this fix), highlight, strike, fontFamily, vertAlign, language.
+ * characterSpacing (SetSpacing, twentieths of a point) is LIVE-confirmed on this path too
+ * (ROUND_T6), once the per-run read carries the run's spacing (docx-driver.cjs, GH #318).
+ */
+function trackedRangeCommandBody(parentText, matchText, wanted, occurrence, total) {
+  return `
+try {
+  const parentText = ${JSON.stringify(parentText)};
+  const matchText = ${JSON.stringify(matchText)};
+  const occurrence = ${JSON.stringify(occurrence)};
+  const total = ${JSON.stringify(total)};
+  const wanted = ${JSON.stringify(wanted)};
+  const SPACE_WRITE_INPUT = ${JSON.stringify(BORDER_SPACE_WRITE_INPUT)}; // GH #314, see this family's own header comment
+  const TEXT_KEYS = ${JSON.stringify(TEXT_KEYS)}; // GH #479 U5b v5, see this function's own header comment
+  const textOpts = { Numbering: false };
+  const doc = Api.GetDocument();
+  if (!doc) return { ok: false, reason: 'document-unavailable', stage: 'PREFLIGHT' };
+  if (!parentText || !matchText) return { ok: false, reason: 'format-text-tracked-missing-target', stage: 'PREFLIGHT' };
+${EXACT_PARAGRAPH_LOOKUP}
+  const paragraph = exactParagraphOf(parentText);
+  if (!paragraph || typeof paragraph.Search !== 'function') return { ok: false, reason: 'format-text-tracked-parent-not_found', stage: 'TARGET' };
+  const hits = (paragraph.Search(matchText, true) || []).filter(r => String(r.GetText(textOpts) || '') === matchText);
+  if (hits.length !== total) return { ok: false, reason: 'format-text-tracked-occurrence-drift', stage: 'TARGET', hitCount: hits.length, expectedTotal: total };
+  const range = hits[occurrence - 1];
+  if (!range) return { ok: false, reason: 'format-text-tracked-occurrence-not_found', stage: 'TARGET' };
+  let requestedStyle = null;
+  // W-10-9: the SAME GetName()===name guard rangeCommandBody's own comment explains -- checked
+  // BEFORE track mode is ever toggled, the SAME ordering rangeCommandBody already uses.
+  if (Object.prototype.hasOwnProperty.call(wanted, 'style')) {
+    const rawStyle = doc.GetStyle(wanted.style);
+    requestedStyle = rawStyle && typeof rawStyle.GetName === 'function' && rawStyle.GetName() === wanted.style ? rawStyle : null;
+    if (!requestedStyle) return { ok: false, reason: 'format-text-tracked-style-not_found', stage: 'TARGET' };
+  }
+  // GH #479 U5b v5 (see this function's own header comment, a LIVE finding): a FRESH ApiTextPr,
+  // and every requested setter's EXISTENCE on it, checked BEFORE track mode is ever toggled --
+  // the SAME ordering the style/occurrence checks above already use.
+  let tp = null;
+  if (Object.keys(wanted).some(k => TEXT_KEYS.includes(k))) {
+    if (typeof Api.CreateTextPr !== 'function') return { ok: false, reason: 'format-text-tracked-createtextpr-unavailable', stage: 'PREFLIGHT' };
+    tp = Api.CreateTextPr();
+    if (!tp) return { ok: false, reason: 'format-text-tracked-createtextpr-unavailable', stage: 'PREFLIGHT' };
+    let missingSetter = null;
+    if ('bold' in wanted && typeof tp.SetBold !== 'function') missingSetter = 'bold';
+    if (!missingSetter && 'italic' in wanted && typeof tp.SetItalic !== 'function') missingSetter = 'italic';
+    if (!missingSetter && 'underline' in wanted && typeof tp.SetUnderline !== 'function') missingSetter = 'underline';
+    if (!missingSetter && 'strike' in wanted && typeof tp.SetStrikeout !== 'function') missingSetter = 'strike';
+    if (!missingSetter && 'fontFamily' in wanted && typeof tp.SetFontFamily !== 'function') missingSetter = 'fontFamily';
+    if (!missingSetter && 'fontSize' in wanted && typeof tp.SetFontSize !== 'function') missingSetter = 'fontSize';
+    if (!missingSetter && 'language' in wanted && typeof tp.SetLanguage !== 'function') missingSetter = 'language';
+    if (!missingSetter && 'color' in wanted && typeof tp.SetColor !== 'function') missingSetter = 'color';
+    if (!missingSetter && 'highlight' in wanted && typeof tp.SetHighlight !== 'function') missingSetter = 'highlight';
+    if (!missingSetter && 'vertAlign' in wanted && typeof tp.SetVertAlign !== 'function') missingSetter = 'vertAlign';
+    if (!missingSetter && 'characterSpacing' in wanted && typeof tp.SetSpacing !== 'function') missingSetter = 'characterSpacing';
+    if (missingSetter) return { ok: false, reason: 'format-text-tracked-textpr-setter-unavailable', stage: 'PREFLIGHT', missingSetter };
+  }
+  let wasTrackOn;
+  try { wasTrackOn = doc.IsTrackRevisions(); } catch (err) { return { ok: false, reason: 'track-read-threw', stage: 'TRACK_READ', error: String(err).slice(0, 200) }; }
+  window.__eoCommandPhase = 'track-on';
+  try { doc.SetTrackRevisions(true); } catch (err) { return { ok: false, reason: 'track-on-threw', stage: 'TRACK_ON', error: String(err).slice(0, 200), wasTrackOn }; }
+  let fmtOk = true; let fmtReason = null; let fmtStage = null; let fmtError = null;
+  const appliedProperties = [];
+  // GH #479 U5b v5 (see this function's own header comment, a LIVE finding): every requested
+  // TEXT_KEY is set on the ONE pre-flight-checked 'tp' instance, then written through ONE
+  // range.SetTextPr(tp) call -- never a direct range.SetX()/range.GetTextPr().SetX() call. tp is
+  // null when no TEXT_KEY was requested (the pre-flight above never created one), so the
+  // SetTextPr call itself is skipped in that case.
+  try {
+    window.__eoCommandPhase = 'format';
+    if (tp) {
+      if ('bold' in wanted) { tp.SetBold(wanted.bold); appliedProperties.push('bold'); }
+      if ('italic' in wanted) { tp.SetItalic(wanted.italic); appliedProperties.push('italic'); }
+      if ('underline' in wanted) { tp.SetUnderline(wanted.underline); appliedProperties.push('underline'); }
+      if ('strike' in wanted) { tp.SetStrikeout(wanted.strike); appliedProperties.push('strike'); }
+      if ('fontFamily' in wanted) { tp.SetFontFamily(wanted.fontFamily); appliedProperties.push('fontFamily'); }
+      // GH #479 U5b v6 (a LIVE finding): ApiRange.SetFontSize takes POINTS, but ApiTextPr.SetFontSize
+      // (this 'tp' instance) takes HALF-POINTS -- measured: an unconverted request of 16 read back as 8.
+      if ('fontSize' in wanted) { tp.SetFontSize(wanted.fontSize * 2); appliedProperties.push('fontSize'); }
+      if ('language' in wanted) { tp.SetLanguage(wanted.language); appliedProperties.push('language'); }
+      if ('color' in wanted) { tp.SetColor(Api.HexColor(wanted.color.replace('#', ''))); appliedProperties.push('color'); }
+      if ('highlight' in wanted) { tp.SetHighlight(wanted.highlight); appliedProperties.push('highlight'); }
+      if ('vertAlign' in wanted) { tp.SetVertAlign(wanted.vertAlign); appliedProperties.push('vertAlign'); }
+      // GH #318: LIVE-MEASURED twips hypothesis (see rangeCommandBody's own header comment).
+      if ('characterSpacing' in wanted) { tp.SetSpacing(Math.round(wanted.characterSpacing * 20)); appliedProperties.push('characterSpacing'); }
+      range.SetTextPr(tp);
+    }
+    if (fmtOk) {
+      const paraPr = paragraph.GetParaPr();
+      if (!paraPr) { fmtOk = false; fmtReason = 'format-text-tracked-para-pr-unavailable'; fmtStage = 'FORMAT'; }
+      else {
+        if ('alignment' in wanted) paraPr.SetJc(wanted.alignment === 'justify' ? 'both' : wanted.alignment);
+        if ('spaceBefore' in wanted) paraPr.SetSpacingBefore(wanted.spaceBefore * 20, false);
+        if ('spaceAfter' in wanted) paraPr.SetSpacingAfter(wanted.spaceAfter * 20, false);
+        if ('lineSpacing' in wanted) paraPr.SetSpacingLine(wanted.lineSpacing * 240, 'auto');
+        // GH #315: LIVE-MEASURED twips hypothesis (see rangeCommandBody's own header comment).
+        if ('lineSpacingRule' in wanted) paraPr.SetSpacingLine(Math.round(wanted.lineHeight * 20), wanted.lineSpacingRule);
+        if ('indentLeft' in wanted) paraPr.SetIndLeft(wanted.indentLeft * 20);
+        if ('indentRight' in wanted) paraPr.SetIndRight(wanted.indentRight * 20);
+        if ('indentFirstLine' in wanted) paraPr.SetIndFirstLine(wanted.indentFirstLine * 20);
+        if ('shading' in wanted) {
+          const hex = wanted.shading;
+          paraPr.SetShd('clear', parseInt(hex.slice(0, 2), 16), parseInt(hex.slice(2, 4), 16), parseInt(hex.slice(4, 6), 16));
+        }
+        if ('tabs' in wanted) {
+          const t = wanted.tabs;
+          paraPr.SetTabs(t.map(x => Math.round(x.pos * 20)), t.map(x => x.align));
+        }
+        // GH #314: space, when requested, goes through SPACE_WRITE_INPUT (see rangeCommandBody's
+        // own header comment).
+        if ('borderTop' in wanted) {
+          const b = wanted.borderTop;
+          const space = 'space' in b ? SPACE_WRITE_INPUT[b.space] : 0;
+          paraPr.SetTopBorder(b.style, Math.round(b.size * 8), space, parseInt(b.color.slice(0, 2), 16), parseInt(b.color.slice(2, 4), 16), parseInt(b.color.slice(4, 6), 16));
+        }
+        if ('borderBottom' in wanted) {
+          const b = wanted.borderBottom;
+          const space = 'space' in b ? SPACE_WRITE_INPUT[b.space] : 0;
+          paraPr.SetBottomBorder(b.style, Math.round(b.size * 8), space, parseInt(b.color.slice(0, 2), 16), parseInt(b.color.slice(2, 4), 16), parseInt(b.color.slice(4, 6), 16));
+        }
+        if ('borderLeft' in wanted) {
+          const b = wanted.borderLeft;
+          const space = 'space' in b ? SPACE_WRITE_INPUT[b.space] : 0;
+          paraPr.SetLeftBorder(b.style, Math.round(b.size * 8), space, parseInt(b.color.slice(0, 2), 16), parseInt(b.color.slice(2, 4), 16), parseInt(b.color.slice(4, 6), 16));
+        }
+        if ('borderRight' in wanted) {
+          const b = wanted.borderRight;
+          const space = 'space' in b ? SPACE_WRITE_INPUT[b.space] : 0;
+          paraPr.SetRightBorder(b.style, Math.round(b.size * 8), space, parseInt(b.color.slice(0, 2), 16), parseInt(b.color.slice(2, 4), 16), parseInt(b.color.slice(4, 6), 16));
+        }
+        if ('keepNext' in wanted) paraPr.SetKeepNext(wanted.keepNext);
+        if ('keepLines' in wanted) paraPr.SetKeepLines(wanted.keepLines);
+        if ('pageBreakBefore' in wanted) paraPr.SetPageBreakBefore(wanted.pageBreakBefore);
+        if ('widowControl' in wanted) paraPr.SetWidowControl(wanted.widowControl);
+      }
+    }
+    if (fmtOk && requestedStyle) paragraph.SetStyle(requestedStyle);
+  } catch (err) {
+    fmtOk = false; fmtReason = 'format-text-tracked-write-threw'; fmtStage = 'FORMAT'; fmtError = String(err).slice(0, 200);
+  }
+  // The restore ALWAYS runs here, whatever fmtOk says -- the SAME never-skipped,
+  // never-silently-swallowed restore discipline every other tracked primitive's commandBody uses.
+  window.__eoCommandPhase = 'track-restore';
+  let restoreError = null;
+  let trackAfterRestore = null;
+  try {
+    doc.SetTrackRevisions(wasTrackOn);
+    trackAfterRestore = doc.IsTrackRevisions();
+  } catch (err) {
+    restoreError = String(err).slice(0, 200);
+  }
+  if (restoreError !== null || trackAfterRestore !== wasTrackOn) {
+    return { ok: false, reason: 'track-restore-failed', stage: 'TRACK_RESTORE', wasTrackOn, trackAfterRestore, error: restoreError, formatOk: fmtOk, formatReason: fmtReason };
+  }
+  window.__eoCommandPhase = 'done';
+  return fmtOk ? { ok: true } : { ok: false, reason: fmtReason, stage: fmtStage, error: fmtError, appliedProperties };
+} catch (err) { return { ok: false, reason: 'threw', stage: 'UNEXPECTED', error: String(err).slice(0, 200) }; }
+`;
+}
+
 function targetTextOf(before, op) {
   const t = before ? resolveFormattable(before.primary, effectiveSelector(op)).target : null;
   return t ? t.text : null;
 }
 
-/** L1: the target, found again by its text in the FRESH after-state, carries the wanted formatting. */
+/** L1: the target, found again by its text in the FRESH after-state, carries the wanted
+ * formatting. GH #479 U5b: track mode on, RANGE-targeted (the SAME `isRange(op)` scoping
+ * classify()/resolve() already use) routes to `verifyFormatTracked` instead -- the SAME
+ * `isTrackModeOn(before.primary)` read paragraph.cjs's own `verifyPrimitive` already relies on,
+ * re-derived at verify-time rather than cached (never trusting a flag the dispatch side set). A
+ * whole-paragraph format_text is never dispatched as `__trackedWrite` in the first place
+ * (resolve()'s own comment), so `isRange(op)` alone, without a further check here, is the
+ * correct, sufficient discriminator -- the SAME shape paragraph.cjs's own INSERT branch already
+ * uses, unconditionally. */
 function verifyPrimitive(op, before, after) {
+  if (isTrackModeOn(before.primary) && isRange(op)) return verifyFormatTracked(op, before, after);
   const text = targetTextOf(before, op);
   if (text === null) return { ok: false, evidence: { reason: 'target not resolvable in the before-state' } };
   const now = resolveFormattable(after.primary, { text });
@@ -834,6 +1328,75 @@ function verifyPrimitive(op, before, after) {
   }
   const m = compare(now.target.format, op.format);
   return { ok: m.ok, evidence: { text, format: op.format, observed: now.target.format, missing: m.missing, unobservable: m.unobservable } };
+}
+
+/**
+ * GH #479 U5b (a LIVE finding -- the FAZIS 1 ROUND_R/S diagnostic already measured the
+ * mechanism): the mirror image of paragraph.cjs's own
+ * `verifyInsertTracked`/`verifyDeleteTracked`, for a run/range-level tracked FORMAT instead of a
+ * whole-paragraph tracked insert/delete. Proven from the FRESH after-state, TWO things together
+ * (either alone would also pass a mechanism that only pended the change without ever making it
+ * live, or only wrote it live without ever tracking it):
+ *   (a) at least one NEW, unresolved-type 'other'/'TextPr' change (inventory.cjs's own
+ *       CHANGE_TYPE_OF only maps TextAdd/TextRem -- a formatting change surfaces as rawType
+ *       'TextPr', located by `reviewedElement`, the SAME r4 mechanism GH #479 U1 already
+ *       measured) is present, not already there before this operation ran (the SAME before/after
+ *       novelty discipline `verifyInsertTracked`/`verifyDeleteTracked` already use), bound to the
+ *       target paragraph's own `engineInternalId` when that resolves (`reviewedElement` primary
+ *       -- per the U5c lesson, `object.engineInternalId` is never trusted ALONE, even though the
+ *       same diagnostic found it DOES resolve here, unlike a pending-deletion paragraph), falling
+ *       back to `object.blockIndex === beforeIndex` the SAME way `verifyDeleteTracked`'s own
+ *       `boundTo` does, AND zero NEW 'other' changes that are NOT bound to this target;
+ *   (b) the SAME fresh, registered `rangeTerminal` check the untracked branch above already uses,
+ *       on the after-state -- a tracked write is STILL a REAL property change the reader must
+ *       see live (the same diagnostic's own measurement: `read_formatting bold:true` right after the
+ *       tracked write, before any accept/reject), never merely a pending-change-list entry.
+ *
+ * GH #479 U5b v2 (a code-review finding on v1, not LIVE): v1 required EXACTLY one new bound
+ * TextPr match (`=== 1`). Too strict by construction: when the matched range spans more than one
+ * pre-existing run with DIFFERING formatting, the engine is EXPECTED to write ONE `w:rPrChange`
+ * PER RUN it touches -- a SINGLE correct operation can legitimately produce 2+ new, target-bound
+ * TextPr changes (this specific multi-run shape itself was never LIVE-measured; it is a
+ * deduction from the engine's own per-run tracking model, GH #479 U5b v4's own header comment
+ * above has the finding that WAS LIVE-measured for this function). `>= 1` (not `=== 1`) for the
+ * bound count; the UNBOUND count (any new 'other' change this operation did NOT touch) must
+ * still be exactly 0 -- an unrelated new pending formatting change elsewhere must never be
+ * silently absorbed into this operation's own proof.
+ */
+function verifyFormatTracked(op, before, after) {
+  const beforeTarget = resolveFormattable(before.primary, effectiveSelector(op));
+  if (!beforeTarget.ok) return { ok: false, evidence: { reason: 'target not resolvable in the before-state' } };
+  const text = beforeTarget.target.text;
+  const targetEngineId = engineIdOf(beforeTarget.target);
+  const paragraphBound = targetEngineId !== null;
+  const beforeIndex = (before.primary.blocks || []).indexOf(beforeTarget.target);
+
+  const now = resolveFormattable(after.primary, { text });
+  if (!now.ok) return { ok: false, evidence: { text, reason: `target-after-${String(now.ambiguity).toLowerCase()}` } };
+
+  const beforeList = trackedListOf(before.primary);
+  if (!beforeList) return { ok: false, evidence: { reason: 'before-tracked-changes-unreadable' } };
+  const afterList = trackedListOf(after.primary);
+  if (!afterList) return { ok: false, evidence: { reason: 'after-tracked-changes-unreadable' } };
+  const beforeOtherSignatures = new Set(beforeList.changes.filter(c => c.type === 'other').map(c => `${c.rawType}\u0000${c.author}\u0000${String(c.date)}\u0000${c.reviewedElement}`));
+
+  const boundTo = c => {
+    if (paragraphBound && c.reviewedElement !== null && c.reviewedElement !== undefined && String(c.reviewedElement) === String(targetEngineId)) return true;
+    return beforeIndex >= 0 && !!c.object && c.object.blockIndex === beforeIndex;
+  };
+
+  const newOtherChanges = afterList.changes.filter(c => c.type === 'other'
+    && !beforeOtherSignatures.has(`${c.rawType}\u0000${c.author}\u0000${String(c.date)}\u0000${c.reviewedElement}`));
+  const boundTextPrMatches = newOtherChanges.filter(c => c.rawType === 'TextPr' && boundTo(c));
+  const unboundMatches = newOtherChanges.filter(c => !boundTo(c));
+  const boundCount = boundTextPrMatches.length;
+  const unboundNewCount = unboundMatches.length;
+
+  const t = rangeTerminal(after.primary, now.target, op);
+  const freshFormatHolds = t.state === 'HOLDS';
+
+  const ok = boundCount >= 1 && unboundNewCount === 0 && freshFormatHolds;
+  return { ok, evidence: { text, format: op.format, paragraphBound, beforeIndex, boundCount, unboundNewCount, freshFormatHolds, level: 'RANGE_TRACKED' } };
 }
 
 const paragraphKey = b => (FORMATTABLE_KINDS.includes(b.kind) ? `${b.kind}|${b.level || ''}|${norm(b.text)}` : null);
@@ -903,8 +1466,8 @@ function verifyPreservation(op, before, after) {
  */
 function rangePreservation(op, target, before, after) {
   const now = resolveFormattable(after.primary, { text: target.text });
-  const b = rangeState(target, op.matchText);
-  const a = now.ok ? rangeState(now.target, op.matchText) : { ok: false, reason: 'target-after-unresolved' };
+  const b = rangeState(target, op.matchText, op.occurrence);
+  const a = now.ok ? rangeState(now.target, op.matchText, op.occurrence) : { ok: false, reason: 'target-after-unresolved' };
   if (!b.ok || !a.ok) return { ok: false, reason: !b.ok ? `before-${b.reason}` : `after-${a.reason}` };
   if (b.start !== a.start || b.chars.length !== a.chars.length) return { ok: false, reason: 'range-position-changed' };
   const requested = Object.keys(op.format).filter(k => TEXT_KEYS.includes(k));
@@ -975,7 +1538,14 @@ function producedText(op) {
 module.exports = {
   plan, classify, resolve, preDispatchCheck, lower, commandBody, verifyPrimitive, verifyPreservation,
   wholeTaskChecks, producedText, normalizeWanted, compare, blockText, rangeState, rangeCommandBody,
-  styleNamesOf, BORDER_SPACE_WRITE_INPUT, BORDER_SPACE_POINTS,
+  styleNamesOf, BORDER_SPACE_WRITE_INPUT, BORDER_SPACE_POINTS, formattableTextOccurrences,
+  // GH #479 U5b: track mode ON, RANGE-targeted format_text -- offline tests call these directly,
+  // the SAME shape paragraph.cjs's own U5a/U5c exports already follow.
+  classifyUnderTrackMode, isTrackModeOn, trackedRangeCommandBody, verifyFormatTracked,
+  // GH #479 U3: the family-interface methods adapterTrackChangesGate (adapter.cjs) reads --
+  // the SAME {carries, reason} / boolean-or-null contract text.cjs's own rewrite_paragraph
+  // already exposes.
+  diagnosePendingRevisionGate, rewriteTargetCarriesPendingRevision,
   // GH #317: header-footer.cjs's own `format` field reuses these AS-IS (one validator/comparator,
   // not a second copy) to add `tabs` support -- the SAME W-09 shape this family already ships for
   // body paragraphs (points, align restricted to TAB_ALIGNS).

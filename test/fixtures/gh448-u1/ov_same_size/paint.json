@@ -1,0 +1,33 @@
+{
+ "pages": [
+  {
+   "page": 1,
+   "elements": [
+    {
+     "type": "path",
+     "order": 0,
+     "bboxPt": [
+      100,
+      100,
+      250,
+      200
+     ],
+     "shape": "rect",
+     "closed": true
+    },
+    {
+     "type": "path",
+     "order": 1,
+     "bboxPt": [
+      160,
+      140,
+      310,
+      240
+     ],
+     "shape": "rect",
+     "closed": true
+    }
+   ]
+  }
+ ]
+}

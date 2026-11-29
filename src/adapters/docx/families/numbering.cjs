@@ -1,6 +1,7 @@
 'use strict';
 
-const { EXACT_PARAGRAPH_LOOKUP } = require('./paragraph-lookup.cjs');
+const { EXACT_PARAGRAPH_LOOKUP, trackChangesRefusal } = require('./paragraph-lookup.cjs');
+const { isExemptAnchored, withPendingRevisionPreservation, pendingRevisionTargetGate, numberingHostBlocks, textHostBlocks } = require('./doc-level-revision-exemption.cjs');
 const { norm, textUnits } = require('../inventory.cjs');
 const { listState, levelReferencedBy, sharedAbstractWith, listMembersOf } = require('./list.cjs');
 
@@ -61,7 +62,15 @@ const CODE_TABLE = Object.freeze({
   none: { numFmt: 'none', lvlText: '' },
 });
 const DEFAULT_BULLET_SYMBOL = '-';
-const MEASURED_ALIGN = Object.freeze(['left']);
+// GH #506: widened from 'left' only -- SetCustomType(numFmt, lvlText, align) takes the align string
+// directly (the SAME call as the 'left' case, no translation), so the widening is the WHOLE gate here;
+// PENDING LIVE confirmation that 'center'/'right' persist the same way 'left' was measured to (W07-1d/
+// W07-3). *** NOTE: `custom` itself is NOT released to the product schema yet (docx-write-tools.cjs's
+// own set_numbering properties omit it; test/acceptance/gh248-docx-set-numbering.test.cjs:62-64 names
+// this explicitly, UNKNOWN_FIELD even for the already-measured 'left' value) -- this widening therefore
+// cannot be exercised through the registered docx_execute_task path today. See the LIVE technique-probe
+// below and the card's own delivery note for the scope this leaves open. ***
+const MEASURED_ALIGN = Object.freeze(['left', 'center', 'right']);
 // GH #319 (LIVE-measured, gh319-bulletcolorfont-probe-20261028): the bullet GLYPH itself carries
 // NO direct colour/font setter on the level object -- only through `level.GetTextPr()` (the SAME
 // split run-level text-properties shape formatting.cjs's own `range.SetColor`/`SetFontFamily` use
@@ -216,7 +225,33 @@ function sharedWith(primary, state) {
   return numberingUnits(primary).filter(u => u.numId !== null && u.numId === state.numId && u.level === state.level && u.text !== want).map(u => u.text);
 }
 
+/**
+ * GH #418 v2: a pre-existing, MORE SPECIFIC FAIL_CLOSED reason from this family's own
+ * classifyInner() (e.g. a feature-specific unreadable-list refusal) always wins -- the
+ * document-wide tracked-changes check only overrides a result that was about to let a
+ * write through (APPLY/SATISFIED). This still refuses EVERY dispatch on a document whose
+ * track-changes state is unobservable or carries a pending revision (paragraph-lookup.cjs's
+ * own header comment has the full reasoning), it just never masks a MORE specific existing
+ * refusal with the generic one.
+ */
 function classify(primary, op) {
+  const result = classifyInner(primary, op);
+  if (result.state !== 'FAIL_CLOSED') {
+    const trackGate = trackChangesRefusal(primary);
+    // GH #479 U10.9: `document-has-pending-revisions` ONLY opens, and only past the dispatch-BEFORE target gate (host = every list block on the target's numbering,
+    // plus the target item's own block): a numbering-level write changes the format of every item on that numbering at that level.
+    if (trackGate && trackGate.evidence && trackGate.evidence.reason === 'document-has-pending-revisions' && isExemptAnchored(op)) {
+      if (result.state !== 'APPLY') return result;
+      const ns = numberingState(primary, keyTextOf(op));
+      const hosts = ns.ok ? [...new Set([...numberingHostBlocks(primary, ns.state.numId), ...textHostBlocks(primary, ns.state.text)])] : [];
+      return pendingRevisionTargetGate(primary, op, hosts) || result;
+    }
+    if (trackGate) return trackGate;
+  }
+  return result;
+}
+function classifyInner(primary, op) {
+
   const text = keyTextOf(op);
   const ns = numberingState(primary, text);
   if (!ns.ok) return { state: 'FAIL_CLOSED', evidence: { reason: ns.reason, text } };
@@ -453,7 +488,7 @@ function numberingUnits(primary) {
  * effect, not a side effect); every item on a DIFFERENT numId must be unchanged; the document body
  * text otherwise unchanged (same `textUnits`/`norm` convention as list.cjs/page-setup.cjs).
  */
-function verifyPreservation(op, before, after) {
+function verifyPreservationCore(op, before, after) {
   const text = keyTextOf(op);
   const b = numberingState(before && before.primary, text);
   if (!b.ok) return { ok: false, evidence: { reason: `before-${b.reason}` } };
@@ -524,6 +559,12 @@ function wholeTaskChecks(op, finalObservation) {
 // refs: not a producer -- set_numbering never changes the target's own text.
 function producedText() {
   return null;
+}
+
+/** GH #479 U10.9: the pending-revision re-proof rides on the family's own L3 (additive; `ok` follows the core, a changed revision set fails it, named). */
+function verifyPreservation(op, before, after) {
+  const core = verifyPreservationCore(op, before, after);
+  return isExemptAnchored(op) ? withPendingRevisionPreservation(core, before, after) : core;
 }
 
 module.exports = {

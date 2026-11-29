@@ -96,7 +96,7 @@ test('MCP initialize + tools/list: the READ tools keep their schema next to xlsx
   const init = await s.send('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '0' } });
   assert.equal(init.result.serverInfo.name, 'euro-office-product');
   const list = await s.send('tools/list', {});
-  assert.deepEqual(list.result.tools.map(t => t.name), ['product_status', 'xlsx_read', 'docx_read', 'xlsx_execute_task', 'docx_execute_task', 'document_create']);
+  assert.deepEqual(list.result.tools.map(t => t.name), ['product_status', 'xlsx_read', 'docx_read', 'xlsx_execute_task', 'docx_execute_task', 'document_create', 'docx_render_pdf', 'pdf_render_pages', 'pdf_page_geometry', 'pdf_compare_pages', 'pdf_graphics_inventory', 'pdf_table_geometry', 'pdf_chart_semantics', 'docx_table_render_geometry', 'docx_rendered_objects', 'docx_rendered_lines', 'docx_reference_map', 'docx_effective_fonts', 'docx_editable_objects']);
   for (const t of list.result.tools.filter(x => x.name === 'xlsx_read' || x.name === 'docx_read')) {
     assert.equal(t.inputSchema.additionalProperties, false);
     assert.deepEqual(t.inputSchema.required, ['fileId', 'operation']);
@@ -125,7 +125,8 @@ test('ACCEPTED_INTENTS: the allowlist is exactly xlsx 5 + docx 5 and the MCP sch
   // GH #363 2nd unit: read_effective_fill -> ACCEPTED (per-cell CF-evaluated fill, bounded to 200 cells,
   // through the DS Bridge candidate sheet.cells.compiledStyle.read/v1, NOT installed anywhere).
   assert.deepEqual(acc('xlsx'), ['workbook_overview', 'read_range', 'read_validations', 'read_charts', 'read_pivots', 'read_drawings', 'read_conditional_formats', 'read_effective_fill', 'read_layout', 'read_freeze_panes', 'read_sheet_state', 'read_page_setup', 'read_filter', 'read_comments', 'read_tables', 'read_hyperlinks', 'read_protection', 'read_print_area', 'read_defined_names', 'read_runs', 'read_array_formulas', 'read_print_rendering']);
-  assert.deepEqual(acc('docx'), ['read_text', 'read_formatting', 'read_tables', 'read_headers_footers', 'read_page_setup', 'read_bookmarks', 'read_numbering', 'read_styles', 'read_notes', 'read_images', 'read_comments', 'read_section_flags']);
+  // GH #420 U2 round 3: read_content_controls PARTIAL -> ACCEPTED.
+  assert.deepEqual(acc('docx'), ['read_text', 'read_formatting', 'read_tables', 'read_headers_footers', 'read_page_setup', 'read_bookmarks', 'read_numbering', 'read_styles', 'read_notes', 'read_images', 'read_content_controls', 'read_comments', 'read_core_properties', 'read_note_numbering', 'read_section_flags', 'read_shapes', 'read_charts', 'read_tracked_changes']);
   assert.deepEqual(inputSchema('xlsx').properties.operation.enum, acc('xlsx'));
   assert.deepEqual(inputSchema('docx').properties.operation.enum, acc('docx'));
 });
@@ -256,6 +257,24 @@ test('SESSION_RELEASE on every exit: a refused open, a runtime refusal and a thr
   assert.equal(gate.active(), 0);
   await assert.rejects(mk({ runtime: runtimeOk, createDriver: () => { throw new Error('boom'); } }).handler({ fileId: DOCX_FILE, operation: 'read_text' }));
   assert.equal(gate.active(), 0);
+});
+
+// GH #431 U2: a driver's open() may attach a `diagnostics` object (a maintainer's decision #1, internal tracker) -- it
+// rides through to the OPEN_FAILED result unchanged; a driver that never attaches one (every pre-U2 fake/real
+// driver) gets `null`, never a guessed `{}`.
+test('OPEN_FAILED carries the driver\'s own `diagnostics` through unchanged; absent -> null, never guessed', async () => {
+  const gate = createSessionGate();
+  const { createReadTool } = require('../../src/server/read-tools.cjs');
+  const b = broker();
+  const mk = opts => createReadTool('docx', { configSource: b.source, gate, ...opts });
+  const runtimeOk = { check: () => ({ ok: true }), load: () => ({ ok: false }) };
+  const diag = { dsEvents: [{ tMs: 1, kind: 'ready' }], phases: { navigateMs: 5 } };
+  const withDiag = await mk({ runtime: runtimeOk, createDriver: () => ({ open: async () => ({ ok: false, detail: 'x', diagnostics: diag }), close: async () => ({}) }) })
+    .handler({ fileId: DOCX_FILE, operation: 'read_text' });
+  assert.deepEqual(withDiag.diagnostics, diag);
+  const withoutDiag = await mk({ runtime: runtimeOk, createDriver: () => ({ open: async () => ({ ok: false, detail: 'x' }), close: async () => ({}) }) })
+    .handler({ fileId: DOCX_FILE, operation: 'read_text' });
+  assert.equal(withoutDiag.diagnostics, null);
 });
 
 // ---- browser runtime -------------------------------------------------------------------------------------------------

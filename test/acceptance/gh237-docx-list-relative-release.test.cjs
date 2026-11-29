@@ -104,7 +104,10 @@ test('SCHEMA: a RELATIVE step is refused unless its task is exactly [absolute an
 });
 
 test('SCHEMA: remove_list is that ONE step; the #236 list rule is unchanged (an anchor next to anything but its relative step is still refused)', () => {
-  for (const steps of [[rm(L1), rm(L2)], [rm(L1), al(P1, 'bullet')], [al(P1, 'bullet'), rm(P1)], [al(P1, 'bullet'), al(P2, 'bullet')]]) {
+  // GH #392: [apply_list, apply_list] of the SAME type+level is now RELEASED (own file,
+  // gh392-docx-multi-item-apply-list.test.cjs) -- removed from this "still refused" list; a mixed
+  // type pair keeps this test's own point.
+  for (const steps of [[rm(L1), rm(L2)], [rm(L1), al(P1, 'bullet')], [al(P1, 'bullet'), rm(P1)], [al(P1, 'bullet'), al(P2, 'numbered')]]) {
     const v = D.validateDocxWriteRequest(req(steps));
     assert.equal(v.code, 'REFUSED_SHAPE', JSON.stringify(steps.map(s => s.intent)));
   }
@@ -113,7 +116,7 @@ test('SCHEMA: remove_list is that ONE step; the #236 list rule is unchanged (an 
 test('ALLOWLIST: every OTHER routed docx intent is still REFUSED_NOT_ALLOWLISTED pre-dispatch, even next to a valid step (set_numbering joined with GH #248)', () => {
   const others = D.docxRoutedIntents();
   for (const i of W.DOCX_WRITE_ALLOWLIST) others.delete(i);
-  assert.equal(others.size, 0); // GH #308: insert_table joined the allowlist too -- the array is current, nothing withheld
+  assert.deepEqual([...others].sort(), []); // GH #480 U4b kor6 (owner "ami kesz azt zarjuk", the owner): accept_change/reject_change RELEASED -- nothing routed remains outside the allowlist
   assert.ok(others.size >= 0);
   for (const intent of others) {
     const v = D.validateDocxWriteRequest(req([rm(L1), { intent }]));
@@ -294,10 +297,9 @@ test('PRE-DISPATCH refusals never open a session: a refused list-relative task o
 // ---- the release gate ------------------------------------------------------------------------------------------------------
 
 test('GATE: the DOCX allowlist is exactly the accepted set (both halves agree); a one-sided change withholds only docx_execute_task', () => {
-  assert.deepEqual([...W.DOCX_WRITE_ALLOWLIST], ['rewrite_paragraph', 'insert_paragraph_before', 'insert_paragraph_after', 'delete_paragraph', 'move_paragraph_before', 'move_paragraph_after', 'apply_list', 'set_list_level', 'indent_list_item', 'outdent_list_item', 'remove_list', 'replace_table_cell', 'format_text', 'insert_table_row_before', 'insert_table_row_after', 'delete_table_row', 'insert_table_column_before', 'insert_table_column_after', 'delete_table_column', 'merge_table_cells', 'split_table_cell', 'format_table', 'set_page_setup', 'edit_header', 'edit_footer', 'define_style', 'modify_style', 'set_numbering', 'set_list_type', 'add_footnote', 'add_endnote', 'add_link', 'add_bookmark', 'resolve_comment', 'reply_comment', 'add_comment_on_match', 'set_image_size', 'set_image_wrap', 'insert_table', 'insert_section_break', 'insert_image', 'insert_paragraphs', 'insert_shape', 'insert_chart', 'delete_image', 'replace_image']);
+  assert.deepEqual([...W.DOCX_WRITE_ALLOWLIST], ['rewrite_paragraph', 'insert_paragraph_before', 'insert_paragraph_after', 'delete_paragraph', 'move_paragraph_before', 'move_paragraph_after', 'apply_list', 'set_list_level', 'indent_list_item', 'outdent_list_item', 'remove_list', 'replace_table_cell', 'format_text', 'insert_table_row_before', 'insert_table_row_after', 'delete_table_row', 'insert_table_column_before', 'insert_table_column_after', 'delete_table_column', 'merge_table_cells', 'split_table_cell', 'format_table', 'format_table_cell', 'set_table_dimensions', 'set_page_setup', 'edit_header', 'edit_footer', 'define_style', 'modify_style', 'set_numbering', 'set_list_type', 'add_footnote', 'add_endnote', 'add_link', 'add_bookmark', 'resolve_comment', 'reply_comment', 'add_comment_on_match', 'set_image_size', 'set_image_wrap', 'set_image_position', 'insert_table', 'insert_section_break', 'insert_image', 'insert_paragraphs', 'insert_shape', 'insert_chart', 'delete_image', 'replace_image', 'edit_comment', 'delete_comment', 'edit_footnote', 'edit_endnote', 'delete_footnote', 'delete_endnote', 'remove_bookmark', 'resize_shape', 'set_shape_fill', 'set_shape_corner_radius', 'set_shape_line', 'set_shape_position', 'set_chart_position', 'set_group_position', 'set_textbox_layout', 'set_textbox_text', 'delete_shape', 'resize_chart', 'delete_chart', 'remove_link', 'remove_section_break', 'update_table_of_contents', 'accept_all_changes', 'reject_all_changes', 'insert_text_tracked', 'delete_text_tracked', 'replace_text_tracked', 'accept_change', 'reject_change', 'set_core_properties', 'set_content_control_value', 'set_note_numbering', 'replace_text', 'insert_cross_reference', 'set_z_order', 'format_table_cell_text', 'format_chart', 'set_chart_data', 'group_drawings', 'ungroup_drawing', 'insert_page_break', 'set_image_alt_text', 'set_image_wrap_distances', 'set_shape_wrap_distances']);
   assert.deepEqual([...W.DOCX_WRITE_ALLOWLIST], [...T.ACCEPTED_DOCX_WRITE_ALLOWLIST]);
-  assert.deepEqual(T.writeReleaseGate(), { ok: true, violations: [] });
-  const xlsx = [...T.ACCEPTED_XLSX_WRITE_ALLOWLIST];
+  assert.deepEqual(T.writeReleaseGate(), { ok: true, violations: [] });  const xlsx = [...T.ACCEPTED_XLSX_WRITE_ALLOWLIST];
   const pre = [...W.DOCX_WRITE_ALLOWLIST].slice(0, 9);
   assert.equal(T.writeReleaseGate({ xlsxAllowlist: xlsx, docxAllowlist: pre, format: 'docx' }).ok, false, 'the pre-#237 list no longer matches');
   assert.equal(T.writeReleaseGate({ xlsxAllowlist: xlsx, docxAllowlist: pre, format: 'xlsx' }).ok, true);

@@ -7,7 +7,7 @@ deterministic pass from the /25 candidate block (../rev25-candidate/bridge-block
 /26 = /25 + EXACTLY TWO handler-body changes, to worksheet.copy/v1 and sheet.table.write/v1 -- no new capability,
 no capability removed, no other handler touched:
 
-THE LELET (f0451f47 card, a maintainer's the production host /25 window measurement, DS card #ref): on a workbook carrying a bare,
+THE LELET (ref card, a maintainer's the production host /25 window measurement, DS card #ref): on a workbook carrying a bare,
 attribute-less <workbookProtection/> element, copy_sheet refused DISPATCH_REFUSED_NOT_PROVEN_PRE_DISPATCH while the
 other four sheet-structure operations APPLIED. Code reading (not itself a live measurement) found the cause: both
 worksheet.copy/v1 and sheet.table.write/v1 guard on `e.asc_isProtectedWorkbook() !== false` -- a SEPARATE engine

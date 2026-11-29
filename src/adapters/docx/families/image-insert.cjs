@@ -1,10 +1,14 @@
 'use strict';
 
 const { norm, textUnits, tablesContent } = require('../inventory.cjs');
+const { withListItemAnchor, anchorTextOf, listItemClassify, listItemTrackRefusal, midListSplit } = require('./list-item-anchor.cjs');
+const { isExemptInsert, withPendingRevisionPreservation } = require('./doc-level-revision-exemption.cjs');
 const { resolveStableTarget } = require('../resolver.cjs');
 const { imageRows } = require('./image.cjs');
 const { canonicalBlock } = require('./table-insert.cjs');
 const { otherParts, paragraphDescriptor } = require('./header-footer.cjs');
+const { trackChangesRefusal } = require('./paragraph-lookup.cjs');
+const { isTrackModeOn, trackedBracketBody, newRevisionsBoundToTargets } = require('./track-on-bracket.cjs');
 
 /**
  * DOCX `image-insert` family (GH #306, NEW_CAPABILITY): insert_image.
@@ -178,6 +182,11 @@ const TARGET_KINDS = Object.freeze(['paragraph', 'heading']);
 const SOURCE_RE = /^data:image\/(png|jpeg);base64,[A-Za-z0-9+/]+=*$/;
 const POSITIONS = Object.freeze(['after', 'end']);
 const DEFAULT_POSITION = 'after';
+// GH #479 U11.3g (track mode ON): the BODY target, position 'after' ONLY -- U11.1b's own ROUNDS table measured exactly this shape LIVE (the default position, no selector.section/
+// tableCell). 'end' (AddDrawing onto an EXISTING paragraph's own last run) and the header/footer/table-cell targets are a DIFFERENT engine mechanism, unmeasured under track mode, and
+// stay at the blanket document-track-changes-on-unsupported refusal below.
+const TRACKED_POSITIONS = Object.freeze(['after']);
+const isTrackedImageWrite = (primary, op) => !!op && !isHF(op) && !isCell(op) && TRACKED_POSITIONS.includes(op.position) && isTrackModeOn(primary);
 // GH #306b 2. resz: the header/footer target -- part in ['header','footer']; GH #296 part 3: variant
 // default | title | even (title/even only on an existing, already-active part -- header comment).
 const HF_PARTS = Object.freeze(['header', 'footer']);
@@ -314,7 +323,7 @@ function plan(step, index) {
 const blocksOf = primary => (primary && primary.blocks) || [];
 const fieldReadable = v => !(typeof v === 'string' && v.indexOf('UNOBSERVABLE:') === 0);
 
-function resolveAnchor(primary, text) {
+function resolveBlockAnchor(primary, text) {
   const r = resolveStableTarget(primary, { text });
   if (!r.ok) return r;
   if (!TARGET_KINDS.includes(r.target.kind)) {
@@ -322,6 +331,9 @@ function resolveAnchor(primary, text) {
   }
   return r;
 }
+
+/** GH #489 U2b-1: the block anchor plus a list item (see list-item-anchor.cjs). */
+const resolveAnchor = withListItemAnchor(resolveBlockAnchor);
 
 /** ±1 EMU -- the measured DS rounding drift (gh306 probe: requested 2514600, read back 2514599),
  * the SAME tolerance the XLSX insert_image precedent already accepts for size, never exact-matched. */
@@ -471,24 +483,44 @@ function classifyCell(primary, op) {
   return { state: 'APPLY', evidence: { cell: op.cellText, at: t.at } };
 }
 
+// GH #479 U11.3g: the SAME wrapper paragraphs-insert.cjs/table-insert.cjs's own classify() already carry -- a pre-existing, MORE SPECIFIC FAIL_CLOSED reason from classifyInner() always
+// wins (never masked); otherwise `document-has-pending-revisions` steps aside for isExemptInsert(op) (the SAME adapter-level exemption, unchanged for every selector shape) and
+// `document-track-changes-on-unsupported` steps aside ONLY for the measured body/position:'after' shape (isTrackedImageWrite); `revision-state-unobservable` is never stepped aside --
+// a named FAIL_CLOSED, no dispatch, for every selector shape (this family previously called trackChangesRefusal nowhere at all).
 function classify(primary, op) {
+  const result = classifyInner(primary, op);
+  if (result.state !== 'FAIL_CLOSED') {
+    const trackGate = trackChangesRefusal(primary);
+    if (trackGate && trackGate.evidence && trackGate.evidence.reason === 'document-has-pending-revisions' && isExemptInsert(op)) return result;
+    if (trackGate && trackGate.evidence && trackGate.evidence.reason === 'document-track-changes-on-unsupported' && isTrackedImageWrite(primary, op)) return result;
+    if (trackGate) return trackGate;
+  }
+  return result;
+}
+
+function classifyInner(primary, op) {
   const special = isHF(op) ? classifyHeaderFooter : (isCell(op) ? classifyCell : null);
   if (special) return special(primary, op);
   const anchor = resolveAnchor(primary, op.selector.afterParagraph);
   if (!anchor.ok) {
     return { state: 'FAIL_CLOSED', evidence: { reason: `insert-image-anchor-${String(anchor.ambiguity).toLowerCase().replace(/_/g, '-')}` } };
   }
+  // GH #489 U2b-2: a list item anchors 'end' too -- the image lands in the item's OWN paragraph (U1 B2 / U2b-0 LIVE: the image row's paragraph is the item's text, no list split, the numbering kept)
+  const listTrack = listItemTrackRefusal(primary, anchor, 'insert-image');
+  if (listTrack) return listTrack;
   if (op.position === 'end') {
-    if (matchingImageAtEnd(primary, anchor.target.text, op)) {
-      return { state: 'SATISFIED', evidence: { anchor: anchor.target.text, position: 'end', widthEmu: op.widthEmu, heightEmu: op.heightEmu, proof: 'fresh-live-image-at-anchor-end' } };
+    if (matchingImageAtEnd(primary, anchorTextOf(anchor), op)) {
+      return { state: 'SATISFIED', evidence: { anchor: anchorTextOf(anchor), position: 'end', widthEmu: op.widthEmu, heightEmu: op.heightEmu, proof: 'fresh-live-image-at-anchor-end' } };
     }
-    return { state: 'APPLY', evidence: { anchor: anchor.target.text, position: 'end' } };
+    return { state: 'APPLY', evidence: { anchor: anchorTextOf(anchor), position: 'end' } };
   }
+  const listItem = listItemClassify(primary, anchor, 'insert-image', { anchor: anchorTextOf(anchor), position: 'after' });
+  if (listItem) return listItem;
   const anchorIndex = blocksOf(primary).indexOf(anchor.target);
   if (matchingImageAfter(primary, anchorIndex, op)) {
-    return { state: 'SATISFIED', evidence: { anchor: anchor.target.text, position: 'after', widthEmu: op.widthEmu, heightEmu: op.heightEmu, proof: 'fresh-live-empty-paragraph-image-immediately-after-anchor' } };
+    return { state: 'SATISFIED', evidence: { anchor: anchorTextOf(anchor), position: 'after', widthEmu: op.widthEmu, heightEmu: op.heightEmu, proof: 'fresh-live-empty-paragraph-image-immediately-after-anchor' } };
   }
-  return { state: 'APPLY', evidence: { anchor: anchor.target.text, position: 'after' } };
+  return { state: 'APPLY', evidence: { anchor: anchorTextOf(anchor), position: 'after' } };
 }
 
 function resolveHeaderFooter(primary, sel) {
@@ -502,7 +534,7 @@ function resolveHeaderFooter(primary, sel) {
   return { ok: true, target: { kind: 'insert_image_header_footer_target', sectionIndex: sel.section.index, sectionCount: sel.section.of, part: sel.part, variant: sel.variant, ...(para ? { paragraphIndex: para.index, paragraphCount: para.of } : {}) }, selector: sel, ambiguity: null };
 }
 
-function resolve(primary, selector) {
+function resolve(primary, selector, ctx = {}) {
   const sel = selector || {};
   if (sel.section) return resolveHeaderFooter(primary, sel);
   if (sel.tableCell) {
@@ -512,7 +544,9 @@ function resolve(primary, selector) {
   }
   const anchor = resolveAnchor(primary, sel.afterParagraph);
   if (!anchor.ok) return { ok: false, target: null, selector, ambiguity: anchor.ambiguity };
-  return { ok: true, target: { kind: 'insert_image_anchor', anchorText: norm(anchor.target.text) }, selector, ambiguity: null };
+  // GH #479 U11.3g: tag the target so lower() (which has no `primary` of its own) picks the tracked write -- the SAME isTrackModeOn() read classify() relies on, narrowed to the
+  // measured position:'after' shape via isTrackedImageWrite (ctx.operation is the ONLY place `position` is visible here -- the body selector itself carries no position field).
+  return { ok: true, target: { kind: 'insert_image_anchor', anchorText: norm(anchorTextOf(anchor)), ...(isTrackedImageWrite(primary, ctx.operation) ? { __trackedWrite: true } : {}) }, selector, ambiguity: null };
 }
 
 /** GH #317: a named paragraph target names the SAME index + count; an un-addressed (last-paragraph) target names neither. */
@@ -551,6 +585,11 @@ function lower(op, target) {
     return { kind: 'callCommand', body: commandBodyCell(meta), meta };
   }
   const meta = Object.freeze({ family: 'image-insert', action: 'insert', anchorText: target.anchorText, source: op.source, widthEmu: op.widthEmu, heightEmu: op.heightEmu, position: op.position, placement: op.placement || null });
+  // GH #479 U11.3g: under track mode ON the family's OWN, unchanged command body (public API) runs inside the document-global track bracket (track-on-bracket.cjs); the meta is the
+  // same plus the `tracked` mark and the session-identity gate every tracked write carries.
+  if (target.__trackedWrite === true) {
+    return { kind: 'callCommand', body: trackedBracketBody(commandBody(meta), { receiptOnUndefined: true, writeFailureReason: 'insert-image-tracked-write-threw' }), meta: Object.freeze({ ...meta, tracked: true, sessionAuthor: true }) };
+  }
   return { kind: 'callCommand', body: commandBody(meta), meta };
 }
 
@@ -772,12 +811,19 @@ function verifyPrimitive(op, before, after) {
   const anchorAfter = resolveAnchor(after && after.primary, op.selector.afterParagraph);
   if (!anchorAfter.ok) return { ok: false, evidence: { reason: 'anchor not resolvable in the after-state' } };
   if (op.position === 'end') {
-    const ok = matchingImageAtEnd(after.primary, anchorAfter.target.text, op);
-    return { ok, evidence: { anchor: anchorAfter.target.text, position: 'end', widthEmu: op.widthEmu, heightEmu: op.heightEmu } };
+    const ok = matchingImageAtEnd(after.primary, anchorTextOf(anchorAfter), op);
+    return { ok, evidence: { anchor: anchorTextOf(anchorAfter), position: 'end', widthEmu: op.widthEmu, heightEmu: op.heightEmu } };
   }
   const anchorIndexAfter = blocksOf(after.primary).indexOf(anchorAfter.target);
   const ok = matchingImageAfter(after.primary, anchorIndexAfter, op);
-  return { ok, evidence: { anchor: anchorAfter.target.text, position: 'after', anchorIndexAfter } };
+  // GH #479 U11.3g: the before-state's OWN track-mode flag decides (re-read here, never a flag the dispatch side set). Tracked: the new, otherwise-empty paragraph lands AND new
+  // revisions exist, every one bound to that NEW BLOCK's own index (never a text match -- the new paragraph carries no text, the SAME shape table-insert.cjs's own U11.3c uses), AND
+  // none of the before-state's revisions is gone.
+  if (isTrackedImageWrite(before && before.primary, op)) {
+    const bound = newRevisionsBoundToTargets(before, after, [], { allowBlocks: [anchorIndexAfter + 1], level: 'INSERT_IMAGE_TRACKED' });
+    return { ok: ok && bound.ok, evidence: { anchor: anchorTextOf(anchorAfter), position: 'after', anchorIndexAfter, tracked: true, ...bound.evidence } };
+  }
+  return { ok, evidence: { anchor: anchorTextOf(anchorAfter), position: 'after', anchorIndexAfter } };
 }
 
 /** Every image's own key (placement/wrap/size/paragraph) -- the SAME fields image.cjs's own imageKey uses, minus alt/title (this family never writes or reads them). */
@@ -853,7 +899,7 @@ function verifyPreservationHeaderFooter(op, before, after) {
   return { ok, evidence: { section: op.sectionIndex, part: op.part, variant: op.variant, imagesPreserved, countOk, bodyUnchanged: sameBody, changedParts, paragraphCountOk, textsSame } };
 }
 
-function verifyPreservation(op, before, after) {
+function verifyPreservationCore(op, before, after) {
   if (isHF(op)) return verifyPreservationHeaderFooter(op, before, after);
   if (isCell(op)) return verifyPreservationCell(op, before, after);
   const anchorBefore = resolveAnchor(before && before.primary, op.selector.afterParagraph);
@@ -873,17 +919,26 @@ function verifyPreservation(op, before, after) {
     return { ok, evidence: { position: 'end', imagesPreserved, countOk, sameBlockSequence } };
   }
 
+  const split = anchorBefore.midList ? midListSplit(anchorBefore, beforeBlocks, afterBlocks) : null;
   const newBlock = afterBlocks[anchorIndex + 1];
   const newBlockOk = !!newBlock && newBlock.kind === 'paragraph' && norm(newBlock.text) === '';
-  const beforePrefix = beforeBlocks.slice(0, anchorIndex + 1).map(b => canonicalBlock(b));
-  const afterPrefix = afterBlocks.slice(0, anchorIndex + 1).map(b => canonicalBlock(b));
-  const prefixSame = JSON.stringify(beforePrefix) === JSON.stringify(afterPrefix);
+  // the anchor is the LAST entry of each prefix slice -- only that one gets the border-alt equivalence (the SAME re-save spelling flip insert_shape / insert_chart / insert_table
+  // already tolerate on the anchor; LIVE, a document holding a list: the anchor's own style came back spelled differently and this check alone said not-ok, GH #489)
+  const prefixKey = blocks => blocks.map((b, i) => canonicalBlock(b, i === blocks.length - 1));
+  const beforePrefix = prefixKey(beforeBlocks.slice(0, anchorIndex + 1));
+  const afterPrefix = prefixKey(afterBlocks.slice(0, anchorIndex + 1));
+  const prefixSame = split ? split.prefixSame : JSON.stringify(beforePrefix) === JSON.stringify(afterPrefix);
+  // when the prefix differs, the evidence NAMES the first differing block (both sides), so a LIVE run says what changed instead of only that something did
+  const prefixDiffAt = beforePrefix.findIndex((k, i) => JSON.stringify(k) !== JSON.stringify(afterPrefix[i]));
+  const prefixDiff = !prefixSame && !split && prefixDiffAt >= 0 ? { index: prefixDiffAt, before: beforePrefix[prefixDiffAt], after: afterPrefix[prefixDiffAt] } : null;
   const restBefore = beforeBlocks.slice(anchorIndex + 1).map(b => canonicalBlock(b));
   const restAfter = afterBlocks.slice(anchorIndex + 2).map(b => canonicalBlock(b));
-  const restSame = JSON.stringify(restBefore) === JSON.stringify(restAfter);
-  const lengthOk = afterBlocks.length === beforeBlocks.length + 1;
-  const ok = imagesPreserved && countOk && newBlockOk && prefixSame && restSame && lengthOk;
-  return { ok, evidence: { position: 'after', imagesPreserved, countOk, newBlockOk, prefixSame, restSame, lengthOk } };
+  const restSame = split ? split.restSame : JSON.stringify(restBefore) === JSON.stringify(restAfter);
+  const lengthOk = split ? split.lengthOk : afterBlocks.length === beforeBlocks.length + 1;
+  // a MIDDLE list item: the list around the new block is part of the proof (head items, tail items)
+  const listSplitOk = split ? split.headOk && split.tailOk : true;
+  const ok = imagesPreserved && countOk && newBlockOk && prefixSame && restSame && lengthOk && listSplitOk;
+  return { ok, evidence: { position: 'after', imagesPreserved, countOk, newBlockOk, prefixSame, restSame, lengthOk, ...(prefixDiff ? { prefixDiff } : {}), ...(split ? { midList: true, headOk: split.headOk, tailOk: split.tailOk } : {}) } };
 }
 
 function wholeTaskChecks(op, finalObservation) {
@@ -901,7 +956,7 @@ function wholeTaskChecks(op, finalObservation) {
   const anchor = resolveAnchor(finalObservation.primary, op.selector.afterParagraph);
   let ok = false;
   if (anchor.ok) {
-    if (op.position === 'end') ok = matchingImageAtEnd(finalObservation.primary, anchor.target.text, op);
+    if (op.position === 'end') ok = matchingImageAtEnd(finalObservation.primary, anchorTextOf(anchor), op);
     else { const idx = blocksOf(finalObservation.primary).indexOf(anchor.target); ok = matchingImageAfter(finalObservation.primary, idx, op); }
   }
   const where = (op.position === 'end' ? `at the end of "${op.selector.afterParagraph}"` : `immediately after "${op.selector.afterParagraph}"`) + (op.placement ? ` (floating, wrap ${op.placement.wrap})` : '');
@@ -911,6 +966,19 @@ function wholeTaskChecks(op, finalObservation) {
 // refs: none -- an image is not a body text unit a later step can name
 function producedText() {
   return null;
+}
+
+function verifyPreservation(op, before, after) {
+  const core = verifyPreservationCore(op, before, after);
+  // GH #479 U11.3g: a tracked write ADDS revisions, so the untracked "pending set exactly unchanged" proof cannot hold; its tracked counterpart is "every before-state revision is
+  // still there" (lostRevisions === 0, inside newRevisionsBoundToTargets) on top of the unchanged block-sequence core -- the SAME shape table-insert.cjs's own U11.3c uses.
+  if (isTrackedImageWrite(before && before.primary, op)) {
+    const anchorAfter = resolveAnchor(after && after.primary, op.selector.afterParagraph);
+    const anchorIndexAfter = anchorAfter.ok ? blocksOf(after.primary).indexOf(anchorAfter.target) : -1;
+    const bound = newRevisionsBoundToTargets(before, after, [], { allowBlocks: [anchorIndexAfter + 1], level: 'INSERT_IMAGE_TRACKED' });
+    return { ok: core.ok && bound.ok, evidence: { ...core.evidence, tracked: true, priorRevisionsKept: bound.evidence.lostRevisions === 0, ...bound.evidence } };
+  }
+  return isExemptInsert(op) ? withPendingRevisionPreservation(core, before, after) : core;
 }
 
 module.exports = {

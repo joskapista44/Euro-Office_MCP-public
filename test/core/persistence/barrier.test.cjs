@@ -54,6 +54,43 @@ test('unavailable: forceSave refused — fails closed before any polling', async
   assert.equal(r.outcome, 'forceSave-unavailable');
   assert.equal(r.after, null);
   assert.equal(driver.calls.canSave, 1, 'only the before-probe ran');
+  assert.equal(r.precondition, null, 'no save-ack observer behind this driver shape -- nothing invented');
+});
+
+// GH #478b (LIVE finding, priority U2): a driver WITH a save-ack observer whose OWN precondition
+// check refused to even request a save -- distinct from forceSaveUnavailable above (no observer at
+// all). confirmationOf() already folds this into its `reason` string; this is the SAME data,
+// structured, with `waitedMs`, which confirmationOf() never carried.
+test('unavailable (precondition failed): the driver\'s own save-ack precondition reason and waitedMs are carried separately from confirmation', async () => {
+  const { handle } = handleWith({ forceSavePreconditionFailed: 'editor-has-unsent-changes' });
+  const r = await persist(handle, opts);
+
+  assert.equal(r.ok, false);
+  assert.equal(r.outcome, 'forceSave-unavailable');
+  assert.deepEqual(r.confirmation, { state: 'unconfirmed', reason: 'precondition:editor-has-unsent-changes' });
+  assert.deepEqual(r.precondition, { state: 'unverified', reason: 'editor-has-unsent-changes', waitedMs: 1234 });
+});
+
+// GH #478b U7 (alice's root-cause candidate, card comment #ref): the five editor-session
+// scalars save-ack.cjs's own readEditorState wiring adds are carried through preconditionOf()
+// the SAME additive way saveLock/objectLock/participants already are.
+test('precondition editor (alice\'s measured shape): autoSaveGap/canUnlockDocument/isViewMode/collaborative/customizationAutosave pass through unchanged', async () => {
+  const editor = { autoSaveGap: 0, canUnlockDocument: false, isViewMode: false, collaborative: 'strict', customizationAutosave: 'UNOBSERVABLE:not-set' };
+  const { handle } = handleWith({ forceSavePreconditionFailed: 'editor-has-unsent-changes', forceSavePreconditionEditor: editor });
+  const r = await persist(handle, opts);
+  assert.deepEqual(r.precondition.editor, editor);
+});
+
+test('precondition editor: a failed reader surfaces as a single UNOBSERVABLE string, not a half-filled object -- contrasts the success case above', async () => {
+  const { handle } = handleWith({ forceSavePreconditionFailed: 'editor-has-unsent-changes', forceSavePreconditionEditor: 'UNOBSERVABLE:no-editor-object' });
+  const r = await persist(handle, opts);
+  assert.equal(r.precondition.editor, 'UNOBSERVABLE:no-editor-object');
+});
+
+test('precondition editor: OMITTED when the driver never supplied one -- no `editor` key at all, not null or undefined-as-a-value', async () => {
+  const { handle } = handleWith({ forceSavePreconditionFailed: 'editor-has-unsent-changes' });
+  const r = await persist(handle, opts);
+  assert.equal('editor' in r.precondition, false);
 });
 
 test('a broken canSave probe fails closed rather than being read as "nothing to save"', async () => {

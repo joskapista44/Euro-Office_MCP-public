@@ -191,12 +191,16 @@ test('GH #367 3rd unit v6: driver plainDispatchResult -- a script\'s own {ok:fal
   // RED (the bug, pre-fix): { ok: r.ok === true, dispatched: true, outcome: r.outcome, error: r.error || null }
   // would have reported { ok: true } here, because r.ok (transport-level) is true -- the script's
   // own { ok: false, stage: 'add-returned-null' } (r.result) was never inspected.
+  // GH #433 U2 v3: the family's own named stage is now ADDITIONALLY carried at this
+  // object's own top level (not just inside `evidence` / prefixed into `outcome`) -- write-tools.cjs's
+  // failureOf() reads uncertainty.dispatchEvidence.stage directly, and before this it only ever saw
+  // this one level too deep to reach.
   const scriptFailed = drv.plainDispatchResult({ ok: true, outcome: 'command-completed', result: { ok: false, stage: 'add-returned-null' } });
-  assert.deepEqual(scriptFailed, { ok: false, dispatched: true, outcome: 'script-add-returned-null', evidence: { ok: false, stage: 'add-returned-null' }, error: null });
+  assert.deepEqual(scriptFailed, { ok: false, dispatched: true, outcome: 'script-add-returned-null', evidence: { ok: false, stage: 'add-returned-null' }, error: null, stage: 'add-returned-null' });
 
   // a thrown-inside-the-script result (comments.cjs's own `catch (err) { return { ok:false, stage:'threw', error: ... } }`)
   const threw = drv.plainDispatchResult({ ok: true, outcome: 'command-completed', result: { ok: false, stage: 'threw', error: 'TypeError: x' } });
-  assert.deepEqual(threw, { ok: false, dispatched: true, outcome: 'script-threw', evidence: { ok: false, stage: 'threw', error: 'TypeError: x' }, error: 'TypeError: x' });
+  assert.deepEqual(threw, { ok: false, dispatched: true, outcome: 'script-threw', evidence: { ok: false, stage: 'threw', error: 'TypeError: x' }, error: 'TypeError: x', stage: 'threw' });
 
   // GREEN, unchanged: the script's own { ok: true } still reports a successful dispatch.
   assert.deepEqual(drv.plainDispatchResult({ ok: true, outcome: 'command-completed', result: { ok: true } }), { ok: true, dispatched: true, outcome: 'command-completed', error: null });

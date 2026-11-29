@@ -150,10 +150,12 @@ test('gate 8 guard: grid unreadable / grid disagrees / an unmeasured column coun
     assert.equal(driver.calls.dispatch, 1, want);
   }
   // W05: the model is measured for 1, 2 and 3 columns (widened from 1-2 -- W05-1a
-  // measured a 1x3 restore landing cleanly); GH #291 S2 measured 4, S2x 5 and 6; 7+ columns is still never generalized.
-  const o = { r: 0, c: 0, rs: 1, cs: 7 };
-  assert.equal(ms.splitGridGuard({ width: 7, gridCalc: [10, 10, 10, 10, 10, 10, 10] }, o, 7).reason, 'FAIL_CLOSED_UNSUPPORTED_SHAPE:split-boundary-model-not-measured-for-7-columns');
+  // measured a 1x3 restore landing cleanly); GH #291 S2 measured 4, S2x 5 and 6; GH #504 LIVE-confirmed
+  // 7 (prod DS /18, 2026-11-26) -- 8 did NOT land clean on that run, so membership stops at 7, continuous.
+  const o8 = { r: 0, c: 0, rs: 1, cs: 8 };
+  assert.equal(ms.splitGridGuard({ width: 8, gridCalc: [10, 10, 10, 10, 10, 10, 10, 10] }, o8, 8).reason, 'FAIL_CLOSED_UNSUPPORTED_SHAPE:split-boundary-model-not-measured-for-8-columns');
   assert.equal(ms.splitGridGuard({ width: 6, gridCalc: [10, 10, 10, 10, 10, 10] }, { r: 0, c: 0, rs: 1, cs: 6 }, 6).ok, true, 'GH #291 S2x: 6 columns on an equal grid');
+  assert.equal(ms.splitGridGuard({ width: 7, gridCalc: [10, 10, 10, 10, 10, 10, 10] }, { r: 0, c: 0, rs: 1, cs: 7 }, 7).ok, true, 'GH #504: 7 columns on an equal grid (LIVE-measured, prod DS /18, 2026-11-26)');
   // GH #291 S3x / release 27: a PARTIAL column cut (a 1x4 cell -> 1x2) lands on the existing line only on equal columns
   assert.equal(ms.splitGridGuard({ width: 4, gridCalc: [10, 10, 10, 10] }, { r: 0, c: 0, rs: 1, cs: 4 }, 2).ok, true, 'equal: the half cut is the existing line');
   assert.equal(ms.splitGridGuard({ width: 4, gridCalc: [30, 10, 10, 10] }, { r: 0, c: 0, rs: 1, cs: 4 }, 2).reason, 'FAIL_CLOSED_UNSUPPORTED_SHAPE:split-would-cut-a-new-grid-line', 'unequal: a new line');

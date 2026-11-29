@@ -95,10 +95,10 @@ test('SCHEMA: malformed values are refused pre-dispatch (empty / missing / non-s
 
 test('ALLOWLIST: every OTHER routed docx intent is REFUSED_NOT_ALLOWLISTED pre-dispatch, even next to a valid rewrite_paragraph (whole task refused, step index named)', () => {
   const others = D.docxRoutedIntents();
-  for (const i of W.DOCX_WRITE_ALLOWLIST) others.delete(i); // GH #229-#231 / #233 / #234 / #235 / #236 / #237 / #249: format_text and the insert, delete, move, list and table-cell intents joined the allowlist
-  assert.equal(others.size, 0); // GH #308: insert_table joined the allowlist too -- the array is current, nothing withheld
+  for (const i of W.DOCX_WRITE_ALLOWLIST) others.delete(i); // GH #229-#231 / #233 / #234 / #235 / #236 / #237 / #249 / #378 / #380: format_text, the insert, delete, move, list, table-cell, remove_bookmark and the six shape/chart edit/delete intents joined the allowlist
+  assert.deepEqual([...others].sort(), []); // GH #480 U4b kor6 (owner "ami kesz azt zarjuk", the owner): accept_change/reject_change RELEASED -- nothing routed remains outside the allowlist
   for (const i of W.DOCX_WRITE_ALLOWLIST) others.delete(i); // GH #233 / #234 / #235 / #236: the insert, delete, move and list intents joined the allowlist
-  assert.equal(others.size, 0); // GH #308: insert_table joined the allowlist too -- the array is current, nothing withheld
+  assert.deepEqual([...others].sort(), []); // GH #480 U4b kor6 (owner "ami kesz azt zarjuk", the owner): accept_change/reject_change RELEASED -- nothing routed remains outside the allowlist
   for (const intent of others) {
     const v = D.validateDocxWriteRequest(req([step({ text: OLD }), { intent }]));
     assert.equal(v.code, 'REFUSED_NOT_ALLOWLISTED', `${intent}: ${v.code}`);
@@ -109,7 +109,7 @@ test('ALLOWLIST: every OTHER routed docx intent is REFUSED_NOT_ALLOWLISTED pre-d
 
 test('SCHEMA: the published inputSchema offers the rewrite_paragraph step first (GH #233 / #234 / #235 / #236 / #237 / #249 / #229 add the insert, delete, move, list, table-cell and format_text steps after it)', () => {
   const items = D.inputSchema().properties.task.properties.steps.items;
-  assert.equal(items.oneOf.length, 46); // release 3 trim + GH #266/#269e/#268d/#308/#313/#306/#322/#309/#323/#296: 46 released intents
+  assert.equal(items.oneOf.length, 93); // GH #453 D U2: + set_chart_data (previous: 92); // GH #466 U1-G4: + set_group_position (previous: 91) // GH #466 U1-G3: + set_chart_position (previous: 90) // GH #466 U1-G5: + set_image_wrap_distances, set_shape_wrap_distances; (this count had already drifted to 74 vs. the trailing chain's own 71 before this edit -- not re-derived here) GH #480 U4b kor6 (owner "ami kesz azt zarjuk", the owner): + accept_change, reject_change = 76 + set_textbox_layout (GH #441) + set_textbox_text (GH #441 U4) + set_image_position (GH #440 U2, internal tracker) + set_z_order (GH #447/#448) + insert_page_break (GH #455 U2) + set_image_alt_text (GH #488 U2) = 88
   assert.equal(items.oneOf[0].properties.intent.const, 'rewrite_paragraph');
   assert.deepEqual(items.oneOf[0].required, ['intent', 'selector', 'text']);
   assert.deepEqual(items.oneOf.find(x => x.properties.intent.const === 'format_text').required, ['intent', 'selector', 'format']);
@@ -154,6 +154,29 @@ test('AMBIGUOUS TARGET fails closed: two paragraphs with the same text -> the ta
   const before = JSON.stringify(p.store.durable);
   const r = await p.tool.handler(req([step({ text: TWIN })]));
   assert.equal(r.ok, false, JSON.stringify(r));
+  assert.equal(JSON.stringify(p.store.durable), before);
+  assert.equal(p.writes(), 0);
+  assert.equal((r.operations || []).some(o => o.status === 'APPLIED'), false);
+});
+
+// ec1ddc40 U2 v3 (consumer audit, the card's own REVIEW): the test above uses a BARE text
+// selector (no anchor) -- resolveStableTarget() is ALREADY ambiguous for that, independently of
+// attachMode, so it never even reaches classifyResolvedTarget(). THIS test uses an ANCHORED
+// selector (before/after context), which DOES resolve to one specific TWIN occurrence --
+// inventory.cjs's own document-wide positional attach can now populate that occurrence's
+// `.props`/`.inline`/`.hyperlinks`/`.noteRefs` instead of leaving them null, so the OLD implicit
+// protection (those fields being null) is gone; the NEW, dedicated
+// `rewrite-target-text-not-unique-write-unverifiable` gate (classifyResolvedTarget, text.cjs) is
+// what keeps this refused.
+test('ANCHOR-RESOLVED TWIN still fails closed: a before/after-qualified selector DOES pick one specific TWIN occurrence, but the dedicated non-unique-text gate refuses it anyway -- ZERO writes, document unchanged', async () => {
+  const p = product();
+  const inv = normalizeInventory({ html: htmlOf(doc()), paragraphs: doc() });
+  assert.equal(inv.attachMode, 'positional', 'this fixture has no list/empty-paragraph break, so position-mode must be proven document-wide -- the fields ARE populated for the twin, which is exactly why the dedicated gate (not a null-field check) is what must refuse it');
+  const sel = selectorFrom(doc(), TWIN); // resolves to the FIRST TWIN occurrence specifically, via its own before/after context
+  const before = JSON.stringify(p.store.durable);
+  const r = await p.tool.handler(req([step(sel)]));
+  assert.equal(r.ok, false, JSON.stringify(r));
+  assert.match(r.reason || '', /rewrite-target-text-not-unique-write-unverifiable/);
   assert.equal(JSON.stringify(p.store.durable), before);
   assert.equal(p.writes(), 0);
   assert.equal((r.operations || []).some(o => o.status === 'APPLIED'), false);
@@ -306,14 +329,15 @@ test('GATE: the proposed state passes both halves; the two halves are independen
 test('GATE: the BEFORE state (docx allowlist []) leaves xlsx_execute_task served and withholds ONLY docx_execute_task -- the xlsx release is unchanged', () => {
   const before = { xlsxAllowlist: [...T.ACCEPTED_XLSX_WRITE_ALLOWLIST], docxAllowlist: [] };
   // GH #305: document_create edits nothing that exists, so no WRITE allowlist withholds it
-  assert.deepEqual(T.exposedTools({ writeGate: before }), ['product_status', 'xlsx_read', 'docx_read', 'xlsx_execute_task', 'document_create']);
-  assert.deepEqual(T.exposedTools(), ['product_status', 'xlsx_read', 'docx_read', 'xlsx_execute_task', 'docx_execute_task', 'document_create']);
+  // GH #460 U3: neither does docx_render_pdf (a READ tool)
+  assert.deepEqual(T.exposedTools({ writeGate: before }), ['product_status', 'xlsx_read', 'docx_read', 'xlsx_execute_task', 'document_create', 'docx_render_pdf', 'pdf_render_pages', 'pdf_page_geometry', 'pdf_compare_pages', 'pdf_graphics_inventory', 'pdf_table_geometry', 'pdf_chart_semantics', 'docx_table_render_geometry', 'docx_rendered_objects', 'docx_rendered_lines', 'docx_reference_map', 'docx_effective_fonts', 'docx_editable_objects']);
+  assert.deepEqual(T.exposedTools(), ['product_status', 'xlsx_read', 'docx_read', 'xlsx_execute_task', 'docx_execute_task', 'document_create', 'docx_render_pdf', 'pdf_render_pages', 'pdf_page_geometry', 'pdf_compare_pages', 'pdf_graphics_inventory', 'pdf_table_geometry', 'pdf_chart_semantics', 'docx_table_render_geometry', 'docx_rendered_objects', 'docx_rendered_lines', 'docx_reference_map', 'docx_effective_fonts', 'docx_editable_objects']);
 });
 
 test('GATE: the product_status view carries the all-formats verdict (PASS in the proposed state)', () => {
   const g = T.exposureGate();
   assert.equal(g.writeReleaseGate, 'PASS');
-  assert.deepEqual(g.releasedCapabilityTools, ['xlsx_read', 'docx_read', 'xlsx_execute_task', 'docx_execute_task', 'document_create']);
+  assert.deepEqual(g.releasedCapabilityTools, ['xlsx_read', 'docx_read', 'xlsx_execute_task', 'docx_execute_task', 'document_create', 'docx_render_pdf', 'pdf_render_pages', 'pdf_page_geometry', 'pdf_compare_pages', 'pdf_graphics_inventory', 'pdf_table_geometry', 'pdf_chart_semantics', 'docx_table_render_geometry', 'docx_rendered_objects', 'docx_rendered_lines', 'docx_reference_map', 'docx_effective_fonts', 'docx_editable_objects']);
 });
 
 test('GH #307 emptyDocument: the preservation check is the document SHAPE, not a vacuous pass -- one paragraph with the task text passes; an extra block or other text fails', () => {

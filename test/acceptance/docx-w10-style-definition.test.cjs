@@ -244,7 +244,16 @@ test('RED/GREEN: reverting the adapter hook reproduces the exact pre-fix blindne
   assert.equal(result.execution.appliedOperations[1].status, OPERATION_STATUS.SKIPPED_DUE_TO_PRIOR_FAILURE, 'the uncertain define stops the task before modify is even attempted');
 });
 
-test('observationRequestFor(task): {} for a task with no define_style/modify_style steps -- every other family\'s request is unchanged by this hook\'s existence', () => {
+test('observationRequestFor(task): no `live` key and enrichment:\'NONE\' for a task with no define_style/modify_style/accept_change-stableKey steps -- every other family\'s OWN read stays unchanged by this hook\'s existence', () => {
+  // GH #480 U4b: the request now ALWAYS carries an explicit `enrichment`
+  // (core/observation/enrichment.cjs's own POLICY, 'NONE' here) -- never omitted, since
+  // adapter.cjs's enrichObservation is a real function now (track-changes-accept.cjs's own
+  // stableKey selector), and an omitted key would default to OPTIONAL, which calls that real
+  // hook on EVERY task, not just the ones that ask for it. The `{}` THIS test used to expect
+  // only ever meant "no extra live fields" -- that half is unchanged, asserted by the absence
+  // of a `live` key; the enrichment half is additive and explicit.
   const t2 = task({ intent: 'rewrite_paragraph', selector: { paragraphOrdinal: 0 }, text: 'x' });
-  assert.deepEqual(docxAdapter.observationRequestFor(t2), {});
+  const req = docxAdapter.observationRequestFor(t2);
+  assert.equal('live' in req, false, 'no extra live-read fields for a plain rewrite -- unchanged');
+  assert.equal(req.enrichment, 'NONE', 'and no package I/O is requested either, explicitly (never left to the OPTIONAL default)');
 });

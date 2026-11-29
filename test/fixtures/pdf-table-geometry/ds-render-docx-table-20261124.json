@@ -1,0 +1,905 @@
+{
+ "_comment": "GH #437 U5b: the REAL DS (ROUTE_II) render of the U4 harness DOCX table -- page-1 vector elements (#436 scanPageSvg rows, y down, pt) and word boxes (pdftotext -bbox) taken from the zero capture gh437-u5-docx-render-capture-20261124 (capture-summary.json sha256 f073677be3426172d672d56c7c91769f1d9ca3bc3ae13f91105ebe80703a47d1; render.pdf sha256 7ea4b674c8d6461838f54a06ace21ce78bbdde75eda8935c11ec0332e48aebba, committed next to this file). The GROUND TRUTH: a merged 3-column HEADER + a 3x3 body, 12 pt rows, font box 18.6 pt tall, ink 6.75 pt tall and fully inside the cell (measured on the raster).",
+ "frame": {
+  "widthPt": 595.27557,
+  "heightPt": 841.88977,
+  "box": "media"
+ },
+ "elements": [
+  {
+   "type": "path",
+   "shape": "line",
+   "bboxPt": [
+    79.56,
+    57.08,
+    79.56,
+    69.07
+   ],
+   "stroke": {
+    "widthPt": 0.49997,
+    "rgb": [
+     0,
+     0,
+     0
+    ],
+    "dashPt": null
+   },
+   "fill": null,
+   "closed": false,
+   "segments": {
+    "M": 1,
+    "L": 1,
+    "C": 0,
+    "Z": 0
+   },
+   "flags": []
+  },
+  {
+   "type": "path",
+   "shape": "line",
+   "bboxPt": [
+    439.12,
+    57.08,
+    439.12,
+    69.07
+   ],
+   "stroke": {
+    "widthPt": 0.49997,
+    "rgb": [
+     0,
+     0,
+     0
+    ],
+    "dashPt": null
+   },
+   "fill": null,
+   "closed": false,
+   "segments": {
+    "M": 1,
+    "L": 1,
+    "C": 0,
+    "Z": 0
+   },
+   "flags": []
+  },
+  {
+   "type": "path",
+   "shape": "line",
+   "bboxPt": [
+    79.8,
+    57.08,
+    199.41,
+    57.08
+   ],
+   "stroke": {
+    "widthPt": 0.49997,
+    "rgb": [
+     0,
+     0,
+     0
+    ],
+    "dashPt": null
+   },
+   "fill": null,
+   "closed": false,
+   "segments": {
+    "M": 1,
+    "L": 1,
+    "C": 0,
+    "Z": 0
+   },
+   "flags": []
+  },
+  {
+   "type": "path",
+   "shape": "line",
+   "bboxPt": [
+    199.41,
+    57.08,
+    319.27,
+    57.08
+   ],
+   "stroke": {
+    "widthPt": 0.49997,
+    "rgb": [
+     0,
+     0,
+     0
+    ],
+    "dashPt": null
+   },
+   "fill": null,
+   "closed": false,
+   "segments": {
+    "M": 1,
+    "L": 1,
+    "C": 0,
+    "Z": 0
+   },
+   "flags": []
+  },
+  {
+   "type": "path",
+   "shape": "line",
+   "bboxPt": [
+    319.27,
+    57.08,
+    438.87,
+    57.08
+   ],
+   "stroke": {
+    "widthPt": 0.49997,
+    "rgb": [
+     0,
+     0,
+     0
+    ],
+    "dashPt": null
+   },
+   "fill": null,
+   "closed": false,
+   "segments": {
+    "M": 1,
+    "L": 1,
+    "C": 0,
+    "Z": 0
+   },
+   "flags": []
+  },
+  {
+   "type": "path",
+   "shape": "line",
+   "bboxPt": [
+    319.27,
+    69.07,
+    319.27,
+    81.05
+   ],
+   "stroke": {
+    "widthPt": 0.49997,
+    "rgb": [
+     0,
+     0,
+     0
+    ],
+    "dashPt": null
+   },
+   "fill": null,
+   "closed": false,
+   "segments": {
+    "M": 1,
+    "L": 1,
+    "C": 0,
+    "Z": 0
+   },
+   "flags": []
+  },
+  {
+   "type": "path",
+   "shape": "line",
+   "bboxPt": [
+    439.12,
+    69.07,
+    439.12,
+    81.05
+   ],
+   "stroke": {
+    "widthPt": 0.49997,
+    "rgb": [
+     0,
+     0,
+     0
+    ],
+    "dashPt": null
+   },
+   "fill": null,
+   "closed": false,
+   "segments": {
+    "M": 1,
+    "L": 1,
+    "C": 0,
+    "Z": 0
+   },
+   "flags": []
+  },
+  {
+   "type": "path",
+   "shape": "line",
+   "bboxPt": [
+    319.52,
+    69.07,
+    438.87,
+    69.07
+   ],
+   "stroke": {
+    "widthPt": 0.49997,
+    "rgb": [
+     0,
+     0,
+     0
+    ],
+    "dashPt": null
+   },
+   "fill": null,
+   "closed": false,
+   "segments": {
+    "M": 1,
+    "L": 1,
+    "C": 0,
+    "Z": 0
+   },
+   "flags": []
+  },
+  {
+   "type": "path",
+   "shape": "line",
+   "bboxPt": [
+    199.41,
+    69.07,
+    199.41,
+    81.05
+   ],
+   "stroke": {
+    "widthPt": 0.49997,
+    "rgb": [
+     0,
+     0,
+     0
+    ],
+    "dashPt": null
+   },
+   "fill": null,
+   "closed": false,
+   "segments": {
+    "M": 1,
+    "L": 1,
+    "C": 0,
+    "Z": 0
+   },
+   "flags": []
+  },
+  {
+   "type": "path",
+   "shape": "line",
+   "bboxPt": [
+    199.66,
+    69.07,
+    319.02,
+    69.07
+   ],
+   "stroke": {
+    "widthPt": 0.49997,
+    "rgb": [
+     0,
+     0,
+     0
+    ],
+    "dashPt": null
+   },
+   "fill": null,
+   "closed": false,
+   "segments": {
+    "M": 1,
+    "L": 1,
+    "C": 0,
+    "Z": 0
+   },
+   "flags": []
+  },
+  {
+   "type": "path",
+   "shape": "line",
+   "bboxPt": [
+    79.56,
+    69.07,
+    79.56,
+    81.05
+   ],
+   "stroke": {
+    "widthPt": 0.49997,
+    "rgb": [
+     0,
+     0,
+     0
+    ],
+    "dashPt": null
+   },
+   "fill": null,
+   "closed": false,
+   "segments": {
+    "M": 1,
+    "L": 1,
+    "C": 0,
+    "Z": 0
+   },
+   "flags": []
+  },
+  {
+   "type": "path",
+   "shape": "line",
+   "bboxPt": [
+    79.8,
+    69.07,
+    199.16,
+    69.07
+   ],
+   "stroke": {
+    "widthPt": 0.49997,
+    "rgb": [
+     0,
+     0,
+     0
+    ],
+    "dashPt": null
+   },
+   "fill": null,
+   "closed": false,
+   "segments": {
+    "M": 1,
+    "L": 1,
+    "C": 0,
+    "Z": 0
+   },
+   "flags": []
+  },
+  {
+   "type": "path",
+   "shape": "line",
+   "bboxPt": [
+    319.27,
+    81.05,
+    319.27,
+    93.03
+   ],
+   "stroke": {
+    "widthPt": 0.49997,
+    "rgb": [
+     0,
+     0,
+     0
+    ],
+    "dashPt": null
+   },
+   "fill": null,
+   "closed": false,
+   "segments": {
+    "M": 1,
+    "L": 1,
+    "C": 0,
+    "Z": 0
+   },
+   "flags": []
+  },
+  {
+   "type": "path",
+   "shape": "line",
+   "bboxPt": [
+    439.12,
+    81.05,
+    439.12,
+    93.03
+   ],
+   "stroke": {
+    "widthPt": 0.49997,
+    "rgb": [
+     0,
+     0,
+     0
+    ],
+    "dashPt": null
+   },
+   "fill": null,
+   "closed": false,
+   "segments": {
+    "M": 1,
+    "L": 1,
+    "C": 0,
+    "Z": 0
+   },
+   "flags": []
+  },
+  {
+   "type": "path",
+   "shape": "line",
+   "bboxPt": [
+    319.52,
+    81.05,
+    438.87,
+    81.05
+   ],
+   "stroke": {
+    "widthPt": 0.49997,
+    "rgb": [
+     0,
+     0,
+     0
+    ],
+    "dashPt": null
+   },
+   "fill": null,
+   "closed": false,
+   "segments": {
+    "M": 1,
+    "L": 1,
+    "C": 0,
+    "Z": 0
+   },
+   "flags": []
+  },
+  {
+   "type": "path",
+   "shape": "line",
+   "bboxPt": [
+    199.41,
+    81.05,
+    199.41,
+    93.03
+   ],
+   "stroke": {
+    "widthPt": 0.49997,
+    "rgb": [
+     0,
+     0,
+     0
+    ],
+    "dashPt": null
+   },
+   "fill": null,
+   "closed": false,
+   "segments": {
+    "M": 1,
+    "L": 1,
+    "C": 0,
+    "Z": 0
+   },
+   "flags": []
+  },
+  {
+   "type": "path",
+   "shape": "line",
+   "bboxPt": [
+    199.66,
+    81.05,
+    319.02,
+    81.05
+   ],
+   "stroke": {
+    "widthPt": 0.49997,
+    "rgb": [
+     0,
+     0,
+     0
+    ],
+    "dashPt": null
+   },
+   "fill": null,
+   "closed": false,
+   "segments": {
+    "M": 1,
+    "L": 1,
+    "C": 0,
+    "Z": 0
+   },
+   "flags": []
+  },
+  {
+   "type": "path",
+   "shape": "line",
+   "bboxPt": [
+    79.56,
+    81.05,
+    79.56,
+    93.03
+   ],
+   "stroke": {
+    "widthPt": 0.49997,
+    "rgb": [
+     0,
+     0,
+     0
+    ],
+    "dashPt": null
+   },
+   "fill": null,
+   "closed": false,
+   "segments": {
+    "M": 1,
+    "L": 1,
+    "C": 0,
+    "Z": 0
+   },
+   "flags": []
+  },
+  {
+   "type": "path",
+   "shape": "line",
+   "bboxPt": [
+    79.8,
+    81.05,
+    199.16,
+    81.05
+   ],
+   "stroke": {
+    "widthPt": 0.49997,
+    "rgb": [
+     0,
+     0,
+     0
+    ],
+    "dashPt": null
+   },
+   "fill": null,
+   "closed": false,
+   "segments": {
+    "M": 1,
+    "L": 1,
+    "C": 0,
+    "Z": 0
+   },
+   "flags": []
+  },
+  {
+   "type": "path",
+   "shape": "line",
+   "bboxPt": [
+    319.27,
+    93.03,
+    319.27,
+    105.02
+   ],
+   "stroke": {
+    "widthPt": 0.49997,
+    "rgb": [
+     0,
+     0,
+     0
+    ],
+    "dashPt": null
+   },
+   "fill": null,
+   "closed": false,
+   "segments": {
+    "M": 1,
+    "L": 1,
+    "C": 0,
+    "Z": 0
+   },
+   "flags": []
+  },
+  {
+   "type": "path",
+   "shape": "line",
+   "bboxPt": [
+    439.12,
+    93.03,
+    439.12,
+    105.02
+   ],
+   "stroke": {
+    "widthPt": 0.49997,
+    "rgb": [
+     0,
+     0,
+     0
+    ],
+    "dashPt": null
+   },
+   "fill": null,
+   "closed": false,
+   "segments": {
+    "M": 1,
+    "L": 1,
+    "C": 0,
+    "Z": 0
+   },
+   "flags": []
+  },
+  {
+   "type": "path",
+   "shape": "line",
+   "bboxPt": [
+    319.52,
+    93.03,
+    438.87,
+    93.03
+   ],
+   "stroke": {
+    "widthPt": 0.49997,
+    "rgb": [
+     0,
+     0,
+     0
+    ],
+    "dashPt": null
+   },
+   "fill": null,
+   "closed": false,
+   "segments": {
+    "M": 1,
+    "L": 1,
+    "C": 0,
+    "Z": 0
+   },
+   "flags": []
+  },
+  {
+   "type": "path",
+   "shape": "line",
+   "bboxPt": [
+    319.02,
+    105.02,
+    439.37,
+    105.02
+   ],
+   "stroke": {
+    "widthPt": 0.49997,
+    "rgb": [
+     0,
+     0,
+     0
+    ],
+    "dashPt": null
+   },
+   "fill": null,
+   "closed": false,
+   "segments": {
+    "M": 1,
+    "L": 1,
+    "C": 0,
+    "Z": 0
+   },
+   "flags": []
+  },
+  {
+   "type": "path",
+   "shape": "line",
+   "bboxPt": [
+    199.41,
+    93.03,
+    199.41,
+    105.02
+   ],
+   "stroke": {
+    "widthPt": 0.49997,
+    "rgb": [
+     0,
+     0,
+     0
+    ],
+    "dashPt": null
+   },
+   "fill": null,
+   "closed": false,
+   "segments": {
+    "M": 1,
+    "L": 1,
+    "C": 0,
+    "Z": 0
+   },
+   "flags": []
+  },
+  {
+   "type": "path",
+   "shape": "line",
+   "bboxPt": [
+    199.66,
+    93.03,
+    319.02,
+    93.03
+   ],
+   "stroke": {
+    "widthPt": 0.49997,
+    "rgb": [
+     0,
+     0,
+     0
+    ],
+    "dashPt": null
+   },
+   "fill": null,
+   "closed": false,
+   "segments": {
+    "M": 1,
+    "L": 1,
+    "C": 0,
+    "Z": 0
+   },
+   "flags": []
+  },
+  {
+   "type": "path",
+   "shape": "line",
+   "bboxPt": [
+    199.16,
+    105.02,
+    319.52,
+    105.02
+   ],
+   "stroke": {
+    "widthPt": 0.49997,
+    "rgb": [
+     0,
+     0,
+     0
+    ],
+    "dashPt": null
+   },
+   "fill": null,
+   "closed": false,
+   "segments": {
+    "M": 1,
+    "L": 1,
+    "C": 0,
+    "Z": 0
+   },
+   "flags": []
+  },
+  {
+   "type": "path",
+   "shape": "line",
+   "bboxPt": [
+    79.56,
+    93.03,
+    79.56,
+    105.02
+   ],
+   "stroke": {
+    "widthPt": 0.49997,
+    "rgb": [
+     0,
+     0,
+     0
+    ],
+    "dashPt": null
+   },
+   "fill": null,
+   "closed": false,
+   "segments": {
+    "M": 1,
+    "L": 1,
+    "C": 0,
+    "Z": 0
+   },
+   "flags": []
+  },
+  {
+   "type": "path",
+   "shape": "line",
+   "bboxPt": [
+    79.8,
+    93.03,
+    199.16,
+    93.03
+   ],
+   "stroke": {
+    "widthPt": 0.49997,
+    "rgb": [
+     0,
+     0,
+     0
+    ],
+    "dashPt": null
+   },
+   "fill": null,
+   "closed": false,
+   "segments": {
+    "M": 1,
+    "L": 1,
+    "C": 0,
+    "Z": 0
+   },
+   "flags": []
+  },
+  {
+   "type": "path",
+   "shape": "line",
+   "bboxPt": [
+    79.31,
+    105.02,
+    199.66,
+    105.02
+   ],
+   "stroke": {
+    "widthPt": 0.49997,
+    "rgb": [
+     0,
+     0,
+     0
+    ],
+    "dashPt": null
+   },
+   "fill": null,
+   "closed": false,
+   "segments": {
+    "M": 1,
+    "L": 1,
+    "C": 0,
+    "Z": 0
+   },
+   "flags": []
+  }
+ ],
+ "words": [
+  {
+   "text": "HEADER",
+   "xMin": 85.04,
+   "yMin": 52.33,
+   "xMax": 125.56,
+   "yMax": 70.95
+  },
+  {
+   "text": "R1C0",
+   "xMin": 85.04,
+   "yMin": 64.33,
+   "xMax": 108.36,
+   "yMax": 82.95
+  },
+  {
+   "text": "R1C1",
+   "xMin": 205.04,
+   "yMin": 64.33,
+   "xMax": 228.36,
+   "yMax": 82.95
+  },
+  {
+   "text": "R1C2",
+   "xMin": 325.04,
+   "yMin": 64.33,
+   "xMax": 348.36,
+   "yMax": 82.95
+  },
+  {
+   "text": "R2C0",
+   "xMin": 85.04,
+   "yMin": 76.33,
+   "xMax": 108.36,
+   "yMax": 94.95
+  },
+  {
+   "text": "R2C1",
+   "xMin": 205.04,
+   "yMin": 76.33,
+   "xMax": 228.36,
+   "yMax": 94.95
+  },
+  {
+   "text": "R2C2",
+   "xMin": 325.04,
+   "yMin": 76.33,
+   "xMax": 348.36,
+   "yMax": 94.95
+  },
+  {
+   "text": "R3C0",
+   "xMin": 85.04,
+   "yMin": 88.33,
+   "xMax": 108.36,
+   "yMax": 106.95
+  },
+  {
+   "text": "R3C1",
+   "xMin": 205.04,
+   "yMin": 88.33,
+   "xMax": 228.36,
+   "yMax": 106.95
+  },
+  {
+   "text": "R3C2",
+   "xMin": 325.04,
+   "yMin": 88.33,
+   "xMax": 348.36,
+   "yMax": 106.95
+  }
+ ],
+ "expect": {
+  "rows": 4,
+  "cols": 3,
+  "cells": 10,
+  "headerSpan": [
+   0,
+   0,
+   1,
+   3
+  ]
+ }
+}

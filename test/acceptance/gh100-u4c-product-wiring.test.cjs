@@ -143,8 +143,8 @@ test('product wiring: docx_read and docx_execute_task are built from the SAME re
   const fs = require('node:fs');
   const path = require('node:path');
   const src = fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'server', 'server-tools.cjs'), 'utf8');
-  const readLine = src.split('\n').find(l => l.includes("docx_read: createReadTool"));
-  const writeLine = src.split('\n').find(l => l.includes('docx_execute_task: createDocxWriteTool'));
+  const readLine = src.split('\n').find(l => /(?:docx_read:\s*createReadTool|\bget\s+docx_read\s*\(\)\s*\{\s*return\s+cachedTool)/.test(l));
+  const writeLine = src.split('\n').find(l => /(?:docx_execute_task:\s*createDocxWriteTool|\bget\s+docx_execute_task\s*\(\)\s*\{\s*return\s+cachedTool)/.test(l));
   assert.ok(readLine && writeLine, 'both construction lines must exist');
   assert.match(readLine, /reuse:\s*docxReuse\b/);
   assert.match(writeLine, /reuse:\s*docxReuse\b/, 'the SAME identifier, not a second, lookalike object');

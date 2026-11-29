@@ -158,7 +158,7 @@ test('a paragraph without a hyperlink keeps the plain index', () => {
 
 test('RED CONTROL: the previous lookup (plain text index as the range position) writes no unit after a link', () => {
   const { EXACT_PARAGRAPH_LOOKUP } = require('../../src/adapters/docx/families/paragraph-lookup.cjs');
-  // the previous unitRangeOf line, byte for byte (0daecbcd): the plain text index is the range position
+  // the previous unitRangeOf line, byte for byte (ref): the plain text index is the range position
   const NEW_LINE = 'return rangeAt(u.paragraph, u.start, t, crossLinks);';
   const OLD_LINE = "try { const r = u.paragraph.GetRange(u.start, u.start + t.length); if (r && String(r.GetText(lookupOpts) || '') === t) return r; } catch (_) {}\n    return null;";
   assert.equal(EXACT_PARAGRAPH_LOOKUP.split(NEW_LINE).length, 2, 'the current unitRangeOf line is found once');

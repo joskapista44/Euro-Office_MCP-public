@@ -77,10 +77,10 @@ const PRESERVATION_AUDIT = Object.freeze({
   delete_table_column: ['PRIMITIVE_INTEGRAL', `${TABLE}; delete_column :687, original-cell-preserved :750`],
   merge_table_cells: ['PRIMITIVE_INTEGRAL', `${TABLE}; merge_cells :785, unaffected-cell-preserved :855/893/924/947`],
   split_table_cell: ['PRIMITIVE_INTEGRAL', `${TABLE}; split_cell :965, unaffected-cell-preserved :1025/1057/1103/1175, split-content-preserved :1071`],
-  add_bookmark: ['NONE', 'docx-rich-structures.cjs:80-84: success = exactly one bookmark with the name'],
+  add_bookmark: ['PRIMITIVE_INTEGRAL', 'docx-rich-structures.cjs:80-84: success = exactly one bookmark with the name (L1); L3 (GH #479 U10.9): the addition claims no preservation of its own, the document\'s pending-revision set must be exactly unchanged'],
   add_link: ['PRIMITIVE_INTEGRAL', 'docx-session-rich-structures.cjs:129: run properties compared after the hyperlink verify; mismatch -> ok:false hyperlink-run-properties-not-preserved'],
-  add_footnote: ['NONE', 'docx-rich-structures.cjs:89-93: success = exactly one note with the text'],
-  add_endnote: ['NONE', 'docx-rich-structures.cjs:89-93: success = exactly one note with the text'],
+  add_footnote: ['PRIMITIVE_INTEGRAL', 'docx-rich-structures.cjs:89-93: success = exactly one note with the text (L1); L3 (GH #479 U10.10): the addition claims no preservation of its own, the document\'s pending-revision set must be exactly unchanged'],
+  add_endnote: ['PRIMITIVE_INTEGRAL', 'docx-rich-structures.cjs:89-93: success = exactly one note with the text (L1); L3 (GH #479 U10.10): the addition claims no preservation of its own, the document\'s pending-revision set must be exactly unchanged'],
   // Owner W5 point 19 (re-audit): the SOURCE placement was P0 (docx-rich-structures.cjs:94-101 checks
   // the part's text only) and stays true of the source. The TARGET is P1 by the owner brief (W5
   // points 11, 21, 22: the body and every other part/section must not change, as part of success).

@@ -45,7 +45,7 @@ test('UNION: each of the six axes alone, and every pair of {style} x {another ax
   for (const k of ['borders', 'shading', 'cellMargins', 'indent', 'width']) assert.equal(verdict([ft('R3A r0c0', { ...AXES.style, ...AXES[k] })]).ok, true, `style + ${k}`);
   assert.equal(verdict([ft('R3A r0c0', Object.assign({}, ...Object.values(AXES)))]).ok, true, 'all six together');
   const s = D.inputSchema().properties.task.properties.steps.items.oneOf.find(x => x.properties.intent.const === 'format_table');
-  assert.deepEqual(Object.keys(s.properties).sort(), ['borders', 'cellMargins', 'id', 'indent', 'intent', 'shading', 'style', 'table', 'width']);
+  assert.deepEqual(Object.keys(s.properties).sort(), ['alignment', 'borders', 'cellMargins', 'cellSpacingTwips', 'id', 'indent', 'intent', 'shading', 'style', 'table', 'width']);
   assert.deepEqual(s.required, ['intent', 'table']);
   assert.equal(s.additionalProperties, false);
 });

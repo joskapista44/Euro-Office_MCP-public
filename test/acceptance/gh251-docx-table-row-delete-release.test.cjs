@@ -69,14 +69,22 @@ test('SCHEMA: a missing anchor, a missing / invalid terminalRowCount, a blank te
   }
 });
 
-test('SCHEMA: every other selector form / alias / extra key is UNKNOWN_FIELD (0 dispatch) -- the bare { text } form, terminalTableAnchor, kind, position, a text, row / column hints', () => {
+test('SCHEMA: every other selector form / alias / extra key is UNKNOWN_FIELD (0 dispatch) -- the bare { text } form, terminalTableAnchor, kind, position, a text', () => {
   const base = del('GH251 A1', 3, 'GH251 A0');
-  for (const extra of [{ selector: { text: 'GH251 A1' } }, { selector: { ...base.selector, kind: 'paragraph' } }, { selector: { tableCell: { text: 'GH251 A1', tableAnchor: 'GH251 A0', row: 1 } } },
+  for (const extra of [{ selector: { text: 'GH251 A1' } }, { selector: { ...base.selector, kind: 'paragraph' } },
     { terminalTableAnchor: 'GH251 A0' }, { position: 'last' }, { text: 'x' }, { dependsOn: ['s0'] }, { before: 'x' }]) {
     const v = D.validateDocxWriteRequest(req([{ ...base, ...extra }]));
     assert.equal(v.code, 'UNKNOWN_FIELD', JSON.stringify(extra));
     assert.equal(v.dispatched, false);
   }
+});
+
+// GH #434: row is now a meaningful tableCell field name (the position-addressed form), so the text
+// form with it mixed in is an INCOMPLETE position attempt (REFUSED_SHAPE: missing column/currentText).
+test('SCHEMA: GH #434 -- the text form with a position-form field name mixed in (row, missing column/currentText) is REFUSED_SHAPE, not UNKNOWN_FIELD', () => {
+  const v = D.validateDocxWriteRequest(req([{ ...del('GH251 A1', 3, 'GH251 A0'), selector: { tableCell: { text: 'GH251 A1', tableAnchor: 'GH251 A0', row: 1 } } }]));
+  assert.equal(v.code, 'REFUSED_SHAPE');
+  assert.equal(v.dispatched, false);
 });
 
 test('SCHEMA: a delete task is that ONE step -- a second step (another row, another table, an insert, any other intent) is REFUSED_SHAPE, 0 dispatch', () => {
@@ -109,8 +117,7 @@ test('WHY ONE STEP (the measured hazard, run BELOW the product validation): a de
 test('ALLOWLIST: every OTHER routed docx intent is still REFUSED_NOT_ALLOWLISTED pre-dispatch, even next to a valid row delete (merge / split #254-#255)', () => {
   const others = D.docxRoutedIntents();
   for (const i of W.DOCX_WRITE_ALLOWLIST) others.delete(i);
-  assert.equal(others.size, 0); // GH #308: insert_table joined the allowlist too -- the array is current, nothing withheld
-  assert.deepEqual([...others].sort(), []);
+  assert.deepEqual([...others].sort(), []); // GH #480 U4b kor6 (owner "ami kesz azt zarjuk", the owner): accept_change/reject_change RELEASED -- nothing routed remains outside the allowlist
   for (const intent of others) {
     const v = D.validateDocxWriteRequest(req([del('GH251 A0', 3, 'GH251 B3'), { intent }]));
     assert.equal(v.code, 'REFUSED_NOT_ALLOWLISTED', `${intent}: ${v.code}`);
@@ -125,7 +132,10 @@ test('SCHEMA: the published inputSchema carries the delete step: selector.tableC
   assert.deepEqual(Object.keys(s.properties).sort(), ['id', 'intent', 'selector', 'terminalRowCount']);
   assert.deepEqual(s.properties.terminalRowCount, { type: 'integer', minimum: 1, maximum: 1000 });
   assert.deepEqual(s.properties.selector.required, ['tableCell']);
-  assert.deepEqual(s.properties.selector.properties.tableCell.required, ['text', 'tableAnchor']);
+  // GH #434: tableCell is now anyOf [text-form, position-form] -- the text-form branch is this
+  // release's own shape (text AND tableAnchor required).
+  const textForm = s.properties.selector.properties.tableCell.anyOf.find(f => f.required.includes('text'));
+  assert.deepEqual(textForm.required, ['text', 'tableAnchor']);
   assert.equal(s.additionalProperties, false);
   assert.match(D.createDocxWriteTool({}).description, /delete_table_row/);
 });

@@ -1,0 +1,57 @@
+{
+ "pages": [
+  {
+   "page": 1,
+   "elements": [
+    {
+     "type": "image",
+     "order": 0,
+     "bboxPt": [
+      100,
+      100,
+      200,
+      200
+     ],
+     "shape": null,
+     "closed": null
+    },
+    {
+     "type": "image",
+     "order": 1,
+     "bboxPt": [
+      210,
+      100,
+      320,
+      190
+     ],
+     "shape": null,
+     "closed": null
+    },
+    {
+     "type": "path",
+     "order": 2,
+     "bboxPt": [
+      100,
+      300,
+      200,
+      400
+     ],
+     "shape": "rect",
+     "closed": true
+    },
+    {
+     "type": "path",
+     "order": 3,
+     "bboxPt": [
+      200,
+      300,
+      320,
+      390
+     ],
+     "shape": "rect",
+     "closed": true
+    }
+   ]
+  }
+ ]
+}

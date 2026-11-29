@@ -198,9 +198,15 @@ test('SECRET_LEAK=NO: the agent token appears in no outcome, refusal detail or t
 
 const frame = msg => '42' + JSON.stringify(['message', msg]);
 // the three generated property-query bodies (B21: default | not requested | runtime not verified)
-const PROPERTY_QUERIES = Object.freeze({ [docx.propertyQuery()]: 'default',
-  [docx.propertyQuery({ sectionVariantState: false, sectionVariantUnavailable: 'not-requested' })]: 'opt-out',
-  [docx.propertyQuery({ sectionVariantState: false, sectionVariantUnavailable: 'runtime-not-verified' })]: 'gated' });
+// GH #428 B3: this fixture's own served runtime predates the /7 widening -- documentProtection-UNVERIFIED
+// on every key, independent of the sectionVariant scenario (the SAME addition read-editors.cjs's own
+// PROPERTY_QUERIES needed).
+// GH #481 U2b joins the SAME "currently unverified on this runtime" bag -- its own Bridge READ
+// candidate is not built/deployed on any runtime either, same reason as GH #428's own entry.
+const GH428_UNVERIFIED = { documentProtectionState: false, documentProtectionUnavailable: 'runtime-not-verified', noteNumberingState: false, noteNumberingUnavailable: 'runtime-not-verified' };
+const PROPERTY_QUERIES = Object.freeze({ [docx.propertyQuery({ ...GH428_UNVERIFIED })]: 'default',
+  [docx.propertyQuery({ sectionVariantState: false, sectionVariantUnavailable: 'not-requested', ...GH428_UNVERIFIED })]: 'opt-out',
+  [docx.propertyQuery({ sectionVariantState: false, sectionVariantUnavailable: 'runtime-not-verified', ...GH428_UNVERIFIED })]: 'gated' });
 
 function fakeWs(url) {
   return { url: () => url, handlers: {}, on(ev, cb) { this.handlers[ev] = cb; }, emit(ev, payload) { this.handlers[ev] && this.handlers[ev]({ payload }); } };
@@ -330,7 +336,16 @@ test('M11.3a: the READ tools construct a driver ONLY with the broker configSourc
     .replace(/\/\*[\s\S]*?\*\//g, '').split('\n').map(l => l.replace(/\/\/.*$/, '')).join('\n');
   const calls = code.match(/createEuroOffice(Docx|Xlsx)Driver\([^)]*\)/g) || [];
   assert.equal(calls.length, 2, 'one constructor per format');
-  for (const c of calls) assert.match(c, /^createEuroOffice(Docx|Xlsx)Driver\(\{ configSource, loadPlaywright, timeoutMs, commandTimeoutMs \}\)$/, c);
+  // GH #480 U4b kor2 (pont 4): the DOCX call ALSO carries
+  // `corePropertiesSource`, additive -- the SAME broker transport enrichObservation's package
+  // read now uses, named here so a future, unscoped widening of either call shape still fails
+  // this gate. XLSX is unchanged: it has no enrichObservation that needs a package.
+  const xlsxCalls = calls.filter(c => c.startsWith('createEuroOfficeXlsxDriver'));
+  const docxCalls = calls.filter(c => c.startsWith('createEuroOfficeDocxDriver'));
+  assert.equal(xlsxCalls.length, 1);
+  assert.equal(docxCalls.length, 1);
+  assert.match(xlsxCalls[0], /^createEuroOfficeXlsxDriver\(\{ configSource, loadPlaywright, timeoutMs, commandTimeoutMs \}\)$/, xlsxCalls[0]);
+  assert.match(docxCalls[0], /^createEuroOfficeDocxDriver\(\{ configSource, loadPlaywright, timeoutMs, commandTimeoutMs, corePropertiesSource \}\)$/, docxCalls[0]);
   assert.match(code, /configSource\.kind !== 'BROKER'/, 'a non-broker source is refused before the constructor');
   assert.equal(/\b(url|user|pass)\s*:/.test(code), false, 'no url/user/pass option anywhere in the READ tools');
   const { productDriver } = require('../../src/server/read-tools.cjs');
@@ -355,7 +370,7 @@ test('DIRECT_BASIC_AUTH_PRODUCT_CALLS=0: the product runtime never builds the le
 // M11.2 left the exposure unchanged; M11.3b.2 released the two READ tools; M11.4b.1 (owner, owner channel) adds
 // xlsx_execute_task -- docx_execute_task stays withheld (exact-set guard: test/static/tool-exposure-exact-set-guard.test.cjs)
 test('tool exposure: product_status + the two READ tools + xlsx_execute_task + (GH #228 proposed state) docx_execute_task exposed, no row withheld', () => {
-  assert.deepEqual(exposedTools(), ['product_status', 'xlsx_read', 'docx_read', 'xlsx_execute_task', 'docx_execute_task', 'document_create']);
+  assert.deepEqual(exposedTools(), ['product_status', 'xlsx_read', 'docx_read', 'xlsx_execute_task', 'docx_execute_task', 'document_create', 'docx_render_pdf', 'pdf_render_pages', 'pdf_page_geometry', 'pdf_compare_pages', 'pdf_graphics_inventory', 'pdf_table_geometry', 'pdf_chart_semantics', 'docx_table_render_geometry', 'docx_rendered_objects', 'docx_rendered_lines', 'docx_reference_map', 'docx_effective_fonts', 'docx_editable_objects']);
   assert.deepEqual(TOOL_ROWS.filter(r => r.EXPOSE_IN_PRODUCT_MCP !== 'YES').map(r => r.TOOL).sort(), []);
 });
 

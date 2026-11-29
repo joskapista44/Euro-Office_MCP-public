@@ -63,6 +63,11 @@ function violations(modules) {
       if ((f === 'core/authority.cjs' || f === 'core/mutation-epoch.cjs') && e.startsWith('core/')) {
         add(f, e, 'leaf-module-has-an-edge');
       }
+      // --- R3c -------------------------------------------------------------------------------------
+      // src/shared/ holds the format-independent definitions several layers used to carry as copies (CRC-32, XML
+      // entity decoding, multiset equality). Every layer may depend on it, so it may depend on NOTHING under src/:
+      // an edge from it would make an adapter reach another adapter, the server or the core through a utility.
+      if (f.startsWith('shared/') && !e.startsWith('node:')) add(f, e, 'shared-module-has-an-edge');
     }
   }
   return found;

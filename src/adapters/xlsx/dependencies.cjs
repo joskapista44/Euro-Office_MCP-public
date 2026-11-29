@@ -32,10 +32,14 @@ const { addr } = require('./a1.cjs');
  * xlUniqueValues added -- not a new measurement, a structural fact: cf.cjs's own doc comment records that
  * these types' Formula1/Formula2 getters THROW (the engine has no formula concept for them), so there is
  * nothing unmeasured to guess at; only appliesTo (already LIVE-measured for every CF type via cf.cjs's
- * deleteBody) is read for them. xlColorScale / xlDatabar / xlIconSets stay OUT: their CFVO stops/criteria can
- * be formula-typed in Excel, and no reader in this codebase has ever called the getter that would show it.
+ * deleteBody) is read for them. xlColorScale / xlDatabar / xlIconSets stayed OUT of GH #141 (their CFVO stops/criteria can
+ * be formula-typed); GH #501 (zero cfvo-probe run3, LIVE) measured the getters that show it and moved them IN -- see CFVO_CF_TYPES.
  */
-const MEASURED_CF_TYPES = Object.freeze(['xlExpression', 'xlCellValue', 'xlAboveAverageCondition', 'xlTop10', 'xlUniqueValues']);
+const MEASURED_CF_TYPES = Object.freeze(['xlExpression', 'xlCellValue', 'xlAboveAverageCondition', 'xlTop10', 'xlUniqueValues', 'xlColorScale', 'xlDatabar', 'xlIconSets']);
+// GH #501 (LIVE MEASURED, zero cfvo-probe run3): the three CFVO types are read through their threshold objects -- cfvos [{ type, value }]
+// (a formula-typed stop is type xlConditionValueFormula, value "$B$1") + look (colours / icons / appearance, compared by the copy).
+const CFVO_CF_TYPES = Object.freeze(['xlColorScale', 'xlDatabar', 'xlIconSets']);
+const CFVO_FORMULA = 'xlConditionValueFormula';
 // X-L13/7: the remaining six xlCellValue operators round-trip through BOTH readers this module
 // consumes (the whole-sheet `conditional` reader AND `cfReads`) after a reopen -- operator /
 // formula1 / formula2 byte-identical to what was written, on a dedicated sheet each. All eight of
@@ -161,18 +165,23 @@ function cellValueShape(r) {
   if (!has(r.formula1) || (n === 2 ? !has(r.formula2) : !(r.formula2 === '' || r.formula2 === null))) return 'UNOBSERVABLE:conditional-partial-read';
   return null;
 }
+/** A colour scale / data bar / icon set read in full: every threshold has a type, a formula-typed one has its text. */
+function cfvoShape(r) {
+  const ok = Array.isArray(r.cfvos) && r.cfvos.length > 0 && r.cfvos.every(c => !!c && typeof c.type === 'string' && c.type !== '' && textOrNull(c.value) && (c.type !== CFVO_FORMULA || (typeof c.value === 'string' && c.value !== '')));
+  return ok && typeof r.look === 'string' ? null : 'UNOBSERVABLE:conditional-cfvo-unobserved';
+}
 function conditionalShape(list) {
   if (unobs(list)) return list;
   if (!Array.isArray(list)) return 'UNOBSERVABLE:conditional-not-a-list';
   if (list.some(r => !r || !MEASURED_CF_TYPES.includes(r.type))) return 'UNOBSERVABLE:conditional-type-not-measured';
   if (list.some(r => typeof r.appliesTo !== 'string' || r.appliesTo === '' || !textOrNull(r.formula1) || !textOrNull(r.formula2))) return 'UNOBSERVABLE:conditional-unexpected-shape';
-  return list.map(r => (r.type === 'xlCellValue' ? cellValueShape(r) : null)).find(Boolean) || null;
+  return list.map(r => (r.type === 'xlCellValue' ? cellValueShape(r) : CFVO_CF_TYPES.includes(r.type) ? cfvoShape(r) : null)).find(Boolean) || null;
 }
 
 /** Rules per sheet in one comparable shape: [{ kind, range, formula, formula2, type }] ordered by range. */
 function rulesOf(validations, conditional, sheet) {
   const v = validations[sheet].map(r => ({ kind: 'validation', type: r.type, range: r.ranges.map(rangeA1).join(','), formula: r.formula1 || '', formula2: r.formula2 || '' }));
-  const c = conditional[sheet].map(r => ({ kind: 'conditional', type: r.type, ...(r.type === 'xlCellValue' ? { operator: r.operator } : {}), range: stripBook(r.appliesTo).replace(/^.*!/, '').replace(/\$/g, ''), formula: r.formula1 || '', formula2: r.formula2 || '' }));
+  const c = conditional[sheet].map(r => ({ kind: 'conditional', type: r.type, ...(r.type === 'xlCellValue' ? { operator: r.operator } : {}), ...(CFVO_CF_TYPES.includes(r.type) ? { cfvos: r.cfvos, look: r.look } : {}), range: stripBook(r.appliesTo).replace(/^.*!/, '').replace(/\$/g, ''), formula: r.formula1 || '', formula2: r.formula2 || '' }));
   const order = (a, b) => (a.range < b.range ? -1 : a.range > b.range ? 1 : 0);
   return [...v.sort(order), ...c.sort(order)];
 }
@@ -230,7 +239,14 @@ function scanObjects(col, sheets, objects) {
 
 /** Every rule's two formulas as dependents of its sheet. */
 function scanRules(col, kind, bySheet, sheets) {
-  for (const n of sheets) bySheet[n].forEach((r, i) => { col.add(kind, n, `${i}.formula1`, r.formula1); col.add(kind, n, `${i}.formula2`, r.formula2); });
+  for (const n of sheets) {
+    bySheet[n].forEach((r, i) => {
+      col.add(kind, n, `${i}.formula1`, r.formula1);
+      col.add(kind, n, `${i}.formula2`, r.formula2);
+      // a formula-typed colour-scale / data-bar / icon-set threshold references cells like any rule formula
+      (Array.isArray(r.cfvos) ? r.cfvos : []).forEach((c, j) => { if (c && c.type === CFVO_FORMULA) col.add(kind, n, `${i}.cfvo${j}`, `=${String(c.value).replace(/^=/, '')}`); });
+    });
+  }
 }
 
 /**

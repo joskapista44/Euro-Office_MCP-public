@@ -22,9 +22,11 @@ const filter = require('./families/filter.cjs');
 const charts = require('./families/charts.cjs');
 const drawingsInsert = require('./families/drawings-insert.cjs');
 const shapeTextFamily = require('./families/shape-text.cjs');
+const shapeTextReplace = require('./families/shape-text-replace.cjs'); // GH #433 U2
 const chartPointLabels = require('./families/chart-point-labels.cjs');
 const shapeRotation = require('./families/shape-rotation.cjs');
 const sheetVisibility = require('./families/sheet-visibility.cjs');
+const replaceText = require('./families/replace-text.cjs');
 const page = require('./families/page.cjs');
 const print = require('./families/print.cjs');
 const pivots = require('./families/pivots.cjs');
@@ -71,7 +73,7 @@ const workbookProtectionWrite = require('./families/workbook-protection-write.cj
 // family builds on
 const write = Object.freeze({ ...cells, verifyPreservation: cells.writePreservation });
 
-const FAMILIES = Object.freeze({ write_range: write, clear_range: clear, ...Object.fromEntries(sheets.INTENTS.map(i => [i, sheets])), ...Object.fromEntries(merge.INTENTS.map(i => [i, merge])), layout_range: layout, format_range: format, ...Object.fromEntries(formatRun.INTENTS.map(i => [i, formatRun])), ...Object.fromEntries(freeze.INTENTS.map(i => [i, freeze])), ...Object.fromEntries(structure.INTENTS.map(i => [i, structure])), ...Object.fromEntries(deleteCells.INTENTS.map(i => [i, deleteCells])), ...Object.fromEntries(range.INTENTS.map(i => [i, range])), ...Object.fromEntries(names.INTENTS.map(i => [i, names])), sort_range: sort, ...Object.fromEntries(validation.INTENTS.map(i => [i, validation])), ...Object.fromEntries(cf.INTENTS.map(i => [i, cf])), ...Object.fromEntries(filter.INTENTS.map(i => [i, filter])), ...Object.fromEntries(charts.INTENTS.map(i => [i, charts])), ...Object.fromEntries(drawingsInsert.INTENTS.map(i => [i, drawingsInsert])), set_page_layout: page, ...Object.fromEntries(print.INTENTS.map(i => [i, print])), ...Object.fromEntries(pivots.INTENTS.map(i => [i, pivots])), ...Object.fromEntries(pivotRefresh.INTENTS.map(i => [i, pivotRefresh])), ...Object.fromEntries(arrayFormula.INTENTS.map(i => [i, arrayFormula])), ...Object.fromEntries(shapeTextFamily.INTENTS.map(i => [i, shapeTextFamily])), ...Object.fromEntries(chartPointLabels.INTENTS.map(i => [i, chartPointLabels])), ...Object.fromEntries(shapeRotation.INTENTS.map(i => [i, shapeRotation])), ...Object.fromEntries(sheetVisibility.INTENTS.map(i => [i, sheetVisibility])), ...Object.fromEntries(comments.INTENTS.map(i => [i, comments])), ...Object.fromEntries(hyperlinksWrite.INTENTS.map(i => [i, hyperlinksWrite])), ...Object.fromEntries(tablesWrite.INTENTS.map(i => [i, tablesWrite])), ...Object.fromEntries(tableStructure.INTENTS.map(i => [i, tableStructure])), ...Object.fromEntries(tableProps.INTENTS.map(i => [i, tableProps])), ...Object.fromEntries(protectionWrite.INTENTS.map(i => [i, protectionWrite])), ...Object.fromEntries(workbookProtectionWrite.INTENTS.map(i => [i, workbookProtectionWrite])) });
+const FAMILIES = Object.freeze({ write_range: write, clear_range: clear, ...Object.fromEntries(sheets.INTENTS.map(i => [i, sheets])), ...Object.fromEntries(merge.INTENTS.map(i => [i, merge])), layout_range: layout, format_range: format, ...Object.fromEntries(formatRun.INTENTS.map(i => [i, formatRun])), ...Object.fromEntries(freeze.INTENTS.map(i => [i, freeze])), ...Object.fromEntries(structure.INTENTS.map(i => [i, structure])), ...Object.fromEntries(deleteCells.INTENTS.map(i => [i, deleteCells])), ...Object.fromEntries(range.INTENTS.map(i => [i, range])), ...Object.fromEntries(names.INTENTS.map(i => [i, names])), sort_range: sort, ...Object.fromEntries(validation.INTENTS.map(i => [i, validation])), ...Object.fromEntries(cf.INTENTS.map(i => [i, cf])), ...Object.fromEntries(filter.INTENTS.map(i => [i, filter])), ...Object.fromEntries(charts.INTENTS.map(i => [i, charts])), ...Object.fromEntries(drawingsInsert.INTENTS.map(i => [i, drawingsInsert])), set_page_layout: page, ...Object.fromEntries(print.INTENTS.map(i => [i, print])), ...Object.fromEntries(pivots.INTENTS.map(i => [i, pivots])), ...Object.fromEntries(pivotRefresh.INTENTS.map(i => [i, pivotRefresh])), ...Object.fromEntries(arrayFormula.INTENTS.map(i => [i, arrayFormula])), ...Object.fromEntries(shapeTextFamily.INTENTS.map(i => [i, shapeTextFamily])), ...Object.fromEntries(shapeTextReplace.INTENTS.map(i => [i, shapeTextReplace])), ...Object.fromEntries(chartPointLabels.INTENTS.map(i => [i, chartPointLabels])), ...Object.fromEntries(shapeRotation.INTENTS.map(i => [i, shapeRotation])), ...Object.fromEntries(sheetVisibility.INTENTS.map(i => [i, sheetVisibility])), ...Object.fromEntries(comments.INTENTS.map(i => [i, comments])), ...Object.fromEntries(hyperlinksWrite.INTENTS.map(i => [i, hyperlinksWrite])), ...Object.fromEntries(tablesWrite.INTENTS.map(i => [i, tablesWrite])), ...Object.fromEntries(tableStructure.INTENTS.map(i => [i, tableStructure])), ...Object.fromEntries(tableProps.INTENTS.map(i => [i, tableProps])), ...Object.fromEntries(protectionWrite.INTENTS.map(i => [i, protectionWrite])), ...Object.fromEntries(workbookProtectionWrite.INTENTS.map(i => [i, workbookProtectionWrite])), ...Object.fromEntries(replaceText.INTENTS.map(i => [i, replaceText])) });
 
 function familyOf(intent) {
   const f = FAMILIES[intent];
@@ -92,6 +94,7 @@ const TASK_FIELDS = Object.freeze(['id', 'steps', 'verifyStoredContent']);
 // refusal) carries no `:<suffix>` at all (unlike the other four) -- the trailing `(:|$)` is therefore
 // REQUIRED, not cosmetic: a plain trailing `:` (as the design draft first proposed) never matches that one
 // reason, since the string ends right after "structure" with no colon to find.
+const HYPERLINK_CELL_REFUSAL = /^xlsx-(hyperlink-cell-empty|hyperlink-cell-formula-unmeasured|hyperlink-cell-occupied|target-cell-unread)$/;
 const PROTECTION_REFUSAL = /^xlsx-protect(ed-sheet-forbids|ed-locked-cells|ion-unobservable|ed-sheet-intent-not-measured|ed-workbook-locked-structure)(:|$)/;
 
 /**
@@ -127,7 +130,8 @@ function planOperations(task) {
     if (!f.ok) return { ok: false, operations: [], detail: f.detail, index };
     const p = f.family.plan(step, index);
     if (!p.ok) return { ok: false, operations: [], detail: p.detail, index };
-    operations.push(p.operation);
+    // a step may plan several operations (set_hyperlink over a range: one per cell); every other family returns one
+    for (const o of (p.operations || [p.operation])) operations.push(o);
   }
   // a sheet operation changes the sheet graph every other step would be resolved against: it is the
   // only step of its task (combinations belong to composition, W9)
@@ -190,7 +194,8 @@ function planOperations(task) {
   }
   // GH #300 L2 (CANDIDATE, offline-tested, WITHHELD): a hyperlink step's gate/L3 reads the sheet's whole
   // hyperlink list too, the SAME reasoning as comments.cjs above -- v1 keeps it the only step of its task
-  if (operations.length > 1 && operations.some(o => o.family === 'hyperlinks')) {
+  // (counted in STEPS: a range step plans one operation per cell, and is still ONE step)
+  if (steps.length > 1 && operations.some(o => o.family === 'hyperlinks')) {
     return { ok: false, operations: [], detail: `${operations.find(o => o.family === 'hyperlinks').intent} must be the only step of its task` };
   }
   // a copy / move touches two blocks (and a move re-points references): the only step of its task
@@ -256,7 +261,7 @@ function sharedAreas(fx, fy) {
 // is never re-proven from a tiered observation -- merge.cjs's own verifyPreservation() states this explicitly instead
 // of silently comparing nothing (see its own comment); the invariant it relies on is the pre-write gate's own refusal
 // (xlsx-merge-area-reaches-outside-the-target), which already keeps a target cell's merge area from reaching outside it.
-// X-L13/5 (matrix category (a) FULL -- fdb66c26's code-level survey): sort_range / clear_filter / set_print_area /
+// X-L13/5 (matrix category (a) FULL -- the code-level survey): sort_range / clear_filter / set_print_area /
 // clear_print_area have NO extra axis of their own, or (print area) share the ALREADY-migrated set_defined_name's
 // exact mechanism (dependents, workbook-wide, unbounded by MAX_READ_CELLS) -- the digest/dependents proof is the
 // whole of their FULL-tier preservation, nothing is reduced. filter_range (needs `layout`, not in TIERED_EXTRAS)
@@ -461,6 +466,9 @@ const xlsxAdapter = {
     // protection-write.cjs's intents) -- so a protection refusal evaluated here was already true at planning,
     // and no earlier step (none of which can set or clear protection) could have cured it since.
     if (evidence && PROTECTION_REFUSAL.test(evidence.reason || '')) return true;
+    // GH #509: a cell of a set_hyperlink RANGE that cannot take the link (blank / formula / unread / holding ANOTHER link) refuses the WHOLE task before the first
+    // write: the earlier operations are hyperlinks on OTHER cells, none of which can change this cell's content -- no applied prefix.
+    if (op && op.intent === 'set_hyperlink' && evidence && HYPERLINK_CELL_REFUSAL.test(evidence.reason || '')) return earlier.every(e => e.intent === 'set_hyperlink' || e.intent === 'remove_hyperlink');
     if (!op || !['write_range', 'unmerge_range', 'set_chart_title'].includes(op.intent)) return false;
     const area = evidence && evidence.reason === 'xlsx-write-into-merged-area-refused' && typeof evidence.mergeArea === 'string' ? parseRange(evidence.mergeArea) : null;
     const refusedCell = evidence && evidence.reason === 'xlsx-write-over-formula-refused' && typeof evidence.cell === 'string' ? parseRange(evidence.cell) : null;

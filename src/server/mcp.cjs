@@ -1,6 +1,7 @@
 'use strict';
 
 const { wireSchema } = require('./schema-defs.cjs');
+const { loadSkills, instructionsFor, resourceListFor, readResource } = require('./skills.cjs');
 
 /**
  * A minimal MCP server over stdio (owner decision, owner channel 2026-10-08, point 3) -- a TRANSPORT adapter only:
@@ -8,7 +9,8 @@ const { wireSchema } = require('./schema-defs.cjs');
  *
  * Wire format: MCP stdio transport = newline-delimited JSON-RPC 2.0 messages on stdin/stdout. stdout carries ONLY
  * protocol messages (one `write` per message); everything else goes to the logger (stderr / per-UID file).
- * Methods: initialize, notifications/initialized, ping, tools/list, tools/call. Unknown method -> -32601,
+ * Methods: initialize, notifications/initialized, ping, tools/list, tools/call, resources/list, resources/read
+ * (the product skills, skills.cjs). Unknown method -> -32601,
  * unparseable line -> -32700. stdin EOF or SIGTERM/SIGINT -> stop reading, finish in-flight calls, exit 0.
  *
  * No third-party MCP SDK: the product keeps zero runtime dependencies (NEW_INTERNAL_DEPENDENCY=NONE).
@@ -23,7 +25,8 @@ const SERVER_NAME = 'euro-office-product';
  * createMcpServer({ tools, info, log, input, output }) -> { start(): Promise<exitReason>, stop(reason) }
  * `tools`: { [name]: { description, inputSchema, handler(args) -> Promise<object> } }
  */
-function createMcpServer({ tools, info, log, input = process.stdin, output = process.stdout }) {
+function createMcpServer({ tools, info, log, input = process.stdin, output = process.stdout, profile = 'full', skills = loadSkills() }) {
+  const instructions = instructionsFor(skills, profile);
   let initialized = false;
   let stopping = false;
   const inFlight = new Set();
@@ -43,7 +46,12 @@ function createMcpServer({ tools, info, log, input = process.stdin, output = pro
       case 'initialize': {
         const asked = params && params.protocolVersion;
         const protocolVersion = SUPPORTED_PROTOCOL_VERSIONS.includes(asked) ? asked : SUPPORTED_PROTOCOL_VERSIONS[0];
-        reply(id, { protocolVersion, capabilities: { tools: { listChanged: false } }, serverInfo: { name: SERVER_NAME, version: info.version } });
+        reply(id, {
+          protocolVersion,
+          capabilities: { tools: { listChanged: false }, resources: { listChanged: false } },
+          serverInfo: { name: SERVER_NAME, version: info.version },
+          ...(instructions ? { instructions } : {}),
+        });
         return;
       }
       case 'notifications/initialized': initialized = true; return;
@@ -52,6 +60,17 @@ function createMcpServer({ tools, info, log, input = process.stdin, output = pro
         // GH #358: the wire form hoists repeated sub-schemas into $defs (schema-defs.cjs); the in-process schema stays inline
         reply(id, { tools: Object.entries(tools).map(([name, t]) => ({ name, description: t.description, inputSchema: wireSchema(t.inputSchema) })) });
         return;
+      case 'resources/list':
+        reply(id, { resources: resourceListFor(skills, profile) });
+        return;
+      case 'resources/read': {
+        const uri = params && params.uri;
+        if (typeof uri !== 'string') { fail(id, -32602, 'resources/read requires a string uri'); return; }
+        const hit = readResource(skills, profile, uri);
+        if (!hit) { fail(id, -32002, `Resource not found: ${uri}`); return; }
+        reply(id, { contents: [hit] });
+        return;
+      }
       case 'tools/call': {
         const name = params && params.name;
         const tool = tools[name];

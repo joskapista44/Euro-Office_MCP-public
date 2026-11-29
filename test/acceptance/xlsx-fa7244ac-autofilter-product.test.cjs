@@ -11,7 +11,7 @@ const filter = require('../../src/adapters/xlsx/families/filter.cjs');
 const { createStore, createFakeXlsxDriver } = require('../fakes/fake-xlsx-driver.cjs');
 
 /**
- * fa7244ac/2 (c19b1065's LIVE measurement, #ref): set_autofilter_range (Q1: criterion-free AutoFilter --
+ * fa7244ac/2 (ref's LIVE measurement, #ref): set_autofilter_range (Q1: criterion-free AutoFilter --
  * filter buttons, no active criteria) / remove_autofilter (Q3: the whole AutoFilter object gone, stronger than
  * clear_filter's ShowAllData) / filter_range's new PRE-MUTATION refusal when `values` names every distinct value
  * already in the column (Q2: the engine's own no-op).
@@ -63,7 +63,7 @@ test('set_autofilter_range: refused BEFORE dispatch when an AutoFilter already e
   assert.equal(reason(r2), 'xlsx-filter-range-conflict');
 });
 
-test('set_autofilter_range: refused BEFORE dispatch on a fully empty range (no header, no data) -- fa7244ac/3 LIVE finding (8f23f67b review #ref)', async () => {
+test('set_autofilter_range: refused BEFORE dispatch on a fully empty range (no header, no data) -- fa7244ac/3 LIVE finding (ref review #ref)', async () => {
   const b = book();
   b.push({ name: 'E', cells: {} });
   const { result: r, driver: d } = await run(createStore(b), { id: 'fa7244ac3', steps: [{ intent: 'set_autofilter_range', sheet: 'E', range: 'A1:B3' }] });

@@ -49,9 +49,9 @@ test('GH #292: define_style with every further field -> APPLIED; read_styles by 
   assert.equal((await p.readStyle(NAME)).paragraph.indentFirstLine, 24);
 });
 
-test('GH #292: refused before dispatch -- a non-boolean flag (false is released, GH #292 S8), a blank font, an off-grid point value; still unknown: highlight / caps / lineSpacing / widowControl', () => {
+test('GH #292: refused before dispatch -- a non-boolean flag (false is released, GH #292 S8), a blank font, an off-grid point value; still unknown: highlight / caps / borderTop / widowControl (lineSpacing is released: GH #466 U1-G10, test/static/docx-gh466-u1g10-style-line-spacing.test.cjs)', () => {
   for (const s of [{ text: { italic: 'no' } }, { paragraph: { keepNext: 0 } }, { text: { fontFamily: '   ' } }, { paragraph: { spacingBefore: 12.1 } }, { paragraph: { indentFirstLine: -18.05 } },
-    { text: { highlight: 'yellow' } }, { text: { caps: true } }, { paragraph: { lineSpacing: 1.5 } }, { paragraph: { widowControl: false } }]) {
+    { text: { highlight: 'yellow' } }, { text: { caps: true } }, { paragraph: { borderTop: 'single' } }, { paragraph: { widowControl: false } }]) {
     const v = D.validateDocxWriteRequest(req([{ intent: 'define_style', name: NAME, ...s }]));
     assert.equal(v.ok, false, JSON.stringify(s));
     assert.equal(v.dispatched, false, JSON.stringify(s));

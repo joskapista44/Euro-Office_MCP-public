@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * L-19 (kiosztó: zero, kártya an internal branch): a leltár L-19 sora
+ * L-19 (internal assignment, an internal branch): a leltár L-19 sora
  * "Sor torlese: max 100 sor, csak onallo lepeskent"-et mond. MERT ALLAPOT a kodban (main 7215aba7):
  * write-tools.cjs ROWS-schema `count: { minimum:1, maximum:100 }` ÉS delete_rows a SOLE_STEP listájában
  * -- EZ A FÁJL ezt a KÉT, SÉMA-SZINTŰ határt pinneli a produktum write-tool-on (validateWriteRequest),

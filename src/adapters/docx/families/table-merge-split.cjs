@@ -1,5 +1,7 @@
 'use strict';
 
+const { isExemptTable, withPendingRevisionPreservation, pendingRevisionTargetGate, tableHostsOf } = require('./doc-level-revision-exemption.cjs');
+
 const { norm, textUnits } = require('../inventory.cjs');
 const { UNRESOLVED } = require('./text.cjs');
 const { cellSelector, CELL_KEYS } = require('./table.cjs');
@@ -129,7 +131,11 @@ function plan(step, index) {
   if (!Number.isInteger(rows) || !Number.isInteger(cols) || rows < 1 || cols < 1 || rows > 20 || cols > 20) return { ok: false, detail: `step ${index}: split_table_cell requires integer splitRows and splitCols in 1..20` };
   if (rows === 1 && cols === 1) return { ok: false, detail: `step ${index}: a 1x1 split is degenerate` };
   if (a.anchor === target) return { ok: false, detail: `step ${index}: the table anchor must be a cell other than the target` };
-  return { ok: true, operation: { id: step.id || `s${index}`, intent: step.intent, selector: step.selector, targetText: target, splitRows: rows, splitCols: cols, tableAnchor: a.anchor, preservationMode: 'PRIMITIVE_INTEGRAL', ...dep } };
+  // GH #504: storedSplitColsFixedLayout is INTERNAL, never in the request schema (the validator refuses it from a caller) -- set ONLY by docx-write-tools.cjs resolveStoredSplitColsSteps() from
+  // the BEFORE package's stored table-level w:tblLayout. true (stored "fixed") / false (stored, but not "fixed") / null (no stored layout, or unreadable package) -- anything else is a caller abuse.
+  if (step.storedSplitColsFixedLayout !== undefined && typeof step.storedSplitColsFixedLayout !== 'boolean' && step.storedSplitColsFixedLayout !== null) return { ok: false, detail: `step ${index}: storedSplitColsFixedLayout is internal and must be a boolean or null` };
+  const layout = step.storedSplitColsFixedLayout !== undefined ? { storedSplitColsFixedLayout: step.storedSplitColsFixedLayout } : {};
+  return { ok: true, operation: { id: step.id || `s${index}`, intent: step.intent, selector: step.selector, targetText: target, splitRows: rows, splitCols: cols, tableAnchor: a.anchor, preservationMode: 'PRIMITIVE_INTEGRAL', ...layout, ...dep } };
 }
 
 /** Task level (pure): a split of THIS merge's result (same anchor, target == the merged text) later in the task is the merge's successor. */
@@ -224,8 +230,21 @@ function gridOf(tableRead, html, gaps = [], leads = []) {
 // GH #291 S2 (LIVE, docs/evidence/gh291-s-split-probe-20261022.json): a 1x4 restore and a 1x4 split of a plain cell land the
 // same way (equal cut on the existing grid / the W05 grid growth) -- widened to 4. GH #291 S2x (LIVE,
 // docs/evidence/gh291-split-remaining-probe-20261023.json): 1x5 / 1x6 / 2x5 restores and a 1x5 split of a plain cell the same way --
-// widened to 6, the published maximum; a wider split is not offered.
-const SPLIT_COLS_MEASURED = Object.freeze([1, 2, 3, 4, 5, 6]);
+// widened to 6, the published maximum.
+// GH #504 (LIVE, test/live/docx-gh504-table-split-wide-product.live.cjs, prod DS /18, 2026-11-26):
+// the SAME generalization the W05-1a comment above already names ("the loop ... was never
+// N=2-specific") was candidate-widened to 7/8/10 and run on the real engine. MEASURED RESULT: 7
+// columns APPLIED and landed clean (UPPER_BOUND_PASSED=7, every check -- grid growth, content order,
+// the other row's reflowed span -- true); 8 and 10 did NOT: 8 rotated the document key but the grid
+// did not grow in either reader (DISPATCHED_OUTCOME_UNKNOWN / VERIFY_CANNOT_PROVE_TERMINAL_STATE),
+// 10 did not even rotate the key. Per the widening discipline this array narrows back to exactly the
+// subset that landed clean -- continuous, never leaving an unproven value (or a deliberate gap) in
+// membership. FOLLOW-UP (same card, test/live/docx-gh504-split-wide-cell-width-probe.live.cjs):
+// whether the 8/10 failure is COLUMN-COUNT-bound or WIDTH-bound (the round-1 target was HALF the
+// page width, one of two equal columns) is a separate, pending measurement -- it does NOT widen this
+// array on its own; a width-dependent positive result would call for a computed, width-aware
+// refusal in a SEPARATE, larger card, not a membership-set change here.
+const SPLIT_COLS_MEASURED = Object.freeze([1, 2, 3, 4, 5, 6, 7]);
 /**
  * W05-1a/1b measured BOTH a row restore (Split(2,1)) and a combined row+col restore (Split(2,2))
  * landing cleanly (consistent gridSpan/vMerge, no boundary ambiguity) -- rows have NO analogue to
@@ -255,6 +274,28 @@ function splitRowsGuard(rows) {
   if (rows === 1) return { ok: true, model: 'no-row-cut' };
   if (!SPLIT_ROWS_MEASURED.includes(rows)) return { ok: false, reason: `FAIL_CLOSED_UNSUPPORTED_SHAPE:split-boundary-model-not-measured-for-${rows}-rows` };
   return { ok: true, model: 'row-split-measured-clean' };
+}
+/**
+ * GH #504, FINAL ROUND (the per-column-width/cap model this doc comment used to describe was
+ * measured WRONG and retired -- see the history below): the NEW-SPLIT (W05-3, a never-merged
+ * 1x1 cell) column guard. The plain [1..7] auto-layout ceiling (SPLIT_COLS_MEASURED) always
+ * applies, unconditionally. Above it (8..10, the published schema maximum), the SOLE measured
+ * factor is whether the target TABLE's own stored layout is `w:tblLayout w:type="fixed"` --
+ * `op.storedSplitColsFixedLayout` (set only by docx-write-tools.cjs resolveStoredSplitColsSteps,
+ * from the stored table-level layout, never a per-cell or per-column width): a fixed-layout table
+ * measured 9360/10, 4680/5, 2340/3 AND 2340/4 (585 twips/column) all cutting clean -- no width
+ * threshold was ever found, only the layout mode. An EARLIER round measured a per-cell `w:tcW`-
+ * derived numeric cap (a `cell-too-narrow-for-N-columns` refusal below the stored width); that
+ * model is RETIRED here, unmeasured and never real: the LIVE run that was meant to exercise it
+ * never actually produced a stored per-cell tcW at all (ApiTable.SetWidth sets the TABLE's own
+ * w:tblW, not any cell's w:tcW), so every number it ever named was a guess, not a measurement
+ * -- removed per the owner's standing "no arbitrary limit" instruction, not weakened to a guess
+ * that merely looks more conservative.
+ */
+function splitColsCapGuard(cols, fixedLayout) {
+  if (cols === 1 || SPLIT_COLS_MEASURED.includes(cols)) return { ok: true };
+  if (fixedLayout === true) return { ok: true };
+  return { ok: false, reason: 'FAIL_CLOSED_UNSUPPORTED_SHAPE:split-cols-above-7-needs-fixed-layout' };
 }
 const GRID_EPS_MM = 0.01;
 function splitGridGuard(g, o, cols) {
@@ -429,14 +470,23 @@ function classifySplit(primary, op) {
   // restore case above -- never the gridCalc alignment check, whose premise (an existing
   // sub-grid to land on) does not apply when there is no prior split/merge to restore.
   if (!Array.isArray(o.cell.paraFormats)) return { state: 'FAIL_CLOSED', evidence: { reason: 'split-target-paragraphs-unreadable' } };
-  const newColsGuard = op.splitCols === 1 ? { ok: true } : (SPLIT_COLS_MEASURED.includes(op.splitCols) ? { ok: true } : { ok: false, reason: `FAIL_CLOSED_UNSUPPORTED_SHAPE:split-boundary-model-not-measured-for-${op.splitCols}-columns` });
+  const newColsGuard = splitColsCapGuard(op.splitCols, op.storedSplitColsFixedLayout);
   if (!newColsGuard.ok) return { state: 'FAIL_CLOSED', evidence: { reason: newColsGuard.reason, at: [o.r, o.c] } };
   const newRowsGuard = splitRowsGuard(op.splitRows);
   if (!newRowsGuard.ok) return { state: 'FAIL_CLOSED', evidence: { ...newRowsGuard, at: [o.r, o.c] } };
   return { state: 'APPLY', evidence: { at: [o.r, o.c], span: { rows: op.splitRows, cols: op.splitCols }, newGeometry: true } };
 }
 
+/** GH #479 U10.6: a write on a table with a pending change located in the table's block (or any unlocated one) is refused BEFORE dispatch, named -- see pendingRevisionTargetGate. */
 function classify(primary, op) {
+  const result = classifyCore(primary, op);
+  if (result.state !== 'APPLY' || !isExemptTable(op)) return result;
+  let ti = null;
+  try { ti = ((p, o) => { const l = locateTable(p, o.tableAnchor); return l.ok ? l.ti : null; })(primary, op); } catch (e) { ti = null; }
+  return pendingRevisionTargetGate(primary, op, tableHostsOf(primary, ti)) || result;
+}
+
+function classifyCore(primary, op) {
   return INTENTS[op.intent] === 'merge' ? classifyMerge(primary, op) : classifySplit(primary, op);
 }
 
@@ -590,7 +640,7 @@ function verifyPrimitive(op, before, after) {
  * rectangle R is unchanged and correct in both reads, since the cell already occupied that exact
  * span before the split (no such reflow was ever measured there).
  */
-function verifyPreservation(op, before, after) {
+function verifyPreservationCore(op, before, after) {
   const merge = INTENTS[op.intent] === 'merge';
   const b = locateTable(before && before.primary, op.tableAnchor);
   const a = locateTable(after.primary, op.tableAnchor);
@@ -668,6 +718,11 @@ function verifyPreservation(op, before, after) {
 }
 
 /** L2: merge -- the merged owner of the terminal span, or its successor split's terminal state; split -- the block claim. */
+function verifyPreservation(op, before, after) {
+  const core = verifyPreservationCore(op, before, after);
+  return isExemptTable(op) ? withPendingRevisionPreservation(core, before, after) : core;
+}
+
 function wholeTaskChecks(op, finalObservation) {
   const loc = locateTable(finalObservation.primary, op.tableAnchor);
   if (INTENTS[op.intent] === 'merge') {
@@ -684,4 +739,4 @@ function producedText() {
   return null;
 }
 
-module.exports = { plan, annotateTask, classify, resolve, preDispatchCheck, lower, commandBody, verifyPrimitive, verifyPreservation, wholeTaskChecks, producedText, gridOf, gridRead, locateTable, mergePlanOf, splitClaim, splitGridGuard, splitRowsGuard, SPLIT_COLS_MEASURED, SPLIT_ROWS_MEASURED, INTENTS };
+module.exports = { plan, annotateTask, classify, resolve, preDispatchCheck, lower, commandBody, verifyPrimitive, verifyPreservation, wholeTaskChecks, producedText, gridOf, gridRead, locateTable, mergePlanOf, splitClaim, splitGridGuard, splitRowsGuard, splitColsCapGuard, SPLIT_COLS_MEASURED, SPLIT_ROWS_MEASURED, INTENTS };

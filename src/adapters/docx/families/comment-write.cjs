@@ -3,7 +3,7 @@
 const { norm, textUnits } = require('../inventory.cjs');
 const { UNRESOLVED } = require('./text.cjs');
 const { bodyKey } = require('./page-setup.cjs');
-const { eol, matches, rowKey, isUnobservable } = require('./comments.cjs');
+const { eol, matches, rowKey, isUnobservable, pendingRevisionsExactlyUnchanged } = require('./comments.cjs');
 
 /**
  * DOCX `comment-write` family (GH #269d): reply_comment (ApiComment.AddReply) and add_comment_on_match (ApiRange.AddComment).
@@ -187,7 +187,7 @@ function verifyPrimitive(op, before, after) {
  * L3, PRIMITIVE_INTEGRAL: the body (a comment is not body text), every OTHER comment (incl. solved state and replies) unchanged. reply: the target keeps every field
  * and its OLD replies as a prefix; add: every comment of the before-state is still there, unchanged (the multiset grew by exactly the new one).
  */
-function verifyPreservation(op, before, after) {
+function verifyPreservationCore(op, before, after) {
   const b = stateOf(before && before.primary, op);
   const a = stateOf(after && after.primary, op);
   if (!b.ok || !a.ok) return { ok: false, evidence: { reason: !b.ok ? `before-${b.reason}` : `after-${a.reason}` } };
@@ -205,6 +205,25 @@ function verifyPreservation(op, before, after) {
   let keptAll = true;
   for (const k of b.list.map(withSolved)) { const i = left.indexOf(k); if (i < 0) { keptAll = false; break; } left.splice(i, 1); }
   return { ok: keptAll && left.length === 1 && sameBody, evidence: { everyOldCommentKeptUnchanged: keptAll, newRows: left.length, bodyUnchanged: sameBody } };
+}
+
+/**
+ * GH #479 U8.2 (parent #467): SAME reasoning and SAME reused check as
+ * comments.cjs's own verifyPreservation -- see that file's header comment
+ * (`pendingRevisionsExactlyUnchanged`, imported from there rather than re-derived: text.cjs's own
+ * pendingRevisionPreservationCheck plus the 0-before-revisions gap closure, and U8.2 v2's
+ * unmeasured-count distinction). The document's pending-revision signature set must be exactly
+ * unchanged by a reply_comment/add_comment_on_match write; a disagreement fails L3, named, never
+ * masked by this family's own comment-scoped checks. An unmeasured count never fails this on its
+ * own (`ok` follows `core`), but its evidence is kept so it can reach
+ * `operations[i].semanticsNotProven`.
+ */
+function verifyPreservation(op, before, after) {
+  const core = verifyPreservationCore(op, before, after);
+  const revision = pendingRevisionsExactlyUnchanged(before, after);
+  if (!revision.ok) return { ok: false, evidence: { ...core.evidence, pendingRevisionPreservation: revision.evidence } };
+  if (revision.evidence.unmeasured) return { ok: core.ok, evidence: { ...core.evidence, pendingRevisionPreservation: revision.evidence } };
+  return core;
 }
 
 function wholeTaskChecks(op, finalObservation) {

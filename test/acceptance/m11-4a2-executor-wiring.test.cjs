@@ -333,9 +333,22 @@ test('REFUSAL_REGRESSION on the wired path: every M11.4a.1 refusal stops before 
 });
 
 test('SERVED_SURFACE (M11.4b.1): the wired xlsx_execute_task is served; GH #219 3 built docx_execute_task and GH #228 (proposed state) serves it', () => {
-  assert.deepEqual(exposedTools(), ['product_status', 'xlsx_read', 'docx_read', 'xlsx_execute_task', 'docx_execute_task', 'document_create']);
+  assert.deepEqual(exposedTools(), ['product_status', 'xlsx_read', 'docx_read', 'xlsx_execute_task', 'docx_execute_task', 'document_create', 'docx_render_pdf', 'pdf_render_pages', 'pdf_page_geometry', 'pdf_compare_pages', 'pdf_graphics_inventory', 'pdf_table_geometry', 'pdf_chart_semantics', 'docx_table_render_geometry', 'docx_rendered_objects', 'docx_rendered_lines', 'docx_reference_map', 'docx_effective_fonts', 'docx_editable_objects']);
   const { tools, registry } = buildServerTools({ config: { schemaVersion: 2, broker: { url: BROKER } }, configIdentity: 'fixture' });
-  assert.deepEqual(Object.keys(tools), ['product_status', 'xlsx_read', 'docx_read', 'xlsx_execute_task', 'docx_execute_task', 'document_create']);
+  assert.deepEqual(Object.keys(tools), ['product_status', 'xlsx_read', 'docx_read', 'xlsx_execute_task', 'docx_execute_task', 'document_create', 'docx_render_pdf', 'pdf_render_pages', 'pdf_page_geometry', 'pdf_compare_pages', 'pdf_graphics_inventory', 'pdf_table_geometry', 'pdf_chart_semantics', 'docx_table_render_geometry', 'docx_rendered_objects', 'docx_rendered_lines', 'docx_reference_map', 'docx_effective_fonts', 'docx_editable_objects']);
   assert.equal(typeof registry.docx_execute_task, 'object', 'GH #219 3 built registry.docx_execute_task; GH #228 (proposed state) also serves it in `tools` (the exposed subset)');
   assert.equal(typeof registry.docx_execute_task.handler, 'function');
+});
+
+// GH #431 U2: mapExecutionResult (shared by xlsx_execute_task and docx_execute_task) carries a driver's own
+// `diagnostics` (a maintainer's decision #1, internal tracker) through `final.openFailure` unchanged -- `final.openFailure`
+// IS whatever the driver's open() returned (core/session/open.cjs:25 sets `error.openFailure = opened`), so a
+// `diagnostics` field needs no new plumbing in the executor itself, only this pass-through at the mapping edge.
+test('mapExecutionResult: diagnostics on final.openFailure rides through to the OPEN_FAILED result; absent -> null', () => {
+  const diag = { dsEvents: [{ tMs: 2, kind: 'error' }], phases: { navigateMs: 7 } };
+  const withDiag = W.mapExecutionResult({ openFailure: { detail: 'x', diagnostics: diag } }, { fileId: '1', task: { steps: [] } });
+  assert.deepEqual(withDiag.diagnostics, diag);
+  assert.equal(withDiag.code, 'OPEN_FAILED');
+  const withoutDiag = W.mapExecutionResult({ openFailure: { detail: 'x' } }, { fileId: '1', task: { steps: [] } });
+  assert.equal(withoutDiag.diagnostics, null);
 });

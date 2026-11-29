@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * GH #365 option C U2 (card an internal branch, kioszto zero; follows U1 internal tracker) -- the SAME
+ * GH #365 option C U2 (card an internal branch, internal assignment; follows U1 internal tracker) -- the SAME
  * PRE-INSTALL READINESS GATE ds935-bridge28-runtime-list-completeness.test.cjs already built for
  * /27 -> /28, shifted one revision: every runtime-gated list that reaches /28 must ALSO carry /29
  * (the candidate's patchVersion, "euro-office-bridge-v1/9.3.5.0/29"), OR document the SAME single

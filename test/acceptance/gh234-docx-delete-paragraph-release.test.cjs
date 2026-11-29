@@ -104,7 +104,7 @@ test('SCHEMA: a delete task is that ONE step -- next to any other step (or a sec
 test('ALLOWLIST: every OTHER routed docx intent is still REFUSED_NOT_ALLOWLISTED pre-dispatch, even next to a valid delete', () => {
   const others = D.docxRoutedIntents();
   for (const i of W.DOCX_WRITE_ALLOWLIST) others.delete(i);
-  assert.equal(others.size, 0); // GH #308: insert_table joined the allowlist too -- the array is current, nothing withheld
+  assert.deepEqual([...others].sort(), []); // GH #480 U4b kor6 (owner "ami kesz azt zarjuk", the owner): accept_change/reject_change RELEASED -- nothing routed remains outside the allowlist
   for (const intent of others) {
     const v = D.validateDocxWriteRequest(req([BETA_DEL(), { intent }]));
     assert.equal(v.code, 'REFUSED_NOT_ALLOWLISTED', `${intent}: ${v.code}`);
@@ -328,25 +328,103 @@ test('GH #321: both sides empty (the document\'s only paragraph) stays refused, 
 // ---- the release gate ------------------------------------------------------------------------------------------------------
 
 test('GATE: the DOCX allowlist is exactly the accepted set (both halves agree); a one-sided change withholds only docx_execute_task', () => {
-  assert.deepEqual([...W.DOCX_WRITE_ALLOWLIST], ['rewrite_paragraph', 'insert_paragraph_before', 'insert_paragraph_after', 'delete_paragraph', 'move_paragraph_before', 'move_paragraph_after', 'apply_list', 'set_list_level', 'indent_list_item', 'outdent_list_item', 'remove_list', 'replace_table_cell', 'format_text', 'insert_table_row_before', 'insert_table_row_after', 'delete_table_row', 'insert_table_column_before', 'insert_table_column_after', 'delete_table_column', 'merge_table_cells', 'split_table_cell', 'format_table', 'set_page_setup', 'edit_header', 'edit_footer', 'define_style', 'modify_style', 'set_numbering', 'set_list_type', 'add_footnote', 'add_endnote', 'add_link', 'add_bookmark', 'resolve_comment', 'reply_comment', 'add_comment_on_match', 'set_image_size', 'set_image_wrap', 'insert_table', 'insert_section_break', 'insert_image', 'insert_paragraphs', 'insert_shape', 'insert_chart', 'delete_image', 'replace_image']);
+  assert.deepEqual([...W.DOCX_WRITE_ALLOWLIST], ['rewrite_paragraph', 'insert_paragraph_before', 'insert_paragraph_after', 'delete_paragraph', 'move_paragraph_before', 'move_paragraph_after', 'apply_list', 'set_list_level', 'indent_list_item', 'outdent_list_item', 'remove_list', 'replace_table_cell', 'format_text', 'insert_table_row_before', 'insert_table_row_after', 'delete_table_row', 'insert_table_column_before', 'insert_table_column_after', 'delete_table_column', 'merge_table_cells', 'split_table_cell', 'format_table', 'format_table_cell', 'set_table_dimensions', 'set_page_setup', 'edit_header', 'edit_footer', 'define_style', 'modify_style', 'set_numbering', 'set_list_type', 'add_footnote', 'add_endnote', 'add_link', 'add_bookmark', 'resolve_comment', 'reply_comment', 'add_comment_on_match', 'set_image_size', 'set_image_wrap', 'set_image_position', 'insert_table', 'insert_section_break', 'insert_image', 'insert_paragraphs', 'insert_shape', 'insert_chart', 'delete_image', 'replace_image', 'edit_comment', 'delete_comment', 'edit_footnote', 'edit_endnote', 'delete_footnote', 'delete_endnote', 'remove_bookmark', 'resize_shape', 'set_shape_fill', 'set_shape_corner_radius', 'set_shape_line', 'set_shape_position', 'set_chart_position', 'set_group_position', 'set_textbox_layout', 'set_textbox_text', 'delete_shape', 'resize_chart', 'delete_chart', 'remove_link', 'remove_section_break', 'update_table_of_contents', 'accept_all_changes', 'reject_all_changes', 'insert_text_tracked', 'delete_text_tracked', 'replace_text_tracked', 'accept_change', 'reject_change', 'set_core_properties', 'set_content_control_value', 'set_note_numbering', 'replace_text', 'insert_cross_reference', 'set_z_order', 'format_table_cell_text', 'format_chart', 'set_chart_data', 'group_drawings', 'ungroup_drawing', 'insert_page_break', 'set_image_alt_text', 'set_image_wrap_distances', 'set_shape_wrap_distances']);
   assert.deepEqual([...W.DOCX_WRITE_ALLOWLIST], [...T.ACCEPTED_DOCX_WRITE_ALLOWLIST]);
-  assert.deepEqual(T.writeReleaseGate(), { ok: true, violations: [] });
-  const xlsx = [...T.ACCEPTED_XLSX_WRITE_ALLOWLIST];
+  assert.deepEqual(T.writeReleaseGate(), { ok: true, violations: [] });  const xlsx = [...T.ACCEPTED_XLSX_WRITE_ALLOWLIST];
   const pre = ['rewrite_paragraph', 'insert_paragraph_before', 'insert_paragraph_after', 'define_style'];
   assert.equal(T.writeReleaseGate({ xlsxAllowlist: xlsx, docxAllowlist: pre, format: 'docx' }).ok, false, 'the pre-#234 list no longer matches');
   assert.equal(T.writeReleaseGate({ xlsxAllowlist: xlsx, docxAllowlist: pre, format: 'xlsx' }).ok, true);
   assert.ok(T.capabilityInventory().some(r => r.TOOL === 'docx:delete_paragraph' && r.EXPOSE_IN_PRODUCT_MCP === 'YES'));
 });
 
-test('GH #293 N5 finding: a delete of a LIST ITEM (not a released target kind) is never SATISFIED -- the surviving-context proof matched the whole list block by containment and reported a deletion that did not happen', async () => {
-  const L = { type: 'numbered', level: 0, numId: 'n1' };
-  const paragraphs = [{ text: 'GH293 intro', props: PLAIN }, { text: 'GH293 A1', props: PLAIN, list: L }, { text: 'GH293 A2', props: PLAIN, list: L }, { text: 'GH293 between', props: PLAIN }];
+// ---- GH #390 (follows #388): a LIST ITEM is now a released delete_paragraph target --------------
+
+const NUM = { type: 'numbered', level: 0, numId: 'n1' };
+const listDoc = () => [
+  { text: 'GH390 intro', props: PLAIN },
+  { text: 'T6 item one', props: PLAIN, list: NUM },
+  { text: 'T6 item two', props: PLAIN, list: NUM },
+  { text: 'T6 item three', props: PLAIN, list: NUM },
+  { text: 'GH390 closing', props: PLAIN },
+];
+
+test('GH #390: a MIDDLE list item deletes with its neighbour list items as before/after -- the other two items and the surrounding paragraphs are byte-identical, same numId; a retry is a 0-write SATISFIED', async () => {
+  const p = product({}, listDoc());
+  const before = p.store.durable.map(x => ({ ...x }));
+  const r = await p.tool.handler(req([del('T6 item two', 'T6 item one', 'T6 item three')]));
+  assert.equal(r.ok, true, JSON.stringify(r).slice(0, 400));
+  assert.equal(r.operations[0].status, 'APPLIED');
+  assert.deepEqual(texts(p.store), ['GH390 intro', 'T6 item one', 'T6 item three', 'GH390 closing']);
+  assert.equal(p.writes(), 1);
+  // every surviving paragraph (both remaining list items AND the plain ones) is UNTOUCHED: same
+  // props, same list metadata (numId/type/level) -- deleting one item never renumbers the others'
+  // stored identity, only the editor's own DISPLAYED numbering (not something we write).
+  for (const b of before) {
+    if (b.text === 'T6 item two') continue;
+    const a = p.store.durable.find(x => x.text === b.text);
+    assert.deepEqual(a, b, `untouched: ${b.text}`);
+  }
+  // retry: the item is gone, and its named context (one -> three) is now adjacent -- idempotent, 0 writes
+  const retry = await p.tool.handler(req([del('T6 item two', 'T6 item one', 'T6 item three')]));
+  assert.equal(retry.ok, true, JSON.stringify(retry).slice(0, 400));
+  assert.equal(retry.operations[0].status, 'SATISFIED');
+  assert.equal(p.writes(), 1, 'the retry writes nothing more');
+});
+
+test('GH #390: an EDGE item (first/last of the list) deletes with a boundary PARAGRAPH (not a list item) as the other side', async () => {
+  for (const [text, before_, after_] of [['T6 item one', 'GH390 intro', 'T6 item two'], ['T6 item three', 'T6 item two', 'GH390 closing']]) {
+    const p = product({}, listDoc());
+    const r = await p.tool.handler(req([del(text, before_, after_)]));
+    assert.equal(r.operations[0].status, 'APPLIED', JSON.stringify([text, r]).slice(0, 300));
+    assert.ok(!texts(p.store).includes(text));
+    assert.equal(p.writes(), 1);
+  }
+});
+
+test('GH #390: WRONG before/after on a PRESENT list item is refused, named, 0 writes -- a real context mismatch, not "unsupported"', async () => {
+  const p = product({}, listDoc());
+  const before = JSON.stringify(texts(p.store));
+  const r = await p.tool.handler(req([del('T6 item two', 'T6 item three', 'T6 item one')])); // swapped
+  assert.notEqual(r.ok, true, JSON.stringify(r).slice(0, 300));
+  assert.match(JSON.stringify(r), /delete-target-list-item-context-mismatch/);
+  assert.equal(JSON.stringify(texts(p.store)), before, 'nothing deleted');
+  assert.equal(p.writes(), 0);
+});
+
+test('GH #489 U2c (LIVE-measured, U1): deleting the LAST remaining item of a list is now released -- APPLIED, the item is gone, no empty paragraph left behind, the surrounding context closes up', async () => {
+  const paragraphs = [{ text: 'GH390 solo intro', props: PLAIN }, { text: 'T6 solo item', props: PLAIN, list: NUM }, { text: 'GH390 solo closing', props: PLAIN }];
+  const p = product({}, paragraphs);
+  const r = await p.tool.handler(req([del('T6 solo item', 'GH390 solo intro', 'GH390 solo closing')]));
+  assert.equal(r.operations[0].status, 'APPLIED', JSON.stringify(r).slice(0, 300));
+  assert.ok(!texts(p.store).includes('T6 solo item'));
+  assert.deepEqual(texts(p.store), ['GH390 solo intro', 'GH390 solo closing'], 'no empty paragraph left where the solo item was');
+  assert.equal(p.writes(), 1);
+});
+
+test('GH #390 NEG. KONTROLL: a plain-paragraph delete is unaffected (same behaviour as before this card, including the GH #321 edge sentinels)', async () => {
+  const p = product({}, doc());
+  const r = await p.tool.handler(req([BETA_DEL()]));
+  assert.equal(r.operations[0].status, 'APPLIED');
+  assert.ok(!texts(p.store).includes(BETA));
+  const retry = await p.tool.handler(req([BETA_DEL()]));
+  assert.equal(retry.operations[0].status, 'SATISFIED');
+});
+
+test('GH #293 N5 finding (narrowed by GH #390): an AMBIGUOUS list item (same text, two different items) is still refused, named, 0 writes -- no disambiguation among same-text list items is released', async () => {
+  const L2 = { type: 'numbered', level: 0, numId: 'n2' };
+  const paragraphs = [{ text: 'GH293 intro', props: PLAIN }, { text: 'GH293 DUP', props: PLAIN, list: L2 }, { text: 'GH293 between', props: PLAIN }, { text: 'GH293 DUP', props: PLAIN, list: L2 }, { text: 'GH293 closing', props: PLAIN }];
   const p = product({}, paragraphs);
   const before = JSON.stringify(texts(p.store));
-  const r = await p.tool.handler(req([del('GH293 A2', 'GH293 A1', 'GH293 between')]));
+  // the schema requires before/after whenever text is given (the surviving-context proof) -- and
+  // since each DUP sits in its OWN single-item list, the NAMED before/after here (GH293
+  // intro/between) happens to disambiguate the BLOCK-level resolver down to the first one alone
+  // (its own locator context matches, the second DUP's does not) -- so resolveKind reports that
+  // ONE block as UNSUPPORTED_TARGET_KIND:list, and resolveDeleteSubject's own list-item lookup
+  // then finds the text genuinely ambiguous among list ITEMS (both DUPs, text-only, no before/after
+  // applied at that layer) and refuses rather than guessing which one. Either way: refused, 0 writes.
+  const r = await p.tool.handler(req([del('GH293 DUP', 'GH293 intro', 'GH293 between')]));
   assert.notEqual(r.ok, true, JSON.stringify(r).slice(0, 400));
-  assert.notEqual((r.operations || [])[0] && (r.operations || [])[0].status, 'SATISFIED');
-  assert.match(JSON.stringify(r), /delete-target-present-as-an-unsupported-unit:list_item/);
+  assert.match(JSON.stringify(r), /delete-target-unsupported_target_kind/);
   assert.equal(JSON.stringify(texts(p.store)), before, 'nothing deleted');
   assert.equal(p.writes(), 0);
 });

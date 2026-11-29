@@ -1,7 +1,11 @@
 'use strict';
 
-const { EXACT_PARAGRAPH_LOOKUP } = require('./paragraph-lookup.cjs');
+const { EXACT_PARAGRAPH_LOOKUP, trackChangesRefusal } = require('./paragraph-lookup.cjs');
+const { isTrackModeOn, trackedBracketBody, newRevisionsBoundToTargets } = require('./track-on-bracket.cjs');
 const { norm } = require('../inventory.cjs');
+// GH #479 U9.2: comments.cjs's own `pendingRevisionsExactlyUnchanged` (U8.2 v2 shape --
+// unobservable -> semanticsNotProven, never a false regression) -- imported, never re-derived.
+const { pendingRevisionsExactlyUnchanged } = require('./comments.cjs');
 
 /** M11.5d.4: B18 -- the numbering removal through the word /2 Bridge WRITE (the driver's __eoB18Remove; no direct internal path, no fallback). */
 const NUMBERING_REMOVE_WRITE_ID = 'docx.paragraph.numbering.remove/v1';
@@ -71,6 +75,21 @@ const SHARED_POLICIES = Object.freeze(['propagate', 'refuse']);
 const TEXT_KINDS = Object.freeze(['paragraph', 'heading']);
 
 const validLevel = l => Number.isInteger(l) && l >= 0 && l <= 8;
+
+// GH #479 U9.2 (parent #467): the SAME intent list adapter.cjs's own
+// `adapterTrackChangesGate` exempts from `document-has-pending-revisions` -- defined HERE, not
+// duplicated in adapter.cjs, because THIS family's own `classify()` (below) independently
+// re-derives `trackChangesRefusal` (the EXACT_PARAGRAPH_LOOKUP-based families' shared pattern,
+// paragraph-lookup.cjs's own header comment). The comment family (GH #479 U8.2) never had this
+// second gate -- its `classify()` never calls `trackChangesRefusal` at all -- so the adapter-level
+// exemption alone was enough there. Here it is NOT: without this list also reaching this file's
+// own `classify()`, the adapter lets a list write through, and this family's OWN gate then
+// refuses it anyway with the identical reason, named -- a real LIVE-path regression the first
+// version of this exemption missed (caught by code review, not a LIVE run). `adapter.cjs` reads
+// this list off the exported `list` module object, never re-declaring it.
+/** GH #479 U11.3d: the ONE list intent opened under track mode ON (U11.1b: REVERSIBLE); the other five write UNTRACKED under track mode and stay refused. */
+const TRACKED_LIST_INTENTS = Object.freeze(['remove_list']);
+const PENDING_REVISIONS_EXEMPT_LIST_INTENTS = Object.freeze(['apply_list', 'set_list_level', 'set_list_type', 'indent_list_item', 'outdent_list_item', 'remove_list']);
 
 function plan(step, index) {
   const id = step.id || `s${index}`;
@@ -176,20 +195,25 @@ function listState(primary, text) {
   const want = norm(text);
   const hits = [];
   for (const b of (primary && primary.blocks) || []) {
-    if (TEXT_KINDS.includes(b.kind) && norm(b.text) === want) hits.push({ kind: b.kind, block: b, numbering: b.numbering });
-    if (b.kind === 'list') for (const item of b.items || []) if (norm(item.text) === want) hits.push({ kind: 'list_item', block: b, item, numbering: item.numbering });
+    if (TEXT_KINDS.includes(b.kind) && norm(b.text) === want) hits.push({ kind: b.kind, block: b, numbering: b.numbering, numberingUnreadable: b.numberingUnreadable });
+    if (b.kind === 'list') for (const item of b.items || []) if (norm(item.text) === want) hits.push({ kind: 'list_item', block: b, item, numbering: item.numbering, numberingUnreadable: item.numberingUnreadable });
   }
   if (hits.length === 0) return { ok: false, reason: 'list-target-not_found' };
   if (hits.length > 1) return { ok: false, reason: 'list-target-ambiguous', count: hits.length };
   const h = hits[0];
   const numberingRemoveBridge = runtimeVerified(primary, 'numberingRemoveBridge');
+  // GH #422 next version: list-state-unreadable now names WHICH bridge
+  // gate refused the read (or VALUE_SHAPE_INVALID), when the driver's own diagnostic carried
+  // one -- additive, absent on every other unreadable case this reason already covers (e.g. the
+  // driver genuinely never attempted the read for this paragraph).
+  const unreadableDetail = h.numberingUnreadable ? { detail: h.numberingUnreadable } : {};
   if (h.kind !== 'list_item') {
-    if (!h.numbering) return { ok: false, reason: 'list-state-unreadable' };
+    if (!h.numbering) return { ok: false, reason: 'list-state-unreadable', ...unreadableDetail };
     if (h.numbering.present !== false) return { ok: false, reason: 'list-state-inconsistent' };
     return { ok: true, kind: h.kind, text: h.block.text, type: 'normal', level: null, numId: null, node: h.block, numberingRemoveBridge };
   }
   const n = h.numbering;
-  if (!n || n.present !== true || !validLevel(n.level)) return { ok: false, reason: 'list-state-unreadable' };
+  if (!n || n.present !== true || !validLevel(n.level)) return { ok: false, reason: 'list-state-unreadable', ...unreadableDetail };
   const type = h.block.ordered ? 'numbered' : 'bullet';
   return { ok: true, kind: 'list_item', text: h.item.text, type, level: n.level, numId: n.numId || null, abstractId: typeof n.abstractId === 'string' ? n.abstractId : null, block: h.block, node: h.item, numberingRemoveBridge, levels: gatedLevelsOf(primary, n, type) };
 }
@@ -280,18 +304,84 @@ function stepExpected(s, op) {
 // ---- classify / resolve -------------------------------------------------------------------------
 
 /**
+ * GH #392: for a chained apply_list step (op.continueFromText, set by annotateTask -- several
+ * apply_list steps of ONE task, same type+level), the current target's block must be IMMEDIATELY
+ * preceded, in block order, by continueFromText's own location. Checked structurally, two shapes
+ * (both legitimate, depending on WHEN this runs):
+ *   - a plain paragraph/heading whose text is continueFromText (the executor's preflight pass, the
+ *     task's own pre-mutation observation -- nothing has dispatched yet, so continueFromText is
+ *     still its own top-level block);
+ *   - the LAST item of a list block, whose text is continueFromText (this step's own real turn, a
+ *     fresh read taken AFTER the earlier step(s) of the chain already applied and merged it into a
+ *     list -- it is no longer a top-level block at all, inventory.cjs nests list items in `items`).
+ * Growing one list across non-adjacent paragraphs is not a measured shape -- refused by name.
+ */
+function continuationAdjacencyRefusal(primary, continueFromText, text) {
+  const blocks = (primary && primary.blocks) || [];
+  const curIdx = blocks.findIndex(b => TEXT_KINDS.includes(b.kind) && norm(b.text) === norm(text));
+  if (curIdx < 0) return 'list-continuation-target-unresolvable';
+  const prev = blocks[curIdx - 1];
+  if (!prev) return 'list-continuation-not-adjacent';
+  if (TEXT_KINDS.includes(prev.kind) && norm(prev.text) === norm(continueFromText)) return null;
+  if (prev.kind === 'list') {
+    const items = prev.items || [];
+    const last = items[items.length - 1];
+    if (last && norm(last.text) === norm(continueFromText)) return null;
+  }
+  return 'list-continuation-not-adjacent';
+}
+
+/**
  * Fresh LIVE classification, retry-safe by the TASK projection (source idempotency :103-116):
  *   target absent / ambiguous / unreadable              -> FAIL_CLOSED
  *   relative step without an absolute anchor in the task -> FAIL_CLOSED (terminal not provable)
  *   the target already holds the task's terminal state   -> SATISFIED (0 command, 0 write)
+ *   GH #392: a chained apply_list step whose continuation anchor is not adjacent -> FAIL_CLOSED
+ *            (checked AFTER the SATISFIED retry check above, so a genuinely already-merged,
+ *            already-correct list -- where the target is no longer a plain top-level block at all
+ *            -- retries SATISFIED without ever reaching this structural check)
  *   precondition not met (e.g. set_list_level on a non-list) -> FAIL_CLOSED
  *   otherwise                                              -> APPLY
  */
+/**
+ * GH #418 v2: a pre-existing, MORE SPECIFIC FAIL_CLOSED reason from this family's own
+ * classifyInner() (e.g. a feature-specific unreadable-list refusal) always wins -- the
+ * document-wide tracked-changes check only overrides a result that was about to let a
+ * write through (APPLY/SATISFIED). This still refuses EVERY dispatch on a document whose
+ * track-changes state is unobservable or carries a pending revision (paragraph-lookup.cjs's
+ * own header comment has the full reasoning), it just never masks a MORE specific existing
+ * refusal with the generic one.
+ *
+ * GH #479 U9.2: this family's own copy of the document-wide gate is why the adapter-level
+ * exemption (adapter.cjs's own `adapterTrackChangesGate`) is not enough on its own for the 6
+ * PENDING_REVISIONS_EXEMPT_LIST_INTENTS above -- without the SAME exemption applied HERE too,
+ * this gate would re-refuse, by name, a write the adapter already let through. Scoped identically
+ * to the adapter-level exemption: `document-has-pending-revisions` ONLY, and ONLY for those 6
+ * intents -- `document-track-changes-on-unsupported` and `revision-state-unobservable` keep
+ * refusing every intent, unconditionally, exactly as before this card.
+ */
 function classify(primary, op) {
+  const result = classifyInner(primary, op);
+  if (result.state !== 'FAIL_CLOSED') {
+    const trackGate = trackChangesRefusal(primary);
+    if (trackGate && trackGate.evidence && trackGate.evidence.reason === 'document-has-pending-revisions' && op && PENDING_REVISIONS_EXEMPT_LIST_INTENTS.includes(op.intent)) return result;
+    // GH #479 U11.3d: remove_list under track mode ON goes through the tracked bracket (lower()) and is re-proved by verify; `document-track-changes-on-unsupported` is the ONLY reason stepped aside, the other
+    // five list intents and an unreadable revision state keep refusing.
+    if (trackGate && trackGate.evidence && trackGate.evidence.reason === 'document-track-changes-on-unsupported' && op && TRACKED_LIST_INTENTS.includes(op.intent) && isTrackModeOn(primary)) return result;
+    if (trackGate) return trackGate;
+  }
+  return result;
+}
+function classifyInner(primary, op) {
+
   const s = listState(primary, keyText(op));
   if (!s.ok) return { state: 'FAIL_CLOSED', evidence: { reason: s.reason, count: s.count } };
   if (op.relativeUnprovable) return { state: 'FAIL_CLOSED', evidence: { reason: 'list-relative-level-unprovable', text: s.text } };
   if (matches(s, op.terminal)) return { state: 'SATISFIED', evidence: { text: s.text, terminal: op.terminal, observed: { type: s.type, level: s.level }, proof: 'fresh-live-list-state-is-task-terminal' } };
+  if (op.intent === 'apply_list' && op.continueFromText) {
+    const bad = continuationAdjacencyRefusal(primary, op.continueFromText, keyText(op));
+    if (bad) return { state: 'FAIL_CLOSED', evidence: { reason: bad, text: s.text, continueFromText: op.continueFromText } };
+  }
   const levelRefusal = levelReadRefusal(s, op);
   if (levelRefusal) return { state: 'FAIL_CLOSED', evidence: { ...levelRefusal, text: s.text, observed: { type: s.type, level: s.level } } };
   const expected = stepExpected(s, op);
@@ -413,8 +503,13 @@ function resolve(primary, selector, ctx = {}) {
     if (op && typeof op.refText === 'string' && norm(op.refText) !== norm(text)) return { ok: false, target: null, selector, ambiguity: 'REF_RESULT_MISMATCH' };
   }
   const s = listState(primary, text);
-  if (!s.ok) return { ok: false, target: null, selector, ambiguity: s.reason.replace(/^list-/, '').toUpperCase() };
-  return { ok: true, target: { kind: s.kind, text: s.text, state: s }, selector, ambiguity: null };
+  // GH #422 next version: listState's own named bridge-gate detail
+  // (unreadableDetail above), carried through to the classification evidence so a caller's
+  // receipt (write-tools.cjs's failureOf, case 'resolve') can report WHICH gate refused the
+  // read -- additive, absent on every ambiguity this reason does not carry a detail for.
+  if (!s.ok) return { ok: false, target: null, selector, ambiguity: s.reason.replace(/^list-/, '').toUpperCase(), ...(s.detail ? { detail: s.detail } : {}) };
+  // GH #479 U11.3d: tag the target so lower() (which has no `primary` of its own) picks the tracked write -- the SAME isTrackModeOn() read classify() relies on.
+  return { ok: true, target: { kind: s.kind, text: s.text, state: s, ...(op && TRACKED_LIST_INTENTS.includes(op.intent) && isTrackModeOn(primary) ? { __trackedWrite: true } : {}) }, selector, ambiguity: null };
 }
 
 function preDispatchCheck(op, target) {
@@ -437,6 +532,11 @@ function lower(op, target) {
     beforeType: s.type, beforeLevel: s.level, ...(op.continueFromText ? { continueFromText: op.continueFromText } : {}),
     ...(usesNumberingRemoval(s, op) ? { bridgeNumberingRemove: true } : {}),
   });
+  // GH #479 U11.3d: under track mode ON the family's OWN, unchanged command body (the Bridge removal call the driver prepends __eoB18Remove for) runs inside the track bracket; the meta keeps
+  // `bridgeNumberingRemove` (so the driver still prepends the Bridge client) plus the `tracked` mark and the session-identity gate every tracked write carries.
+  if (target.__trackedWrite === true && TRACKED_LIST_INTENTS.includes(op.intent) && meta.bridgeNumberingRemove === true) {
+    return { kind: 'callCommand', body: trackedBracketBody(commandBody(meta), { receiptOnUndefined: true, writeFailureReason: 'remove-list-tracked-write-threw' }), meta: Object.freeze({ ...meta, tracked: true, sessionAuthor: true }) };
+  }
   return { kind: 'callCommand', body: commandBody(meta), meta };
 }
 
@@ -501,6 +601,12 @@ ${EXACT_PARAGRAPH_LOOKUP}
 
 /** L1: the target, found again by its text in the FRESH after-state, holds the step's expected state. */
 function verifyPrimitive(op, before, after) {
+  const r = verifyPrimitiveCore(op, before, after);
+  const t = trackedProof(op, before, after);
+  return t ? { ok: r.ok && t.ok, evidence: { ...r.evidence, tracked: true, stateOk: r.ok, ...t.evidence } } : r;
+}
+
+function verifyPrimitiveCore(op, before, after) {
   const b = listState(before && before.primary, keyText(op));
   if (!b.ok) return { ok: false, evidence: { reason: `before-${b.reason}` } };
   const expected = stepExpected(b, op);
@@ -537,7 +643,7 @@ function multisetContains(have, need) {
  * exactly once; every OTHER text unit survives; every other LIST ITEM keeps its type and level;
  * table shapes and images survive.
  */
-function verifyPreservation(op, before, after) {
+function verifyPreservationCore(op, before, after) {
   const b = listState(before && before.primary, keyText(op));
   if (!b.ok) return { ok: false, evidence: { reason: `before-${b.reason}` } };
   const want = norm(b.text);
@@ -554,6 +660,38 @@ function verifyPreservation(op, before, after) {
   const levels = otherLevelsKept(op, b, a);
   const ok = targetCount === 1 && text.ok && listItems.ok && tables.ok && images.ok && own.ok && levels.ok;
   return { ok, evidence: { targetText: b.text, targetCount, untouchedText: text, otherListItems: listItems, ownFormatting: own, otherLevels: levels, tables, images, expectationSource: 'derived-from-fresh-pre-mutation-observation' } };
+}
+
+/**
+ * GH #479 U9.2 (parent #467): the SAME re-proof U8.2 already added for the comment family --
+ * list writes are exempt from the document-wide `document-has-pending-revisions` gate because
+ * U9.1's own LIVE probe measured them harmless (adapter.cjs's own PENDING_REVISIONS_EXEMPT_LIST_
+ * INTENTS comment explains why; unlike accept_change and friends, a list write is not, by
+ * definition, expected to touch a pending revision). This re-proves that measurement on every
+ * real dispatch: the document's pending-revision set must be EXACTLY the same before and after,
+ * failing L3, named, rather than letting the above checks report ok:true while something else
+ * moved. When the count itself could not be read (unmeasured), `ok` follows `core` alone, but the
+ * nested evidence is attached regardless, so it reaches `operations[i].semanticsNotProven` even
+ * on an otherwise-clean pass (docx-write-tools.cjs's own `applyCommentPendingRevisionNotMeasured`,
+ * which reads this SAME nested field name and is not list-specific despite its own name).
+ */
+/** GH #479 U11.3d: the tracked write's revision proof -- the before-state's OWN track flag decides (re-read, never a dispatch-side flag); every new revision must sit in the target's block, none of the before-state's is gone. */
+function trackedProof(op, before, after) {
+  if (!TRACKED_LIST_INTENTS.includes(op.intent) || !isTrackModeOn(before && before.primary)) return null;
+  const b = listState(before && before.primary, keyText(op));
+  if (!b.ok) return { ok: false, evidence: { reason: `before-${b.reason}`, level: 'LIST_REMOVE_TRACKED' } };
+  return newRevisionsBoundToTargets(before, after, [b.text], { level: 'LIST_REMOVE_TRACKED' });
+}
+
+function verifyPreservation(op, before, after) {
+  const core = verifyPreservationCore(op, before, after);
+  // GH #479 U11.3d: a tracked write ADDS a revision, so the untracked "pending set exactly unchanged" proof cannot hold; its tracked counterpart is "every before-state revision is still there" (lostRevisions === 0).
+  const t = trackedProof(op, before, after);
+  if (t) return { ok: core.ok && t.ok, evidence: { ...core.evidence, tracked: true, priorRevisionsKept: t.evidence.lostRevisions === 0, ...t.evidence } };
+  const revision = pendingRevisionsExactlyUnchanged(before, after);
+  if (!revision.ok) return { ok: false, evidence: { ...core.evidence, pendingRevisionPreservation: revision.evidence } };
+  if (revision.evidence.unmeasured) return { ok: core.ok, evidence: { ...core.evidence, pendingRevisionPreservation: revision.evidence } };
+  return core;
 }
 
 /**
@@ -608,4 +746,5 @@ module.exports = {
   transformsRepresentation: true,
   plan, annotateTask, classify, resolve, preDispatchCheck, lower, commandBody, verifyPrimitive, verifyPreservation,
   wholeTaskChecks, producedText, listState, stepExpected, project, levelsOf, LEVEL_FORMAT_TYPE, levelReferencedBy, sharedAbstractWith, listMembersOf,
+  continuationAdjacencyRefusal, PENDING_REVISIONS_EXEMPT_LIST_INTENTS,
 };

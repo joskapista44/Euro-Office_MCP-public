@@ -165,6 +165,12 @@ const withPivotProofs = (live, script, o) => (!Array.isArray(o.pivots) ? o : { .
 }) });
 
 // X-F05 (LIVE m7-s21-probe1/2): the word form the spec/setter uses -> the enum string the getter reads back.
+/** GH #501: what the whole-sheet reader returns for a colour scale / data bar / icon set when a test rule carries no cfvos of its own (the real defaults, zero cfvo-probe run3) */
+const CFVO_DEFAULTS = Object.freeze({
+  xlColorScale: [{ type: 'xlConditionValueLowestValue', value: null }, { type: 'xlConditionValueHighestValue', value: null }],
+  xlDatabar: [{ type: 'xlConditionValueLowestValue', value: null }, { type: 'xlConditionValueHighestValue', value: null }],
+  xlIconSets: [{ type: 'xlConditionValuePercent', value: '0' }, { type: 'xlConditionValuePercent', value: '33' }, { type: 'xlConditionValuePercent', value: '67' }],
+});
 const UNDERLINE_ENUM = { single: 'xlUnderlineStyleSingle', singleAccounting: 'xlUnderlineStyleSingleAccounting', double: 'xlUnderlineStyleDouble', doubleAccounting: 'xlUnderlineStyleDoubleAccounting', none: 'xlUnderlineStyleNone' };
 /** X-F05: underline's word -> its enum; strikeout / subscript / superscript true -> their own field true, false -> null
  * (the same null/false ambiguity bold/italic's public reader has); setting one script true drops the other to null. */
@@ -289,6 +295,19 @@ function createFakeXlsxDriver(store, script = {}) {
     if (later && script.styleGetterThrows && sty) out.align = 'UNOBSERVABLE:threw';
     if (later && script.fillDropped && fmt) delete out.fill;
     return out;
+  }
+
+  /** GH #510 replace-text: the engine's Replace lands the family's EXPECTED text on the TARGET sheet. Faults: 'ignore' (nothing lands), 'partial' (the first cell only),
+   *  'replace-active-sheet' (the measured hazard: the write lands on ANOTHER sheet's same address -- the engine acts on the ACTIVE sheet), 'side-effect' (an extra cell). */
+  function applyReplaceText({ sheet, expected }) {
+    const f = script.fault;
+    if (f === 'ignore') return;
+    const target = f === 'replace-active-sheet' ? live.find(s => s.name !== sheet) : live.find(s => s.name === sheet);
+    if (!target) return;
+    const entries = Object.entries(expected || {});
+    for (const [a, text] of (f === 'partial' ? entries.slice(0, 1) : entries)) target.cells[a] = { ...(target.cells[a] || {}), v: text, f: undefined };
+    if (f === 'side-effect') target.cells.Z99 = { v: 'side effect' };
+    dirty = true;
   }
 
   function applyClear({ sheet, cells }) {
@@ -864,7 +883,7 @@ function createFakeXlsxDriver(store, script = {}) {
   // GH #338-#342 remainder (/24 Bridge candidate, 62133fca): the workbook-level structure lock. Mirrors the real
   // handler (handler-wb-protection-write-v24.txt): already-at-target -> satisfied, no history; unprotect while
   // LOCKED -> credential-unobservable, UNCONDITIONALLY -- the real handler never distinguishes a password-protected
-  // lock from a passwordless one (62133fca's own security fix), so the fake does not script a separate credential flag.
+  // lock from a passwordless one (ref's own security fix), so the fake does not script a separate credential flag.
   function workbookProtectionWrite(m) {
     calls.bridgeWrites += 1;
     const failed = (reason, pre) => ({ ok: false, dispatched: true, outcome: 'workbookProtectionWrite-bridge-write-failed', evidence: { ok: false, stage: 'bridge-write', reason, uncertain: !pre, mutation: pre ? 'NONE' : 'UNKNOWN' } });
@@ -918,7 +937,7 @@ function createFakeXlsxDriver(store, script = {}) {
     if (m.property === 'name') t.name = w.name;
     if (m.property === 'ref') t.ref = w.ref;
     // GH #332 (owner decision A): the rename callCommand's OWN rewrite step, modelled by the SAME shape
-    // measured LIVE (6d4606b2 #ref) -- the formula text updates immediately, the VALUE reads back ''
+    // measured LIVE (ref #ref) -- the formula text updates immediately, the VALUE reads back ''
     // until the engine recalculates (which the fake does not model; the family's verifyPreservation
     // excludes these addresses for exactly this reason). Fault 'tp-rename-rewrite-skipped': the write
     // never happens (a bug in the engine or the callCommand) -- the old name stays in the formula, so a
@@ -1505,7 +1524,7 @@ function createFakeXlsxDriver(store, script = {}) {
       // classify() only ever dispatch set_autofilter_range when none exists yet and remove_autofilter when
       // one does, so modelling the real toggle (rather than branching on which intent asked) exercises
       // lower()'s actual call body, not a shortcut around it.
-      // a maintainer review (e65eda2d #ref): 'remove-leaves-inactive' models the clear_filter/ShowAllData shape
+      // a maintainer review (ref #ref): 'remove-leaves-inactive' models the clear_filter/ShowAllData shape
       // (object stays, range intact, every filter turned off) instead of the real toggle's full removal --
       // the fault remove_autofilter's own verify (range === null) must NOT accept, discriminating it from
       // clear_filter's weaker "no active filter" criterion.
@@ -1818,7 +1837,7 @@ function createFakeXlsxDriver(store, script = {}) {
     if (f === 'pivot-overwrites-neighbour') host.cells[addr(at.c1 + width + 2, at.r1)] = { v: 'x' };
     host.objects = host.objects || { charts: [], pivots: [], names: [] };
     const ref = refOf(m.sheet, m.range);
-    host.objects = { ...host.objects, pivots: [...(host.objects.pivots || []), { name: f === 'pivot-not-named' ? 'PivotTable1' : m.name, source: ref, dataRef: ref, fields: grid[0].map(String), table, layout: { rows: [m.fields.rows], cols: [m.fields.cols], data: [`Sum of ${m.fields.sum}`] } }] };
+    host.objects = { ...host.objects, pivots: [...(host.objects.pivots || []), { name: f === 'pivot-not-named' ? 'PivotTable1' : m.name, source: ref, dataRef: ref, fields: grid[0].map(String), table, layout: { rows: [m.fields.rows], cols: [m.fields.cols], data: [`Sum of ${m.fields.sum}`] }, axes: { rows: [m.fields.rows], cols: [m.fields.cols], pages: [], values: null }, functions: [{ name: `Sum of ${m.fields.sum}`, function: 'Sum', field: m.fields.sum }] }] };
     if (f === 'pivot-touches-other-object') host.objects = { ...host.objects, names: [...(host.objects.names || []), { name: 'Stray', refersTo: '=A1' }] };
     if (f === 'side-effect') live.find(x => x !== host).cells.Z99 = { v: 'side effect' };
     dirty = true;
@@ -1827,7 +1846,10 @@ function createFakeXlsxDriver(store, script = {}) {
   // M7 P3: refresh_pivot as the public SetSource + RefreshTable measured it (m7-p3c-probe4): the pivot rebound to the NAMED
   // range, the old table cleared, the new one at the same anchor, the record an in-session one. Faults: 'refresh-no-rebind'
   // (the setter a silent no-op: the old reference refreshed), 'refresh-leaves-stale' (the old table not cleared),
-  // 'pivot-wrong-sum', 'pivot-touches-other-object', 'side-effect'.
+  // 'pivot-wrong-sum', 'pivot-touches-other-object', 'side-effect', 'pivot-content-touches-other-pivot' (GH #517:
+  // a DIFFERENT, unrelated pivot's own STYLE changes as a side effect -- name/dataRef/fields/table/layout (the
+  // pivotRefs identity tuple, pivot-refs.cjs refsOf()) stay IDENTICAL, so pivotRefs alone would miss it; only a
+  // pivotDetails content comparison, which also projects `style`, catches it).
   function applyPivotRefresh(m, f) {
     const host = live.find(x => x.name === m.host);
     const pv = ((host && host.objects && host.objects.pivots) || []).find(p => p.name === m.name);
@@ -1841,9 +1863,22 @@ function createFakeXlsxDriver(store, script = {}) {
     const grid = gridAt(src, ref.slice(i + 1).replace(/\$/g, ''));
     const { table } = writePivotTable(host, { c1: old.c1, r1: old.r1 }, grid, { rows: pv.layout.rows[0], cols: pv.layout.cols[0], sum }, f);
     const fields = pv.fields || (pv.proofSpec || {}).fields;
-    host.objects.pivots = host.objects.pivots.map(x => (x === pv ? { name: pv.name, source: ref, dataRef: ref, fields, table, layout: pv.layout } : x));
+    host.objects.pivots = host.objects.pivots.map(x => (x === pv ? { name: pv.name, source: ref, dataRef: ref, fields, table, layout: pv.layout, axes: pv.axes || { rows: pv.layout.rows, cols: pv.layout.cols, pages: [], values: null }, functions: pv.functions || [{ name: `Sum of ${sum}`, function: 'Sum', field: sum }] } : x));
     if (f === 'pivot-touches-other-object') host.objects = { ...host.objects, names: [...(host.objects.names || []), { name: 'Stray', refersTo: '=A1' }] };
     if (f === 'side-effect') live.find(x => x !== host).cells.Z99 = { v: 'side effect' };
+    if (f === 'pivot-content-touches-other-pivot') {
+      // GH #517: changes `style` only -- name/dataRef/fields/table/layout (the pivotRefs identity tuple,
+      // pivot-refs.cjs refsOf()) stay IDENTICAL, so pivotRefs alone cannot see this; only pivotDetails
+      // (which also projects `style`) can.
+      for (const other of live) {
+        if (!other.objects || !Array.isArray(other.objects.pivots)) continue;
+        const idx = other.objects.pivots.findIndex(x => x.name !== pv.name);
+        if (idx < 0) continue;
+        const victim = other.objects.pivots[idx];
+        other.objects.pivots = other.objects.pivots.map((x, i) => (i === idx ? { ...victim, style: `${victim.style || 'PivotStyleLight16'}Changed` } : x));
+        break;
+      }
+    }
     dirty = true;
   }
   const printReadsOf = (asked, cols, withLayout) => Object.fromEntries((asked.includes('*') ? live.map(x => x.name) : asked).map(n => { const ws = live.find(x => x.name === n);
@@ -2040,7 +2075,7 @@ function createFakeXlsxDriver(store, script = {}) {
     // L-22d v2: the bridge projects the rule's OWN raw serial (r.bridgeFormula/2) when the rule carries one
     // (date) -- never the public locale text (r.formula/2), which is what every OTHER type still projects.
     const validations = Object.fromEntries(live.map(x => [x.name, (x.rules || []).filter(r => r.kind === 'validation').map(r => ({ type: 4, ranges: [rect(r.range)], formula1: bare('bridgeFormula' in r ? r.bridgeFormula : r.formula), formula2: ('bridgeFormula2' in r ? r.bridgeFormula2 : r.formula2) ? bare('bridgeFormula2' in r ? r.bridgeFormula2 : r.formula2) : null }))]));
-    const conditional = Object.fromEntries(live.map(x => [x.name, (x.rules || []).filter(r => r.kind === 'conditional').map(r => ({ type: r.type || 'xlExpression', ...(r.type === 'xlCellValue' ? { operator: r.operator } : {}), appliesTo: `${x.name}!$${r.range.replace(/(\d)/, '$$$1')}`, formula1: bare(r.formula), formula2: r.formula2 ? bare(r.formula2) : '' }))]));
+    const conditional = Object.fromEntries(live.map(x => [x.name, (x.rules || []).filter(r => r.kind === 'conditional').map(r => ({ type: r.type || 'xlExpression', ...(r.type === 'xlCellValue' ? { operator: r.operator } : {}), ...(CFVO_DEFAULTS[r.type] ? { cfvos: r.cfvos || CFVO_DEFAULTS[r.type], look: r.look === undefined ? '[]' : r.look } : {}), appliesTo: `${x.name}!$${r.range.replace(/(\d)/, '$$$1')}`, formula1: bare(r.formula), formula2: r.formula2 ? bare(r.formula2) : '' }))]));
     if (script.conditionalFault) conditional[live[0].name] = script.conditionalFault;
     if (script.dependencyBuild === false) return { dependents: 'UNOBSERVABLE:PATCH_VERSION_MISMATCH', conditional };
     return { dependents: { names: script.namesFault || names, validations: script.validationsFault || validations, hiddenNames: script.hiddenNamesFault || hiddenNames }, conditional };
@@ -2146,6 +2181,7 @@ function createFakeXlsxDriver(store, script = {}) {
       }
       if (command.meta.action === 'write') applyWrite(command.meta);
       if (command.meta.action === 'clear-content') applyClear(command.meta);
+      if (command.meta.family === 'replace-text') applyReplaceText(command.meta);
       if (command.meta.action === 'clear-formats' || command.meta.action === 'clear-all') applyClearScope(command.meta);
       if (command.meta.family === 'sheets') { applySheet(command.meta); sideWorkbook(command.meta.sheet); }
       if (command.meta.family === 'merge') applyMerge(command.meta);
@@ -2168,7 +2204,7 @@ function createFakeXlsxDriver(store, script = {}) {
       if (command.meta.family === 'workbook-protection' && command.meta.bridgeWorkbookProtectionWrite === true) return workbookProtectionWrite(command.meta);
       if (command.meta.family === 'table-structure') applyTableStructure(command.meta);
       if (command.meta.family === 'hyperlinks') applyHyperlink(command.meta);
-      // X-O04/1+2 (1bafc2ca): set_chart_style has NO getter -- the real engine's own setter
+      // X-O04/1+2 (ref): set_chart_style has NO getter -- the real engine's own setter
       // return value (checked inside lower()'s callCommand body, fail-closed) is the ONLY
       // failure signal; the fake has no JS body to execute, so a rejection is simulated at THIS
       // dispatch layer instead (the generic `f === 'ignore'` no-op-but-ok=true path cannot stand

@@ -96,6 +96,35 @@ test('columns space specifically unobservable (count readable, space not) -> FAI
   assert.equal(driver.calls.dispatch, 0);
 });
 
+// GH #415 (LIVE, zero): fieldMatches()/spacesMatch() direct unit tests, bypassing the fake driver's
+// own write simulation -- the fake still models the UNMEASURED count-1 hypothesis by default (it
+// is a different, open question than the one fixed here: whether 1 or count-1 is correct is still
+// pending a dedicated count 2/3/4 LIVE harness). These tests exercise the exact LIVE-measured
+// shape zero reported directly: 3 equal columns, space 720, columnsSpaces length 1 (not 2).
+test('fieldMatches: columns -- GH #415, a LIVE count=3 equal-columns section reads a SINGLE columnsSpaces value, not count-1', () => {
+  const sec = { columnsCount: 3, columnsSpaces: [720] };
+  assert.equal(ps.fieldMatches(sec, 'columns', { count: 3, space: 720 }), true);
+});
+
+test('fieldMatches: columns -- the count-1 shape (the only one measured so far, at count=2) still matches too, pending the count 2/3/4 LIVE harness', () => {
+  const sec = { columnsCount: 3, columnsSpaces: [720, 720] };
+  assert.equal(ps.fieldMatches(sec, 'columns', { count: 3, space: 720 }), true);
+});
+
+test('fieldMatches: columns -- a wrong space value fails in EITHER shape, never a guessed match', () => {
+  assert.equal(ps.fieldMatches({ columnsCount: 3, columnsSpaces: [500] }, 'columns', { count: 3, space: 720 }), false);
+  assert.equal(ps.fieldMatches({ columnsCount: 3, columnsSpaces: [500, 500] }, 'columns', { count: 3, space: 720 }), false);
+});
+
+test('fieldMatches: columns -- a length that is NEITHER 1 NOR count-1 is never accepted (e.g. count=4 reading back only 2 values)', () => {
+  assert.equal(ps.fieldMatches({ columnsCount: 4, columnsSpaces: [720, 720] }, 'columns', { count: 4, space: 720 }), false);
+});
+
+test('fieldMatches: columns -- count=1 (no gaps) requires an EMPTY columnsSpaces; the "1 or count-1" exception is for count>=2 only', () => {
+  assert.equal(ps.fieldMatches({ columnsCount: 1, columnsSpaces: [] }, 'columns', { count: 1, space: 0 }), true);
+  assert.equal(ps.fieldMatches({ columnsCount: 1, columnsSpaces: [720] }, 'columns', { count: 1, space: 720 }), false);
+});
+
 test('size: two-arg SetPageSize call, portrait only -- landscape (width > height) refused at PLANNING, 0 dispatch', async () => {
   const s = store([sectionFixture()]); // fixture default is 12240x15840 -- use a DIFFERENT target so the first round is a real APPLY, not an accidental SATISFIED
   await firstAndSecond(s, task(sps({ size: { width: 11000, height: 14000 } })));

@@ -1,0 +1,84 @@
+{
+ "pages": [
+  {
+   "page": 1,
+   "frame": {
+    "widthPt": 612,
+    "heightPt": 792
+   },
+   "wordCount": 45
+  }
+ ],
+ "pageIndex": [
+  {
+   "page": 1,
+   "elements": [
+    0,
+    1,
+    3,
+    7
+   ],
+   "pictures": [],
+   "drawings": [
+    {
+     "element": 2,
+     "docPr": 1
+    }
+   ]
+  }
+ ],
+ "pictures": [
+  {
+   "element": 6,
+   "docPr": 3,
+   "placement": "inline",
+   "status": "UNPAIRED",
+   "flags": [
+    "NOT_RENDERED"
+   ]
+  }
+ ],
+ "drawings": [
+  {
+   "element": 2,
+   "docPr": 1,
+   "kind": "shape",
+   "placement": "inline",
+   "status": "PAIRED",
+   "flags": [],
+   "docxSizePt": [
+    170.08,
+    70.87
+   ],
+   "arrow": false,
+   "page": 1,
+   "bboxPt": [
+    72,
+    95,
+    242.08,
+    165.86
+   ],
+   "renderSizePt": [
+    170.08,
+    70.86
+   ],
+   "evidence": "SIZE_AND_TEXT_ANCHOR"
+  },
+  {
+   "element": 4,
+   "docPr": 2,
+   "kind": "shape",
+   "placement": "inline",
+   "status": "UNPAIRED",
+   "flags": [
+    "NOT_RENDERED"
+   ],
+   "docxSizePt": [
+    340.16,
+    198.43
+   ],
+   "arrow": false
+  }
+ ],
+ "unpairedRenderImages": []
+}

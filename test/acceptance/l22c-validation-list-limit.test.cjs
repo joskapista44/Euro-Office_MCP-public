@@ -33,13 +33,17 @@ test('RED (the shape this unit CHANGED): 65 short items -- refused on the OLD it
   assert.equal(combined.length, 129, 'sanity: a 65-item short list is nowhere near 255 chars');
   const r = plan(step({ items }));
   assert.equal(r.ok, true, J(r));
-  assert.equal(r.operation.want.formula1, `"${combined}"`);
+  // GH #432 (U1's own LIVE measurement, card an internal branch
+  // 20261111): formula1 is now the BARE literal -- the bridge's own Add() already quotes a
+  // list-type formula1 for its OOXML storage, so this file's own quoting on top of that doubled
+  // the stored quote level (the Moneta-breaking defect, GH #432).
+  assert.equal(r.operation.want.formula1, combined);
 });
 
 test('a single item of exactly 255 characters (the literal-length edge) is accepted', () => {
   const r = plan(step({ items: ['x'.repeat(255)] }));
   assert.equal(r.ok, true, J(r));
-  assert.equal(r.operation.want.formula1, `"${'x'.repeat(255)}"`);
+  assert.equal(r.operation.want.formula1, 'x'.repeat(255));
 });
 
 test('a single item of exactly 254 characters is accepted', () => {
@@ -57,7 +61,8 @@ test('128 one-char items (the MAX_LIST_ITEMS edge) combine to exactly 255 chars 
   const items = Array.from({ length: 128 }, () => 'x');
   const r = plan(step({ items }));
   assert.equal(r.ok, true, J(r));
-  assert.equal(r.operation.want.formula1.length, 255 + 2, '+2 for the surrounding quotes');
+  // GH #432: no surrounding quotes added here anymore -- the bare literal's own length is the limit.
+  assert.equal(r.operation.want.formula1.length, 255);
 });
 
 test('129 one-char items are refused on the item-count ceiling BEFORE the literal-length check ever runs', () => {

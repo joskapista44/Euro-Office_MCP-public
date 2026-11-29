@@ -48,8 +48,18 @@
 // prior cutover's own mid-migration step.
 // M11.5e.5 (release 870f3ac67cb6 + DS word /3 7aeb04e9: D-state, product and DS rollback/forward LIVE PASS):
 // B21-READ = REMOVED_FROM_LEGACY, so the operational set equals the source register again -- 0 (both sets empty).
-const KNOWN_LEGACY_SET = Object.freeze([]);
-const ACCEPTED_OPERATIONAL_LEGACY_SET = Object.freeze([]);
+// B22 (internal tracker, mero-hezag; owner-equivalent decision zero, the assignment, tracker comment #ref, 2026-11-21):
+// the FIRST GROWTH of this set since it was created (every entry before this one only ever shrank it) -- the
+// register was blind to `.private_GetImpl(` until this card's own patch added the pattern, and that pattern
+// immediately caught a PRE-EXISTING, reviewed, shipped READ use (docx-images-read.cjs, GH #485 U2, the
+// image-group raw-Drawing fallback) that predates the register -- an INVENTORY_DEFECT, the SAME shape as B21's
+// own genesis (comment above), not a new dependency. Runtime-gated like every prior entry; migration = card
+// 0d29d275 (docx-images-read private_GetImpl -> word Bridge READ), planned, maintainer's own queue. Symmetric from
+// the start (KNOWN == ACCEPTED == ['B22']): there is no mid-migration operational-vs-source asymmetry yet,
+// because the entry did not arrive via a Bridge cutover shrinking the source side first (every prior entry's
+// genesis was the OPPOSITE direction -- a migration REMOVING a use, never a register ADDING a pre-existing one).
+const KNOWN_LEGACY_SET = Object.freeze(['B22']);
+const ACCEPTED_OPERATIONAL_LEGACY_SET = Object.freeze(['B22']);
 
 // The internal-model markers. A token is the matched text, normalised (whitespace and the `(` removed).
 const INTERNAL_PATTERNS = Object.freeze([
@@ -64,6 +74,63 @@ const INTERNAL_PATTERNS = Object.freeze([
   // B21: ApiSection's internal section object, and the internal (underscore / Is*) getter names -- also as the STRING a
   // dynamic `inner[name]()` call takes, so the dynamic form cannot slip past the register
   /\.Section\b/g, /\b(?:Get|Set|Is|Has)_[A-Z]\w*\b/g, /\bIsEvenAndOdd\b/g,
+  // GH #481 (parent #370): set_note_numbering's own internal write path (section/document raw
+  // object SetFootnoteNumFormat/NumStart/NumRestart/Pos + Endnote pair, Get/SetFootnotePr/
+  // Get/SetEndnotePr) is a MEASURED, REAL capability now -- it ships ONLY inside the word /10
+  // Document Server Bridge (capabilities.cjs's own words: "a direct internal engine call cannot
+  // ship in MCP product code -- it lives in the ... Bridge ... instead"), never in src/ itself.
+  // internal tracker (mero-hezag, #ref): INTERNAL_PATTERNS had no entry for this family at all --
+  // a synthetic source calling these directly (the exact shape a future product change could add
+  // by mistake, bypassing the Bridge) read as countInternal() = {} before this entry.
+  // Dot-prefixed (property-access) form, like `.asc_*`/`.worksheet`/`.getWorksheet`/`.Section`
+  // above, NOT the bare-word form B21 used: this codebase's own evidence/note/detail STRING
+  // literals (capabilities.cjs's set_note_numbering entry, note-numbering-write.cjs's header doc
+  // and its own scope-mismatch detail message) name these setters in free-text PROSE, un-prefixed
+  // -- a bare-word pattern matched that prose as a false "new direct internal" (measured: 6 hits
+  // across 2 files, none of them a call). A real call is always `raw.SetFootnoteNumFormat(...)` /
+  // `rawObj[setFmt](...)`; prose never writes the leading dot. NAMED GAP, not fixed here: unlike
+  // B21's single, short, unambiguous `'IsEvenAndOdd'` string, these longer compound names collide
+  // with this codebase's own prose style, so the quoted-string dynamic-dispatch form (`raw[v]()`,
+  // `v` holding one of these names) is NOT covered either -- catching it would need distinguishing
+  // a documentation string from a dispatch-table string, which codeLines() cannot do today.
+  /\.SetFootnote(?:NumFormat|NumStart|NumRestart|Pos|Pr)\b/g, /\.GetFootnotePr\b/g,
+  /\.SetEndnote(?:NumFormat|NumStart|NumRestart|Pos|Pr)\b/g, /\.GetEndnotePr\b/g,
+  // The two enum namespaces (Asc.c_oAscNumberingFormat / Asc.c_oAscFootnoteRestart) the setters'
+  // values resolve against are DELIBERATELY NOT added as a pattern, ACCEPTED by a maintainer (the
+  // assignment, #ref): unlike the setters above, the namespace name is ALWAYS dot-qualified -- in
+  // real code AND in this same prose (capabilities.cjs: "the engine's live
+  // Asc.c_oAscNumberingFormat enum") -- so the dot-prefix fix that separates prose from code for
+  // the setters does not separate them here; measured, src/ has 0 chained-member-access uses
+  // (`Asc.c_oAscNumberingFormat.<Value>`) today, because the real resolution is a dynamic bracket
+  // lookup by PascalCase key (the same reason `.private_GetImpl`'s own dynamic-dispatch form,
+  // `raw[v]()`, is named but not covered below) -- a literal pattern here would only ever match
+  // the prose it cannot tell apart from code, for zero added coverage. The setters/getters alone
+  // close the actual mutation risk the card names.
+  // B22 (internal tracker, a maintainer's decision #ref): `.private_GetImpl(` ITSELF -- the raw-object
+  // escape hatch the setters above are reached through. Unlike the setters/enums, this one HAS a
+  // pre-existing, reviewed, shipped use (docx-images-read.cjs, GH #485 U2, count 1, grandfathered
+  // below as B22) -- a maintainer's own reasoning: "a direct engine read in product code is EXACTLY why
+  // the guard should SEE it; a guard is not resolved by its own blindness." The dynamic-dispatch
+  // form (`raw[v]()`, `v` a variable holding 'private_GetImpl') is NOT covered -- the SAME
+  // structural gap as the enum namespaces above (codeLines() cannot tell a dispatch-table string
+  // from a documentation string), named rather than guessed at.
+  /\.private_GetImpl(?=\s*\()/g,
+  // internal tracker (a maintainer, mero-hezag, a 0d29d275 utan): the public wrapper's own CAPITALISED
+  // internal-instance property -- ApiTable's `.Table`, ApiTableRow's `.Row`, ApiTableCell's
+  // `.Cell` (source-confirmed, agents/an internal branch/ds-9.3.5-sdk/sdkjs/word/sdk-all.js:
+  // `function ApiTable(Table){this.Table=Table;...}` and the SAME shape for ApiTableRow/
+  // ApiTableCell) -- the EXACT same structural gap `.Section\b` already closes for ApiSection,
+  // now closed for the table family too. Measured (a maintainer, main 9f1f7a66): src/ has 0 uses of any
+  // of the three today, so this widening adds no false positive now; it exists to catch a FUTURE
+  // table-dimension write/read that reaches `t.Table.SetTableGrid(...)` / `row.Row.Pr` /
+  // `cell.Cell.GetW()` directly instead of through a public setter or the DS Bridge (the exact
+  // shape GH #450's own U1/U1b technique probes measured as the ONLY route for exact row height
+  // and tblGrid reconciliation -- #450 U2 deliberately stayed on the public API and refused those
+  // two sub-features by name, internal tracker comment #ref, precisely because this gate did not
+  // see the internal route yet). Dot-prefixed, so `.Table\b` matches `t.Table.SetTableGrid(` (the
+  // SECOND dot starts a new token, already inside the match's own `\b`) but never bare prose
+  // ("a table", "the row") -- same discipline as every other dot-prefixed pattern above.
+  /\.Table\b/g, /\.Row\b/g, /\.Cell\b/g,
 ]);
 
 /**
@@ -72,15 +139,31 @@ const INTERNAL_PATTERNS = Object.freeze([
  */
 const LEGACY = Object.freeze([
   // M11.5e.4: B21 cut over to the word /3 Bridge READ -- no direct internal use is left to grandfather.
+  // B22 (internal tracker): the image-group raw-Drawing fallback (GH #485 U2) -- migration = card
+  // 0d29d275 (docx-images-read private_GetImpl -> word Bridge READ).
+  { id: 'B22', file: 'drivers/eurooffice/docx-images-read.cjs', token: '.private_GetImpl', count: 1 },
 ]);
 
 /**
  * NOT internal-model uses, listed so they cannot grow silently either: the editor SESSION API the core lifecycle
  * reads (save state), which touches no document model.
  */
+// owner GO owner channel (2026-11-11), GH #478b U7: autosave-off single-session save.
+// asc_Save(true, true) is the single-person, autosave-off save-trigger nudge in forceSave()
+// (xlsx-driver.cjs + docx-driver.cjs, the SAME shape both files already use for
+// `.asc_isDocumentCanSave` above) -- LIVE-measured (not assumed) to start the save cycle where
+// the public Api.Save() does not (test/live/gh478b-u7-autosave-off-single-session-probe.live.cjs's
+// own ASC_SAVE round, card comments #ref/#ref/#ref). It touches no document model, the
+// same as the session-state read above it.
 const EDITOR_SESSION = Object.freeze([
   { file: 'drivers/eurooffice/xlsx-driver.cjs', token: '.asc_isDocumentCanSave', count: 1 },
   { file: 'drivers/eurooffice/docx-driver.cjs', token: '.asc_isDocumentCanSave', count: 1 },
+  { file: 'drivers/eurooffice/xlsx-driver.cjs', token: '.asc_Save', count: 1 },
+  { file: 'drivers/eurooffice/docx-driver.cjs', token: '.asc_Save', count: 1 },
+  // READ-REWRITES-STORED U6 (internal tracker) -- OWNER-GO REQUIRED BEFORE LANDING THIS LINE: asc_undoAllChanges() is the read tool's safety net (a read script that dirtied the editor is undone, so the DS never
+  // re-saves the stored package). LIVE-measured, U5 P6h: undo right after the read script -> canSave false, stored bytes UNCHANGED. It is NOT a pure session-state read like the entries above: it acts on the
+  // document's undo history, and it is only ever called when the editor was measured CLEAN before the read.
+  { file: 'drivers/eurooffice/docx-driver.cjs', token: '.asc_undoAllChanges', count: 1 },
 ]);
 
 /** Strip comments line by line (block-comment lines and `//` tails), keep code and string bodies. */

@@ -88,6 +88,19 @@ test('GH #140 U3: APPLIED, the table as M7-H measured, retry SATISFIED 0 dispatc
   assert.equal(h.calls().dispatch, d0, 'the retry dispatches nothing');
 });
 
+test('GH #514 (KNOWN-7): a PRE-EXISTING pivot elsewhere (with a readable axes, so pivot-source.cjs builds its own '
+  + 'pivotDetails row) is APPLIED, not DISPATCHED_OUTCOME_UNKNOWN -- the row used to leak through unfiltered '
+  + 'and make otherObjectsKept false on every legacy create_pivot', async () => {
+  const b = book();
+  b.push({ name: 'Elsewhere', cells: { A1: { v: 'keep' } }, objects: { charts: [], names: [], pivots: [{ name: 'OLD', source: 'Src!$A$1:$C$7', dataRef: 'Src!$A$1:$C$7', fields: ['reg', 'prod', 'amt'], table: 'A1:B2', layout: { rows: ['reg'], cols: ['prod'], data: ['Sum of amt'] }, axes: { rows: ['reg'], cols: ['prod'], pages: [], values: null }, functions: [{ name: 'Sum of amt', function: 'Sum', field: 'amt' }] }] } });
+  const h = harness({ store: createStore(b) });
+  const r = await h.tool.handler(req([create()]));
+  assert.deepEqual(statuses(r), ['APPLIED'], J(r).slice(0, 600));
+  const elsewhere = h.store.durable.find(x => x.name === 'Elsewhere');
+  assert.equal(elsewhere.objects.pivots.length, 1, 'OLD untouched');
+  assert.equal(elsewhere.objects.pivots[0].name, 'OLD');
+});
+
 test('GH #140 U3: a non-empty destination is refused xlsx-pivot-destination-not-empty, nothing dispatched', async () => {
   const b = book();
   b[1].cells.I4 = { v: 'busy' };
@@ -118,7 +131,11 @@ test('GH #140 U3: the create + the product READ (read_pivots, GH #140 U2) agree 
   const rt = createReadTool('xlsx', { configSource: { kind: 'BROKER' }, loadPlaywright: () => {}, createDriver: () => h.drivers[h.drivers.length - 1] });
   const r = await rt.handler({ fileId: FILE, operation: 'read_pivots', sheet: 'Host' });
   assert.equal(r.ok, true, J(r));
-  assert.deepEqual(r.result.sheets, [{ sheet: 'Host', pivots: [{ name: 'PV1', source: 'Src!$A$1:$C$7', table: 'H3:K7', layout: { rows: ['reg'], cols: ['prod'], data: ['Sum of amt'] } }] }]);
+  // GH #514: the fake now models the measured legacy shape's `axes` (+ `functions`, GH #302 G3/X-O10 r6), so
+  // the driver's own pivotDetails axis is built (pivot-source.cjs) and read_pivots projects THAT richer row --
+  // the same shape production already returns for this shape, not the plain fallback a pivot with no readable
+  // axes would get.
+  assert.deepEqual(r.result.sheets, [{ sheet: 'Host', pivots: [{ name: 'PV1', source: 'Src!$A$1:$C$7', table: 'H3:K7', layout: { rows: ['reg'], cols: ['prod'], data: ['Sum of amt'] }, pages: [], values: null, dataFields: [{ name: 'Sum of amt', function: 'Sum', field: 'amt' }], rowLayout: 'UNOBSERVABLE:field-layout-unread', style: undefined }] }]);
 });
 
 test('GH #140 U3: the large-book path is the NAMED refusal, NOT the tiered observation (same as every other pivot/chart intent) -- create_pivot is NOT in TIERED_INTENTS', () => {

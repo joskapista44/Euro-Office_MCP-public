@@ -38,6 +38,19 @@ function createFakeSession(script = {}) {
       // A transport can THROW rather than return a refusal. The core must normalize this.
       if (script.forceSaveThrows) throw new Error(script.forceSaveThrowDetail || 'fake forceSave threw');
       if (script.forceSaveUnavailable) return { ok: false, detail: 'fake forceSave unavailable' };
+      // GH #478b (LIVE finding): a driver WITH a save-ack observer, whose own precondition check
+      // (save-ack.cjs's confirmForceSave()) refused to even send a request -- distinct from
+      // forceSaveUnavailable above (that one has no forceSave.precondition at all).
+      if (script.forceSavePreconditionFailed) {
+        const reason = typeof script.forceSavePreconditionFailed === 'string' ? script.forceSavePreconditionFailed : 'editor-has-unsent-changes';
+        // GH #478b U7: an optional `editor` scalars object/UNOBSERVABLE string, the SAME additive
+        // shape save-ack.cjs's own awaitSaveAck() carries -- omitted entirely unless scripted.
+        // GH #478b U9: likewise an optional `viewModeFirstTrueAtMs`, the SAME additive shape.
+        const precondition = { state: 'unverified', reason, waitedMs: 1234,
+          ...(script.forceSavePreconditionEditor !== undefined ? { editor: script.forceSavePreconditionEditor } : {}),
+          ...(script.forceSavePreconditionViewModeFirstTrueAtMs !== undefined ? { viewModeFirstTrueAtMs: script.forceSavePreconditionViewModeFirstTrueAtMs } : {}) };
+        return { ok: false, confirmed: false, detail: `forceSave unconfirmed:precondition:${reason}`, forceSave: { state: 'unconfirmed', reason: `precondition:${reason}`, precondition } };
+      }
       // M7 save contract: a driver WITH a save observer reports its own paired confirmation; one without reports none
       if (script.noSaveConfirmation) return { ok: true, detail: 'forceSave dispatched' };
       if (script.forceSaveUnconfirmed) return { ok: true, confirmed: false, detail: 'forceSave dispatched', forceSave: { state: 'unconfirmed', reason: script.forceSaveUnconfirmed } };
@@ -74,6 +87,17 @@ function createFakeSession(script = {}) {
       return { ok: script.dispatchFails !== true, dispatched: true, command };
     },
   };
+
+  // GH #478b U8: the view-mode fail-fast's own read (lifecycle.cjs's safeEditorState). Omitted
+  // entirely unless scripted -- a fake WITHOUT this key behaves exactly as before (lifecycle.cjs's
+  // own `typeof driver.readEditorState === 'function'` guard treats that the same as a driver
+  // that never implements it at all).
+  if (script.readEditorState !== undefined) {
+    driver.readEditorState = async () => {
+      if (script.readEditorStateThrows) throw new Error(script.readEditorStateThrowDetail || 'fake readEditorState threw');
+      return script.readEditorState;
+    };
+  }
 
   return driver;
 }

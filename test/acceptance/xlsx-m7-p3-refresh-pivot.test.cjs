@@ -185,6 +185,29 @@ test('RED: the setter a no-op / a wrong sum -> L1 FAIL; another object / another
   }
 });
 
+test('GH #514 (KNOWN-7): a PRE-EXISTING pivot elsewhere (with a readable axes, so pivot-source.cjs builds its own '
+  + 'pivotDetails row) is APPLIED, not DISPATCHED_OUTCOME_UNKNOWN, and stays untouched by refresh_pivot -- the row '
+  + 'used to leak through unfiltered and make otherObjectsKept false on every legacy refresh', async () => {
+  const store = await seeded();
+  store.durable.push({ name: 'Elsewhere', cells: { A1: { v: 'keep' } }, objects: { charts: [], names: [], pivots: [{ name: 'OLD', source: 'Src!$A$1:$C$7', dataRef: 'Src!$A$1:$C$7', fields: ['reg', 'prod', 'amt'], table: 'A1:B2', layout: { rows: ['reg'], cols: ['prod'], data: ['Sum of amt'] }, axes: { rows: ['reg'], cols: ['prod'], pages: [], values: null }, functions: [{ name: 'Sum of amt', function: 'Sum', field: 'amt' }] }] } });
+  const r = await run(store, one({ sourceSheet: 'Src2' }));
+  assert.equal(r.result.ok, true, why(r));
+  assert.equal(status(r), OPERATION_STATUS.APPLIED);
+  const elsewhere = sheet(store, 'Elsewhere');
+  assert.equal(elsewhere.objects.pivots.length, 1, 'OLD untouched');
+  assert.equal(elsewhere.objects.pivots[0].name, 'OLD');
+});
+
+test('GH #517: a refresh that silently changes a DIFFERENT pivot\'s own style (same name/dataRef/fields/table/layout '
+  + '-- the pivotRefs identity tuple -- so pivotRefs alone cannot see it) is caught by L3 -- pivotDetails is now '
+  + 'filtered by name, not dropped whole', async () => {
+  const store = await seeded();
+  store.durable.push({ name: 'Elsewhere', cells: { A1: { v: 'keep' } }, objects: { charts: [], names: [], pivots: [{ name: 'OLD', source: 'Src!$A$1:$C$7', dataRef: 'Src!$A$1:$C$7', fields: ['reg', 'prod', 'amt'], table: 'A1:B2', layout: { rows: ['reg'], cols: ['prod'], data: ['Sum of amt'] }, axes: { rows: ['reg'], cols: ['prod'], pages: [], values: null }, functions: [{ name: 'Sum of amt', function: 'Sum', field: 'amt' }] }] } });
+  const r = await run(store, one({ sourceSheet: 'Src2' }), { fault: 'pivot-content-touches-other-pivot' });
+  assert.equal(r.result.ok, false, why(r));
+  assert.match(why(r), /otherObjectsKept/, why(r));
+});
+
 test('the command: the pivot found by name on its host, the source sheet checked, the growth re-checked, then SetSource + RefreshTable', () => {
   const op = planOperations(one({ sourceSheet: 'Src2' })).operations[0];
   const target = { sheet: 'Src2', pivot: 'PE', host: 'Host', extent: 'H3:L8', old: 'H3:K7', growth: ['L3', 'H8'] };

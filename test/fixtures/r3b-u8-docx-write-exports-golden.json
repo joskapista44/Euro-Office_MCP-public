@@ -1,0 +1,910 @@
+{
+ "_comment": "R3b U8: the export surface of src/server/docx-write-tools.cjs recorded on the accepted R3b U7 tree 54087ad1 by test/fakes/export-shape.cjs (order, type, per-export deep digest incl. function source sha and descriptor flags, and one whole-surface digest that includes identity across exports).",
+ "recordedOn": "54087ad1",
+ "surface": "e36cf14b3a2ad4fa",
+ "exports": [
+  {
+   "name": "docxRoutedIntents",
+   "type": "function",
+   "digest": "ab267c8cd34ed348",
+   "info": {
+    "name": "docxRoutedIntents",
+    "length": 0,
+    "kind": "Function",
+    "src": "cf139aff907b4a77"
+   }
+  },
+  {
+   "name": "docxIntentRefusal",
+   "type": "function",
+   "digest": "d7cb1bc526154c51",
+   "info": {
+    "name": "docxIntentRefusal",
+    "length": 2,
+    "kind": "Function",
+    "src": "9bc58c2d50b3b92a"
+   }
+  },
+  {
+   "name": "DOCX_STEP_SCHEMAS",
+   "type": "object",
+   "digest": "43b3a7abbe311a6b",
+   "info": {
+    "frozen": true,
+    "keys": 93
+   }
+  },
+  {
+   "name": "DOCX_CONSTRAINTS",
+   "type": "object",
+   "digest": "b6a8c1ce78372fff",
+   "info": {
+    "frozen": true,
+    "keys": 93
+   }
+  },
+  {
+   "name": "DOCX_STEP_SCHEMAS_ALL",
+   "type": "object",
+   "digest": "5960a15dfe0a2e59",
+   "info": {
+    "frozen": true,
+    "keys": 93
+   }
+  },
+  {
+   "name": "DOCX_CONSTRAINTS_ALL",
+   "type": "object",
+   "digest": "68b45a3eaf69aa33",
+   "info": {
+    "frozen": true,
+    "keys": 93
+   }
+  },
+  {
+   "name": "inputSchema",
+   "type": "function",
+   "digest": "5e8e0b07d5034be5",
+   "info": {
+    "name": "inputSchema",
+    "length": 0,
+    "kind": "Function",
+    "src": "c43ea053c3be19f7"
+   }
+  },
+  {
+   "name": "validateDocxWriteRequest",
+   "type": "function",
+   "digest": "d7dc1ebfe0b8ca4c",
+   "info": {
+    "name": "validateDocxWriteRequest",
+    "length": 1,
+    "kind": "Function",
+    "src": "4956f68830cf3a65"
+   }
+  },
+  {
+   "name": "createDocxWriteExecution",
+   "type": "function",
+   "digest": "b5f97054edf2ad14",
+   "info": {
+    "name": "createDocxWriteExecution",
+    "length": 0,
+    "kind": "Function",
+    "src": "7146808881faf02d"
+   }
+  },
+  {
+   "name": "createDocxWriteTool",
+   "type": "function",
+   "digest": "7054f7f3eb510184",
+   "info": {
+    "name": "createDocxWriteTool",
+    "length": 0,
+    "kind": "Function",
+    "src": "4587dd5513cf87b8"
+   }
+  },
+  {
+   "name": "expectedParagraphsFromSteps",
+   "type": "function",
+   "digest": "b4ad837f18394488",
+   "info": {
+    "name": "expectedParagraphsFromSteps",
+    "length": 1,
+    "kind": "Function",
+    "src": "c919f708fe8634a5"
+   }
+  },
+  {
+   "name": "runDocxStoredContentVerify",
+   "type": "function",
+   "digest": "cb13f49c55ad4744",
+   "info": {
+    "name": "runDocxStoredContentVerify",
+    "length": 1,
+    "kind": "AsyncFunction",
+    "src": "fc85a05bd4cef831"
+   }
+  },
+  {
+   "name": "applyTocMayBeStale",
+   "type": "function",
+   "digest": "4cc56b22a10b5297",
+   "info": {
+    "name": "applyTocMayBeStale",
+    "length": 2,
+    "kind": "Function",
+    "src": "edbc581d676dfd7c"
+   }
+  },
+  {
+   "name": "runRejectAllFreshSessionVerify",
+   "type": "function",
+   "digest": "d44b3d14afb9330a",
+   "info": {
+    "name": "runRejectAllFreshSessionVerify",
+    "length": 1,
+    "kind": "AsyncFunction",
+    "src": "d3d000d57f67c698"
+   }
+  },
+  {
+   "name": "applyFreshSessionVerify",
+   "type": "function",
+   "digest": "7f3a78998a0ef2d0",
+   "info": {
+    "name": "applyFreshSessionVerify",
+    "length": 2,
+    "kind": "Function",
+    "src": "55a53034ad98d683"
+   }
+  },
+  {
+   "name": "applyCommentPendingRevisionNotMeasured",
+   "type": "function",
+   "digest": "46b77776a4c7e5d7",
+   "info": {
+    "name": "applyCommentPendingRevisionNotMeasured",
+    "length": 2,
+    "kind": "Function",
+    "src": "e2f390859486db34"
+   }
+  },
+  {
+   "name": "countStoredNoProofMarks",
+   "type": "function",
+   "digest": "ec80868fd0dc5af5",
+   "info": {
+    "name": "countStoredNoProofMarks",
+    "length": 2,
+    "kind": "AsyncFunction",
+    "src": "73ce339537cf80f7"
+   }
+  },
+  {
+   "name": "applyNoProofDroppedWarning",
+   "type": "function",
+   "digest": "962fa1c2f6fa50a9",
+   "info": {
+    "name": "applyNoProofDroppedWarning",
+    "length": 2,
+    "kind": "Function",
+    "src": "c1d9a3498bcc9f96"
+   }
+  },
+  {
+   "name": "countExternalImageRelationships",
+   "type": "function",
+   "digest": "9dfebb0e95834ca2",
+   "info": {
+    "name": "countExternalImageRelationships",
+    "length": 2,
+    "kind": "AsyncFunction",
+    "src": "314c2ca8465900a6"
+   }
+  },
+  {
+   "name": "applyLinkedImageWarning",
+   "type": "function",
+   "digest": "3e94962e2be36d0c",
+   "info": {
+    "name": "applyLinkedImageWarning",
+    "length": 2,
+    "kind": "Function",
+    "src": "28189550fbdf7c98"
+   }
+  },
+  {
+   "name": "runLinkedImageLossCheck",
+   "type": "function",
+   "digest": "61983be9d5bb1c78",
+   "info": {
+    "name": "runLinkedImageLossCheck",
+    "length": 1,
+    "kind": "AsyncFunction",
+    "src": "0f186742c4478934"
+   }
+  },
+  {
+   "name": "applyLinkedImageLossCheck",
+   "type": "function",
+   "digest": "69b748a6da4f597f",
+   "info": {
+    "name": "applyLinkedImageLossCheck",
+    "length": 2,
+    "kind": "Function",
+    "src": "405e63a6ec359d19"
+   }
+  },
+  {
+   "name": "noProofMarksInPackageBytes",
+   "type": "function",
+   "digest": "89e683a2161f1871",
+   "info": {
+    "name": "noProofMarksInPackageBytes",
+    "length": 1,
+    "kind": "Function",
+    "src": "aa271db87e5c9aec"
+   }
+  },
+  {
+   "name": "externalImageRelationshipCountInPackageBytes",
+   "type": "function",
+   "digest": "19e0769120003d13",
+   "info": {
+    "name": "externalImageRelationshipCountInPackageBytes",
+    "length": 1,
+    "kind": "Function",
+    "src": "199157dd67655058"
+   }
+  },
+  {
+   "name": "countDocxPrewriteCensus",
+   "type": "function",
+   "digest": "15faae17d5d8a5ce",
+   "info": {
+    "name": "countDocxPrewriteCensus",
+    "length": 2,
+    "kind": "AsyncFunction",
+    "src": "fe585f699d9d8278"
+   }
+  },
+  {
+   "name": "countDocxPrewriteCensusWithPackage",
+   "type": "function",
+   "digest": "1559ec64bb2dcdf3",
+   "info": {
+    "name": "countDocxPrewriteCensusWithPackage",
+    "length": 2,
+    "kind": "AsyncFunction",
+    "src": "4637fae29f589a78"
+   }
+  },
+  {
+   "name": "applyLinkedImageRestore",
+   "type": "function",
+   "digest": "5a5f5c8e13fb8a57",
+   "info": {
+    "name": "applyLinkedImageRestore",
+    "length": 2,
+    "kind": "Function",
+    "src": "eaff7ae059cbbd98"
+   }
+  },
+  {
+   "name": "applyPendingRevisionPreservationEvidence",
+   "type": "function",
+   "digest": "13f3f6e4fdca7051",
+   "info": {
+    "name": "applyPendingRevisionPreservationEvidence",
+    "length": 2,
+    "kind": "Function",
+    "src": "e7af4a15b5c8f4d8"
+   }
+  },
+  {
+   "name": "runConnectorBindingsCheck",
+   "type": "function",
+   "digest": "8470f6ff083fc6fb",
+   "info": {
+    "name": "runConnectorBindingsCheck",
+    "length": 1,
+    "kind": "AsyncFunction",
+    "src": "1f68f81819f4b2f6"
+   }
+  },
+  {
+   "name": "applyConnectorBindingsLoss",
+   "type": "function",
+   "digest": "36d6da663bde6205",
+   "info": {
+    "name": "applyConnectorBindingsLoss",
+    "length": 2,
+    "kind": "Function",
+    "src": "c887f49fe8cff289"
+   }
+  },
+  {
+   "name": "runChartFormatStoredVerify",
+   "type": "function",
+   "digest": "28f44811df40027e",
+   "info": {
+    "name": "runChartFormatStoredVerify",
+    "length": 1,
+    "kind": "AsyncFunction",
+    "src": "eeca6a0075506ba9"
+   }
+  },
+  {
+   "name": "applyChartFormatStoredVerify",
+   "type": "function",
+   "digest": "d8e9a53c63501e65",
+   "info": {
+    "name": "applyChartFormatStoredVerify",
+    "length": 2,
+    "kind": "Function",
+    "src": "859110300df22f44"
+   }
+  },
+  {
+   "name": "runDrawingGroupStoredVerify",
+   "type": "function",
+   "digest": "c9f416241e3e5152",
+   "info": {
+    "name": "runDrawingGroupStoredVerify",
+    "length": 1,
+    "kind": "AsyncFunction",
+    "src": "2e082c53b742e082"
+   }
+  },
+  {
+   "name": "applyDrawingGroupStoredVerify",
+   "type": "function",
+   "digest": "95c9662913eec571",
+   "info": {
+    "name": "applyDrawingGroupStoredVerify",
+    "length": 2,
+    "kind": "Function",
+    "src": "b1b1a7ab5ec97147"
+   }
+  },
+  {
+   "name": "runPageBreakStoredVerify",
+   "type": "function",
+   "digest": "b64fb777a2a6ff36",
+   "info": {
+    "name": "runPageBreakStoredVerify",
+    "length": 1,
+    "kind": "AsyncFunction",
+    "src": "dfaa925b244a3b6b"
+   }
+  },
+  {
+   "name": "applyPageBreakStoredVerify",
+   "type": "function",
+   "digest": "a8998425a729797a",
+   "info": {
+    "name": "applyPageBreakStoredVerify",
+    "length": 2,
+    "kind": "Function",
+    "src": "b959b92e743a6702"
+   }
+  },
+  {
+   "name": "runSectionTypeStoredVerify",
+   "type": "function",
+   "digest": "4274490f68cc00cc",
+   "info": {
+    "name": "runSectionTypeStoredVerify",
+    "length": 1,
+    "kind": "AsyncFunction",
+    "src": "3403cdf6ec857707"
+   }
+  },
+  {
+   "name": "applySectionTypeStoredVerify",
+   "type": "function",
+   "digest": "599549dbc7e41126",
+   "info": {
+    "name": "applySectionTypeStoredVerify",
+    "length": 2,
+    "kind": "Function",
+    "src": "2fa937992d75c305"
+   }
+  },
+  {
+   "name": "runSectionDistanceStoredVerify",
+   "type": "function",
+   "digest": "5464d65eb6ae48e1",
+   "info": {
+    "name": "runSectionDistanceStoredVerify",
+    "length": 1,
+    "kind": "AsyncFunction",
+    "src": "5ab61932af1dd1d9"
+   }
+  },
+  {
+   "name": "applySectionDistanceStoredVerify",
+   "type": "function",
+   "digest": "b2fc52926f8a4861",
+   "info": {
+    "name": "applySectionDistanceStoredVerify",
+    "length": 2,
+    "kind": "Function",
+    "src": "51063d2e9ef1a7a3"
+   }
+  },
+  {
+   "name": "runSectionSizeStoredVerify",
+   "type": "function",
+   "digest": "70f2dbb9f8f04e1c",
+   "info": {
+    "name": "runSectionSizeStoredVerify",
+    "length": 1,
+    "kind": "AsyncFunction",
+    "src": "78ce01222fc1c416"
+   }
+  },
+  {
+   "name": "applySectionSizeStoredVerify",
+   "type": "function",
+   "digest": "42eb8f2e1bb414ca",
+   "info": {
+    "name": "applySectionSizeStoredVerify",
+    "length": 2,
+    "kind": "Function",
+    "src": "6781a80a7b1638c4"
+   }
+  },
+  {
+   "name": "runSectionColumnsStoredVerify",
+   "type": "function",
+   "digest": "b674982d53a86227",
+   "info": {
+    "name": "runSectionColumnsStoredVerify",
+    "length": 1,
+    "kind": "AsyncFunction",
+    "src": "78e7bb95144fb8e0"
+   }
+  },
+  {
+   "name": "applySectionColumnsStoredVerify",
+   "type": "function",
+   "digest": "fe4f605fe7642f22",
+   "info": {
+    "name": "applySectionColumnsStoredVerify",
+    "length": 2,
+    "kind": "Function",
+    "src": "baff4a71b840d309"
+   }
+  },
+  {
+   "name": "resolveImageIdSteps",
+   "type": "function",
+   "digest": "45f23312743298e4",
+   "info": {
+    "name": "resolveImageIdSteps",
+    "length": 2,
+    "kind": "Function",
+    "src": "38b3349ca4ffa0e9"
+   }
+  },
+  {
+   "name": "checkStoredChartPositionTargets",
+   "type": "function",
+   "digest": "178d866a221d2ad9",
+   "info": {
+    "name": "checkStoredChartPositionTargets",
+    "length": 2,
+    "kind": "Function",
+    "src": "47617dc6f6d587d5"
+   }
+  },
+  {
+   "name": "checkStoredGroupPositionTargets",
+   "type": "function",
+   "digest": "bae437a78a0daf20",
+   "info": {
+    "name": "checkStoredGroupPositionTargets",
+    "length": 2,
+    "kind": "Function",
+    "src": "1141e4a9d9f456a0"
+   }
+  },
+  {
+   "name": "checkStoredTableRowTargets",
+   "type": "function",
+   "digest": "2252b5e1cfabddc6",
+   "info": {
+    "name": "checkStoredTableRowTargets",
+    "length": 2,
+    "kind": "Function",
+    "src": "ffbbe604a00cb8d3"
+   }
+  },
+  {
+   "name": "checkStoredSplitColsCeiling",
+   "type": "function",
+   "digest": "0981d8ec51f31766",
+   "info": {
+    "name": "checkStoredSplitColsCeiling",
+    "length": 2,
+    "kind": "Function",
+    "src": "75c3a051c7127d72"
+   }
+  },
+  {
+   "name": "resolveStoredRowFlagsSteps",
+   "type": "function",
+   "digest": "42a11221dffcbf35",
+   "info": {
+    "name": "resolveStoredRowFlagsSteps",
+    "length": 2,
+    "kind": "Function",
+    "src": "ff61fc732519d688"
+   }
+  },
+  {
+   "name": "resolveStoredSplitColsSteps",
+   "type": "function",
+   "digest": "715c7bc6b4699160",
+   "info": {
+    "name": "resolveStoredSplitColsSteps",
+    "length": 2,
+    "kind": "Function",
+    "src": "2d03c5a536703cfc"
+   }
+  },
+  {
+   "name": "resolveStoredPageNumberingSteps",
+   "type": "function",
+   "digest": "c95a94038259767c",
+   "info": {
+    "name": "resolveStoredPageNumberingSteps",
+    "length": 2,
+    "kind": "Function",
+    "src": "58ba533fbbe3bf6f"
+   }
+  },
+  {
+   "name": "resolveStoredChartMarkerSteps",
+   "type": "function",
+   "digest": "746c577966721851",
+   "info": {
+    "name": "resolveStoredChartMarkerSteps",
+    "length": 2,
+    "kind": "Function",
+    "src": "3b6f6a7a129dd0ce"
+   }
+  },
+  {
+   "name": "resolveStoredChartDataSteps",
+   "type": "function",
+   "digest": "e6af537e9787e99e",
+   "info": {
+    "name": "resolveStoredChartDataSteps",
+    "length": 2,
+    "kind": "Function",
+    "src": "1aedac0ea3d31a58"
+   }
+  },
+  {
+   "name": "resolveStoredTextboxAutofitSteps",
+   "type": "function",
+   "digest": "09984a4e8ce7f22f",
+   "info": {
+    "name": "resolveStoredTextboxAutofitSteps",
+    "length": 2,
+    "kind": "Function",
+    "src": "248f037adc1c2278"
+   }
+  },
+  {
+   "name": "IMAGE_ID_INTENTS",
+   "type": "array",
+   "digest": "7250a21cbe712c8a",
+   "info": {
+    "frozen": true,
+    "keys": 7
+   }
+  },
+  {
+   "name": "runTablePropsStoredVerify",
+   "type": "function",
+   "digest": "3a3471efb7e806ed",
+   "info": {
+    "name": "runTablePropsStoredVerify",
+    "length": 1,
+    "kind": "AsyncFunction",
+    "src": "529d8b5c929c34d4"
+   }
+  },
+  {
+   "name": "applyTablePropsStoredVerify",
+   "type": "function",
+   "digest": "4f3d6dee0495c4ae",
+   "info": {
+    "name": "applyTablePropsStoredVerify",
+    "length": 2,
+    "kind": "Function",
+    "src": "0f8d88e6c4fb19d4"
+   }
+  },
+  {
+   "name": "runParagraphPropsStoredVerify",
+   "type": "function",
+   "digest": "abada0c2ddee0f43",
+   "info": {
+    "name": "runParagraphPropsStoredVerify",
+    "length": 1,
+    "kind": "AsyncFunction",
+    "src": "b8dad0c66f39f291"
+   }
+  },
+  {
+   "name": "applyParagraphPropsStoredVerify",
+   "type": "function",
+   "digest": "37df227759f8e69e",
+   "info": {
+    "name": "applyParagraphPropsStoredVerify",
+    "length": 2,
+    "kind": "Function",
+    "src": "7de70bf4658490a6"
+   }
+  },
+  {
+   "name": "runSectionStartStoredVerify",
+   "type": "function",
+   "digest": "6d92be522b6d40df",
+   "info": {
+    "name": "runSectionStartStoredVerify",
+    "length": 1,
+    "kind": "AsyncFunction",
+    "src": "c6a8b3eaa14fd9fd"
+   }
+  },
+  {
+   "name": "applySectionStartStoredVerify",
+   "type": "function",
+   "digest": "f26076597efca205",
+   "info": {
+    "name": "applySectionStartStoredVerify",
+    "length": 2,
+    "kind": "Function",
+    "src": "602d36a77745667e"
+   }
+  },
+  {
+   "name": "runSectionPageNumberingStoredVerify",
+   "type": "function",
+   "digest": "d40b3773d5aa1d63",
+   "info": {
+    "name": "runSectionPageNumberingStoredVerify",
+    "length": 1,
+    "kind": "AsyncFunction",
+    "src": "1c4d8d7e17d4e34a"
+   }
+  },
+  {
+   "name": "applySectionPageNumberingStoredVerify",
+   "type": "function",
+   "digest": "de1094749003ab82",
+   "info": {
+    "name": "applySectionPageNumberingStoredVerify",
+    "length": 2,
+    "kind": "Function",
+    "src": "0ac5f33e26b96b82"
+   }
+  },
+  {
+   "name": "runWrapDistancesStoredVerify",
+   "type": "function",
+   "digest": "dec95a0c66164c52",
+   "info": {
+    "name": "runWrapDistancesStoredVerify",
+    "length": 1,
+    "kind": "AsyncFunction",
+    "src": "db2248a8caee14a4"
+   }
+  },
+  {
+   "name": "applyWrapDistancesStoredVerify",
+   "type": "function",
+   "digest": "085146d1e45e6026",
+   "info": {
+    "name": "applyWrapDistancesStoredVerify",
+    "length": 2,
+    "kind": "Function",
+    "src": "5c4a9422360722f6"
+   }
+  },
+  {
+   "name": "runChartPositionStoredVerify",
+   "type": "function",
+   "digest": "c3bad02e3f6df81d",
+   "info": {
+    "name": "runChartPositionStoredVerify",
+    "length": 1,
+    "kind": "AsyncFunction",
+    "src": "73c93eae4f7316c8"
+   }
+  },
+  {
+   "name": "applyChartPositionStoredVerify",
+   "type": "function",
+   "digest": "b080c1ba4d2333b3",
+   "info": {
+    "name": "applyChartPositionStoredVerify",
+    "length": 2,
+    "kind": "Function",
+    "src": "ac707c7e2fa5786d"
+   }
+  },
+  {
+   "name": "runGroupPositionStoredVerify",
+   "type": "function",
+   "digest": "61c9600b33a612c7",
+   "info": {
+    "name": "runGroupPositionStoredVerify",
+    "length": 1,
+    "kind": "AsyncFunction",
+    "src": "4f72bfdddb01fe5c"
+   }
+  },
+  {
+   "name": "applyGroupPositionStoredVerify",
+   "type": "function",
+   "digest": "a0d249ddb5259649",
+   "info": {
+    "name": "applyGroupPositionStoredVerify",
+    "length": 2,
+    "kind": "Function",
+    "src": "ca58392ac13e3245"
+   }
+  },
+  {
+   "name": "runImagePartStoredVerify",
+   "type": "function",
+   "digest": "e3be2231efc412a5",
+   "info": {
+    "name": "runImagePartStoredVerify",
+    "length": 1,
+    "kind": "AsyncFunction",
+    "src": "e4d9c00f7ff3317c"
+   }
+  },
+  {
+   "name": "applyImagePartStoredVerify",
+   "type": "function",
+   "digest": "6ae37eae5abe9300",
+   "info": {
+    "name": "applyImagePartStoredVerify",
+    "length": 2,
+    "kind": "Function",
+    "src": "91244e9c6313787f"
+   }
+  },
+  {
+   "name": "runLineEndsStoredVerify",
+   "type": "function",
+   "digest": "40e410608035dbed",
+   "info": {
+    "name": "runLineEndsStoredVerify",
+    "length": 1,
+    "kind": "AsyncFunction",
+    "src": "11ef498b49e5f83b"
+   }
+  },
+  {
+   "name": "applyLineEndsStoredVerify",
+   "type": "function",
+   "digest": "2241e57773632904",
+   "info": {
+    "name": "applyLineEndsStoredVerify",
+    "length": 2,
+    "kind": "Function",
+    "src": "38e5d35d3280537b"
+   }
+  },
+  {
+   "name": "runTextboxAutofitStoredVerify",
+   "type": "function",
+   "digest": "e0dd211ab2d224c5",
+   "info": {
+    "name": "runTextboxAutofitStoredVerify",
+    "length": 1,
+    "kind": "AsyncFunction",
+    "src": "670d3df617fee314"
+   }
+  },
+  {
+   "name": "applyTextboxAutofitStoredVerify",
+   "type": "function",
+   "digest": "43358e556b498a10",
+   "info": {
+    "name": "applyTextboxAutofitStoredVerify",
+    "length": 2,
+    "kind": "Function",
+    "src": "90d04ad76ea6da94"
+   }
+  },
+  {
+   "name": "runZOrderStoredVerify",
+   "type": "function",
+   "digest": "80f466b9ea92c36b",
+   "info": {
+    "name": "runZOrderStoredVerify",
+    "length": 1,
+    "kind": "AsyncFunction",
+    "src": "3d50cbd30d9446ed"
+   }
+  },
+  {
+   "name": "applyZOrderStoredVerify",
+   "type": "function",
+   "digest": "90293eb045387d54",
+   "info": {
+    "name": "applyZOrderStoredVerify",
+    "length": 2,
+    "kind": "Function",
+    "src": "6569d959bee1bd2d"
+   }
+  },
+  {
+   "name": "runFontCheck",
+   "type": "function",
+   "digest": "ccd9680f4476ad7c",
+   "info": {
+    "name": "runFontCheck",
+    "length": 1,
+    "kind": "AsyncFunction",
+    "src": "572ec55383c983ab"
+   }
+  },
+  {
+   "name": "applyFontCheck",
+   "type": "function",
+   "digest": "a891964c63e4fe2f",
+   "info": {
+    "name": "applyFontCheck",
+    "length": 2,
+    "kind": "Function",
+    "src": "47404bc4c145f3cc"
+   }
+  },
+  {
+   "name": "runPendingRevisionFreshSessionVerify",
+   "type": "function",
+   "digest": "c86f81d9df50a3c2",
+   "info": {
+    "name": "runPendingRevisionFreshSessionVerify",
+    "length": 1,
+    "kind": "AsyncFunction",
+    "src": "d7d25bd1c07dd1f3"
+   }
+  },
+  {
+   "name": "applyPendingRevisionFreshSession",
+   "type": "function",
+   "digest": "b37ff6a6497e9dbb",
+   "info": {
+    "name": "applyPendingRevisionFreshSession",
+    "length": 2,
+    "kind": "Function",
+    "src": "51ba79396f16c9c1"
+   }
+  },
+  {
+   "name": "taskHasPendingRevisionExemptStep",
+   "type": "function",
+   "digest": "87c5739ade4fa268",
+   "info": {
+    "name": "taskHasPendingRevisionExemptStep",
+    "length": 1,
+    "kind": "Function",
+    "src": "03aee02720fd2f7b"
+   }
+  }
+ ]
+}
